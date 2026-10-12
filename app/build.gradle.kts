@@ -5,7 +5,7 @@ plugins {
 
 android {
     namespace = "app.mymusic"
-    compileSdk = 36
+    compileSdk = 37 // required by current AndroidX (AAR metadata); targetSdk stays 36
 
     defaultConfig {
         applicationId = "app.mymusic"
