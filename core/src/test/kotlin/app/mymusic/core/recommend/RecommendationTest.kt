@@ -1,0 +1,319 @@
+package app.mymusic.core.recommend
+
+import app.mymusic.core.recommend.Fixtures.catalog
+import app.mymusic.core.recommend.Fixtures.engine
+import app.mymusic.core.recommend.Fixtures.id
+import app.mymusic.core.recommend.Fixtures.resolution
+import app.mymusic.core.recommend.Fixtures.taste
+import app.mymusic.core.recommend.Fixtures.track
+import app.mymusic.core.search.SearchIndex
+import org.junit.jupiter.api.Test
+import kotlin.math.abs
+import kotlin.test.assertEquals
+import kotlin.test.assertFalse
+import kotlin.test.assertNotNull
+import kotlin.test.assertNull
+import kotlin.test.assertTrue
+
+class PlaylistEngineTest {
+    private val day = 86_400_000L
+    private val allSpecs = listOf(
+        PlaylistSpec("a"), PlaylistSpec("b", MixMode.SURPRISE, variety = 1.0), PlaylistSpec("c", MixMode.DEEP_CUTS),
+        PlaylistSpec("d", MixMode.ARTIST_RADIO, seedArtistIds = listOf(id("Low Tide"))), PlaylistSpec("e", targetDurationSec = 3600),
+    )
+
+    @Test
+    fun onlyTracksFromTheCatalogue() {
+        for (s in allSpecs) {
+            val p = engine.generate(s)
+            assertTrue(p.trackIds.isNotEmpty(), "spec ${s.title} produced something")
+            assertTrue(p.trackIds.all { it in catalog.byId }, "spec ${s.title}")
+            assertEquals(p.trackIds.size, p.trackIds.toSet().size, "no duplicates in a playlist")
+        }
+    }
+
+    @Test
+    fun artistFilterIncludesFeaturedAppearances() {
+        val p = engine.generate(PlaylistSpec("ev", artistIds = setOf(id("Ember Vale")), maxTracks = 50))
+        assertTrue(track("Ember Glow").id in p.trackIds, "Ember Vale is only featured on Ember Glow")
+        assertTrue(p.trackIds.all { id("Ember Vale") in catalog.byId[it]!!.artistIds })
+    }
+
+    @Test
+    fun exclusionsStayExcluded() {
+        val excludedTrack = track("Pulse 1").id
+        val s = PlaylistSpec("x", excludeArtistIds = setOf(id("Kite Runner")), excludeTrackIds = setOf(excludedTrack), maxTracks = 100, variety = 1.0)
+        repeat(5) { seed ->
+            val p = engine.generate(s.copy(randomSeed = seed.toLong()))
+            assertFalse(excludedTrack in p.trackIds)
+            assertTrue(p.trackIds.none { id("Kite Runner") in catalog.byId[it]!!.artistIds }, "featured/collab credits also excluded")
+        }
+    }
+
+    @Test
+    fun durationLimitRespected() {
+        for (minutes in listOf(20, 45, 90)) {
+            val p = engine.generate(PlaylistSpec("d", targetDurationSec = minutes * 60))
+            assertTrue(abs(p.totalDurationSec - minutes * 60) <= maxOf(90, minutes * 60 * 3 / 100), "$minutes min → ${p.totalDurationSec}s")
+            assertEquals(p.totalDurationSec, p.trackIds.sumOf { catalog.byId[it]!!.durationSec })
+        }
+    }
+
+    @Test
+    fun recentlyPlayedExclusionWorks() {
+        val p = engine.generate(PlaylistSpec("r", excludePlayedWithinMs = 2 * day, maxTracks = 100, variety = 1.0))
+        assertFalse(track("Pulse 6").id in p.trackIds)
+        assertFalse(track("Kite 5").id in p.trackIds)
+        assertTrue(p.explanation.any { it.contains("Skipped music played in the last 48 h") })
+    }
+
+    @Test
+    fun favouritesAndSkipsChangeTheRanking() {
+        val p = engine.generate(PlaylistSpec("f", familiarity = 0.8, variety = 0.0, maxTracks = 12))
+        val top = p.trackIds
+        assertTrue(top.any { catalog.byId[it]!!.primaryArtistIds.contains(id("Nova Pulse")) }, "loved artist present")
+        assertFalse(track("Sunny 1").id in top, "a track skipped six times is not near the top")
+        assertTrue(taste.trackAffinity(track("Pulse 1")) > taste.trackAffinity(track("Pulse 9")))
+        assertTrue(taste.trackAffinity(track("Sunny 1")) < 0)
+    }
+
+    @Test
+    fun explanationsReflectOnlyCriteriaUsed() {
+        val withYears = engine.generate(PlaylistSpec("y", yearRange = 2010..2016))
+        assertTrue(withYears.explanation.any { it.startsWith("Released 2010–2016") })
+        assertTrue(withYears.trackIds.all { catalog.byId[it]!!.year in 2010..2016 })
+        val without = engine.generate(PlaylistSpec("n"))
+        assertTrue(without.explanation.none { it.startsWith("Released") || it.startsWith("Genres") || it.startsWith("Target length") })
+        val undated = engine.generate(PlaylistSpec("u", yearRange = 1990..2030, maxTracks = 200))
+        assertTrue(undated.explanation.any { it.contains("5 tracks without a year were left out") }, "honest about missing years")
+    }
+
+    @Test
+    fun emptyOrInsufficientMatchesAreHandled() {
+        val none = engine.generate(PlaylistSpec("polka", genreWeights = mapOf("polka" to 1.0)))
+        assertTrue(none.trackIds.isEmpty())
+        assertTrue(none.warnings.single().startsWith("Nothing in your library matches"))
+        val few = engine.generate(PlaylistSpec("ambient", genreWeights = mapOf("ambient" to 1.0), targetDurationSec = 4 * 3600))
+        assertEquals(6, few.trackIds.size)
+        assertTrue(few.warnings.any { it.startsWith("Only") })
+    }
+
+    @Test
+    fun genreRatiosAreApproximatelyHonoured() {
+        val p = engine.generate(PlaylistSpec("70/30", genreWeights = mapOf("electronic" to 70.0, "pop" to 30.0), genreQuotas = true, targetDurationSec = 3600))
+        val pop = p.trackIds.map { catalog.byId[it]!! }.filter { t -> t.genres.any { GenreVocabulary.matches("pop", it) } && t.genres.none { GenreVocabulary.matches("electronic", it) } }.sumOf { it.durationSec }
+        val share = pop.toDouble() / p.totalDurationSec
+        assertTrue(share in 0.18..0.42, "pop share $share")
+        assertTrue(p.explanation.any { it.startsWith("Genre mix achieved") })
+    }
+
+    @Test
+    fun missingGenreTagDoesNotHideATrack() {
+        val p = engine.generate(PlaylistSpec("e", genreWeights = mapOf("electronic" to 1.0), maxTracks = 200, variety = 1.0))
+        assertTrue(track("Untagged Pulse").id in p.trackIds, "inherits Nova Pulse's genre")
+        assertTrue(p.explanation.any { it.contains("untagged tracks matched via their artist's usual genres") })
+    }
+
+    @Test
+    fun rediscoverAndForgottenGemsUseRealSignals() {
+        val re = engine.generate(SmartMixes(taste, catalog).rediscover())
+        assertEquals(setOf("Kite 3", "Kite 4", "Ember 2"), re.trackIds.map { catalog.byId[it]!!.title }.toSet())
+        val gems = engine.generate(SmartMixes(taste, catalog).forgottenGems().copy(maxTracks = 200))
+        val titles = gems.trackIds.map { catalog.byId[it]!!.title }.toSet()
+        assertTrue("Ember 3" in titles, "never played but favourited")
+        assertFalse("Sunny 1" in titles, "skipped tracks aren't gems")
+        assertTrue(gems.trackIds.all { gems.trackReasons[it]!!.isNotEmpty() }, "every gem says why")
+        assertFalse(titles.any { it.startsWith("Orchard") }, "never-played alone is not evidence of a gem")
+    }
+
+    @Test
+    fun collaborationExplorerAndRemixFinder() {
+        val c = engine.generate(SmartMixes(taste, catalog).collaborations(id("Nova Pulse")))
+        assertEquals(setOf("Ember Glow", "Kite Line", "Pulse 1 (Kite Runner Remix)", "Pulse 1 - Low Tide Remix"), c.trackIds.map { catalog.byId[it]!!.title }.toSet())
+        val r = engine.generate(SmartMixes(taste, catalog).remixesOf(track("Pulse 1").id)!!)
+        assertEquals(setOf("Pulse 1 (Kite Runner Remix)", "Pulse 1 - Low Tide Remix"), r.trackIds.map { catalog.byId[it]!!.title }.toSet(), "live version is not a remix")
+    }
+
+    @Test
+    fun artistRadioStartsWithTheArtistAndWidens() {
+        val p = engine.generate(SmartMixes(taste, catalog).artistRadio(id("Kite Runner")).copy(maxTracks = 20))
+        val first = catalog.byId[p.trackIds.first()]!!
+        assertTrue(id("Kite Runner") in first.artistIds)
+        assertTrue(p.trackIds.drop(10).any { id("Kite Runner") !in catalog.byId[it]!!.artistIds }, "introduces other artists later")
+    }
+
+    @Test
+    fun flowOrderingUsesTempoOnlyWhenAvailable() {
+        val up = engine.generate(PlaylistSpec("up", genreWeights = mapOf("electronic" to 1.0), energyCurve = EnergyCurve.ASCENDING, maxTracks = 10, excludeTrackIds = setOf(track("Untagged Pulse").id)))
+        val bpms = up.trackIds.map { catalog.byId[it]!!.bpm!! }
+        assertEquals(bpms.sorted(), bpms, "ascending energy by BPM")
+        val rock = engine.generate(PlaylistSpec("rock", genreWeights = mapOf("rock" to 1.0), energyCurve = EnergyCurve.ASCENDING))
+        assertTrue(rock.warnings.any { it.startsWith("Tempo/energy data is missing") }, "doesn't pretend to know energy")
+    }
+
+    @Test
+    fun albumJourneyKeepsOrderThenContinues() {
+        val p = engine.albumJourney("kr-album", continueMinutes = 15)
+        val albumPart = p.trackIds.take(8).map { catalog.byId[it]!!.trackNumber }
+        assertEquals((1..8).toList(), albumPart)
+        assertTrue(p.trackIds.size > 8)
+    }
+
+    @Test
+    fun relatedArtistsExplainWhy() {
+        val rel = engine.relatedArtists(id("Nova Pulse"))
+        val kite = rel.first { it.artistId == id("Kite Runner") }
+        assertTrue(kite.reasons.any { it.contains("shared track") })
+        assertTrue(engine.artistDiscoveries().none { it.artistId == id("Nova Pulse") })
+    }
+
+    @Test
+    fun specAdjustmentsArePure() {
+        val s = PlaylistSpec("s")
+        assertEquals(0.75, SpecAdjustments.moreFamiliar(s).familiarity)
+        assertEquals(listOf("t1"), SpecAdjustments.pin(SpecAdjustments.pin(s, "t1"), "t1").pinnedTrackIds)
+        val p = engine.generate(SpecAdjustments.pin(PlaylistSpec("pin", maxTracks = 5), track("Orchard 1").id))
+        assertEquals(track("Orchard 1").id, p.trackIds.first())
+        val boosted = engine.generate(SpecAdjustments.boostArtist(PlaylistSpec("z", variety = 0.0, maxTracks = 10), id("Low Tide"), 0.0))
+        assertTrue(boosted.trackIds.none { id("Low Tide") in catalog.byId[it]!!.artistIds }, "boost 0 removes an artist")
+    }
+}
+
+class IntentParserTest {
+    private val parser = LocalIntentParser(catalog, resolution.artists.values)
+    private val ctx = IntentContext(Fixtures.NOW, currentTrackId = track("Kite Line").id)
+    private fun spec(text: String) = assertNotNull(parser.parse(text, ctx).spec, "no spec for: $text")
+
+    @Test
+    fun theExampleCommandsMapToReusableConstraints() {
+        assertEquals(setOf(id("Nova Pulse")), spec("Play Nova Pulse.").artistIds)
+        spec("Play more songs like this.").let { assertEquals(MixMode.TRACK_RADIO, it.mode); assertEquals(listOf(track("Kite Line").id), it.seedTrackIds) }
+        assertEquals(setOf(id("Nova Pulse"), id("Ember Vale"), id("Iron Orchard")), spec("Make a playlist with Nova Pulse, Ember Vale, and Iron Orchard.").artistIds)
+        spec("Give me euphoric EDM from around 2010 to 2016").let {
+            assertEquals(2010..2016, it.yearRange); assertEquals(setOf("electronic"), it.genreWeights.keys); assertEquals(EnergyPreference.HIGH, it.energyPreference)
+        }
+        spec("Find songs with a similar vibe to this one, but by different artists").let { assertEquals(MixMode.TRACK_RADIO, it.mode); assertTrue(it.excludeSeedArtists) }
+        assertEquals(MixMode.REDISCOVER, spec("Play songs I used to listen to a lot but haven't heard recently.").mode)
+        spec("Make me a 45-minute workout playlist.").let { assertEquals(2700, it.targetDurationSec); assertEquals(EnergyPreference.HIGH, it.energyPreference) }
+        spec("Give me something upbeat for driving.").let { assertEquals(EnergyPreference.HIGH, it.energyPreference); assertTrue(it.familiarity >= 0.65) }
+        spec("Find all songs featuring this artist.").let { assertEquals(MixMode.COLLABORATIONS, it.mode); assertEquals(catalog.byId[ctx.currentTrackId]!!.primaryArtistIds.toList(), it.seedArtistIds) }
+        assertEquals(MixMode.REDISCOVER, spec("Make a playlist of forgotten favorites.").mode)
+        spec("Play music similar to this album.").let { assertEquals(MixMode.TRACK_RADIO, it.mode); assertEquals(catalog.byAlbum["kr-album"]!!.size, it.seedTrackIds.size) }
+        spec("Give me electronic music that gradually becomes more energetic.").let { assertEquals(EnergyCurve.ASCENDING, it.energyCurve); assertEquals(setOf("electronic"), it.genreWeights.keys) }
+        spec("Find all the remixes of this song in my collection.").let { assertEquals(MixMode.REMIXES, it.mode) }
+        spec("Make me a nostalgic playlist, but avoid the tracks I listened to yesterday.").let { assertTrue(it.preferNeglected); assertEquals(48 * 3_600_000L, it.excludePlayedWithinMs) }
+        spec("Play a mix with 70% electronic music and 30% pop").let { assertEquals(mapOf("electronic" to 70.0, "pop" to 30.0), it.genreWeights); assertTrue(it.genreQuotas) }
+        assertEquals(IntentKind.ARTIST_RECOMMENDATIONS, parser.parse("Find artists in my collection that I might like based on my favorite tracks.", ctx).kind)
+        spec("Give me a playlist that combines familiar songs with discoveries I have barely played.").let { assertEquals(0.5, it.familiarity); assertTrue(it.variety > 0.5) }
+        spec("Play one hour of music for a late-night drive, without abrupt mood changes.").let {
+            assertEquals(3600, it.targetDurationSec); assertEquals(EnergyCurve.STEADY, it.energyCurve); assertEquals(EnergyPreference.LOW, it.energyPreference)
+        }
+    }
+
+    @Test
+    fun everyExampleProducesAPlayableResultFromTheLibrary() {
+        val engine = Fixtures.engine
+        val examples = listOf(
+            "Play Nova Pulse", "Play more songs like this", "Give me euphoric EDM from around 2010 to 2016",
+            "Make me a 45-minute workout playlist", "Find all songs featuring this artist", "Play music similar to this album",
+            "Play a mix with 70% electronic music and 30% pop", "Play one hour of music for a late-night drive, without abrupt mood changes",
+            "Make me a nostalgic playlist, but avoid the tracks I listened to yesterday", "Make a playlist of forgotten favorites",
+        )
+        for (e in examples) {
+            val p = engine.generate(spec(e))
+            assertTrue(p.trackIds.isNotEmpty(), "empty for: $e")
+            assertTrue(p.trackIds.all { it in catalog.byId })
+        }
+    }
+
+    @Test
+    fun typosNegationClarificationAndFallback() {
+        val r = parser.parse("play nova pulce", ctx)
+        assertEquals(setOf(id("Nova Pulse")), r.spec!!.artistIds)
+        assertTrue(r.interpretation.any { it.startsWith("Assumed you meant Nova Pulse") })
+        assertEquals(setOf(id("Kite Runner")), spec("electronic but no Kite Runner").excludeArtistIds)
+        assertEquals(IntentKind.CLARIFY, parser.parse("more like this", IntentContext(Fixtures.NOW)).kind, "nothing playing → ask")
+        val s = parser.parse("xyzzy plugh", ctx)
+        assertEquals(IntentKind.SEARCH, s.kind)
+        assertEquals(1990..1999, parser.parseYears("the 90s", Fixtures.NOW))
+        assertEquals(5400, parser.parseDuration("an hour and a half of music"))
+    }
+}
+
+class AiAssistTest {
+    private val local = LocalIntentParser(catalog, resolution.artists.values)
+    private val ctx = IntentContext(Fixtures.NOW)
+
+    @Test
+    fun withoutConsentNothingIsSentAndLocalResultIsUsed() {
+        var called = false
+        val provider = object : AiProvider {
+            override val displayName = "Test AI"
+            override fun draftSpec(envelope: AiRequestEnvelope): AiSpecDraft { called = true; return AiSpecDraft("x") }
+        }
+        val i = AssistedIntentInterpreter(local, catalog, resolution.artists.values, provider) { AiConsent(false, null) }
+        assertEquals(local.parse("Play Nova Pulse", ctx), i.interpret("Play Nova Pulse", ctx))
+        assertFalse(called)
+    }
+
+    @Test
+    fun aiDraftIsValidatedAgainstTheLibrary() {
+        lateinit var sent: AiRequestEnvelope
+        val provider = object : AiProvider {
+            override val displayName = "Test AI"
+            override fun draftSpec(envelope: AiRequestEnvelope): AiSpecDraft {
+                sent = envelope
+                return AiSpecDraft("Night drive", artists = listOf("Nova Pulse", "Imaginary Band"), genres = mapOf("Electronic" to 1.0, "Polka" to 1.0), durationMinutes = 30)
+            }
+        }
+        val i = AssistedIntentInterpreter(local, catalog, resolution.artists.values, provider) { AiConsent(true, "Test AI") }
+        val r = i.interpret("something for a night drive like Nova Pulse", ctx)
+        // "like Nova Pulse" is an artist radio seeded by Nova Pulse, not a hard filter to only Nova Pulse.
+        assertEquals(MixMode.ARTIST_RADIO, r.spec!!.mode)
+        assertEquals(listOf(id("Nova Pulse")), r.spec.seedArtistIds)
+        assertEquals(setOf("electronic"), r.spec.genreWeights.keys)
+        assertTrue(r.interpretation.any { it.contains("Imaginary Band") && it.contains("not in your library") })
+        assertTrue(r.interpretation.any { it.contains("polka") })
+        assertTrue(sent.genreVocabulary.size <= 200 && sent.mentionedArtists == listOf("Nova Pulse"), "minimal payload, no history or library dump")
+        assertTrue(Fixtures.engine.generate(r.spec).trackIds.all { it in catalog.byId })
+    }
+
+    @Test
+    fun providerFailureFallsBackGracefully() {
+        val provider = object : AiProvider {
+            override val displayName = "Broken"
+            override fun draftSpec(envelope: AiRequestEnvelope): AiSpecDraft = throw java.io.IOException("offline")
+        }
+        val r = AssistedIntentInterpreter(local, catalog, resolution.artists.values, provider) { AiConsent(true, "Broken") }.interpret("Play Nova Pulse", ctx)
+        assertEquals(setOf(id("Nova Pulse")), r.spec!!.artistIds)
+        assertTrue(r.interpretation.last().contains("used on-device interpretation"))
+    }
+}
+
+class SearchTest {
+    private val index = SearchIndex(catalog, resolution, Fixtures.raw.associate { it.albumId!! to it.albumTitle!! }, mapOf("pl1" to "Late Night Drive"))
+
+    @Test
+    fun featuredOnlyArtistFindsTheirTracks() {
+        val r = index.search("ember vale")
+        assertEquals(id("Ember Vale"), r.artists.first().id)
+        val glow = r.tracks.first { it.title == "Ember Glow" }
+        assertEquals("features Ember Vale", glow.why)
+    }
+
+    @Test
+    fun typoGetsSuggestionNotEmptyScreen() {
+        val r = index.search("Nova Pulce")
+        assertEquals("Nova Pulse", r.didYouMean)
+        assertFalse(r.isEmpty)
+    }
+
+    @Test
+    fun groupsPrefixesPlaylistsAndAccents() {
+        assertEquals("Kite Runner", index.search("kite r").artists.first().title)
+        assertEquals("pl1", index.search("late night").playlists.single().id)
+        assertTrue(index.search("ÉMBER").artists.any { it.title == "Ember Vale" })
+        assertNull(index.search("   ").didYouMean)
+        assertTrue(index.search("orchard").tracks.size >= 5)
+    }
+}
