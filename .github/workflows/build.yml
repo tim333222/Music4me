@@ -50,6 +50,7 @@ jobs:
         if: always()
         env:
           JOB_STATUS: ${{ job.status }}
+          GITHUB_TOKEN: ${{ github.token }}   # not exported to scripts automatically
         run: bash tools/ci/publish-logs.sh
 
       - name: Upload test reports
