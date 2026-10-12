@@ -129,7 +129,10 @@ class LibrarySync(private val db: MusicDatabase, private val client: SubsonicCli
     suspend fun resolveArtists(serverArtists: List<ServerArtistRef>? = null): Pair<Int, Int> = withContext(Dispatchers.Default) {
         val lib = db.library()
         val albums = lib.presentAlbums().associateBy { it.id }
-        val raw = lib.presentTracks().map { SubsonicMapping.toRaw(it, it.albumId?.let { id -> albums[id]?.artistCredit }) }
+        val present = lib.presentTracks()
+        val coverByTrack = present.associate { it.id to it.coverArt }
+        val serverCover = lib.serverArtists().associate { it.id to it.coverArt }
+        val raw = present.map { SubsonicMapping.toRaw(it, it.albumId?.let { id -> albums[id]?.artistCredit }) }
         val artists = serverArtists ?: lib.serverArtists().map { ServerArtistRef(it.id, it.name, it.musicBrainzId) }
         val overrides = db.user().overrides().mapNotNull { OverrideCodec.decode(it.payload) }
         val r = ArtistResolver().resolve(raw, artists, overrides)
@@ -145,6 +148,9 @@ class LibrarySync(private val db: MusicDatabase, private val client: SubsonicCli
                 featuredCount = links.count { it.role == CreditRole.FEATURED },
                 remixCount = links.count { it.role == CreditRole.REMIXER },
                 albumCount = albumsByArtist[a.id].orEmpty().size,
+                coverArt = a.serverArtistIds.firstNotNullOfOrNull { serverCover[it] }
+                    ?: (links.filter { it.role == CreditRole.PRIMARY }.ifEmpty { links })
+                        .mapNotNull { coverByTrack[it.trackId] }.groupingBy { it }.eachCount().maxByOrNull { it.value }?.key,
             )
         }
         val names = r.artists.values.flatMap { a -> a.names.map { n -> ArtistNameEntity(a.id, TextNormalizer.matchKey(n), n) } }.distinctBy { it.artistId to it.nameKey }

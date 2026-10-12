@@ -1,28 +1,45 @@
 package app.mymusic.ui.library
 
 import androidx.activity.compose.BackHandler
+import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyRow
+import androidx.compose.foundation.lazy.grid.GridCells
+import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
+import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.FilterChip
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.IconButtonDefaults
 import androidx.compose.material3.ListItem
+import androidx.compose.material3.ListItemDefaults
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
-import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -30,17 +47,33 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.RectangleShape
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.media3.exoplayer.offline.Download
+import app.mymusic.data.db.AlbumEntity
 import app.mymusic.data.db.TrackEntity
 import app.mymusic.download.OfflineManager
+import app.mymusic.ui.components.AppIcons
+import app.mymusic.ui.components.Cover
 import java.text.DateFormat
 import java.util.Date
+
+enum class Section(val label: String, val icon: ImageVector) {
+    ARTISTS("Künstler", AppIcons.Person),
+    ALBUMS("Alben", AppIcons.Album),
+    PLAYLISTS("Playlists", AppIcons.Queue),
+    OFFLINE("Offline", AppIcons.DownloadDone),
+}
+
+typealias PlayAction = (List<TrackEntity>, Int, Boolean) -> Unit
 
 private fun bytes(b: Long): String = when {
     b >= 1L shl 30 -> "%.1f GB".format(b / (1L shl 30).toDouble())
@@ -48,103 +81,147 @@ private fun bytes(b: Long): String = when {
     else -> "${b / 1024} KB"
 }
 
+private fun minutes(sec: Int?): String? = sec?.let { if (it >= 3600) "%d h %02d min".format(it / 3600, it % 3600 / 60) else "${it / 60} min" }
+
+// ------------------------------------------------------------------ section screens
+
 @Composable
-fun LibraryScreen(vm: LibraryViewModel, onArtist: (String) -> Unit, onPlaylist: (String) -> Unit) {
+fun SectionScreen(section: Section, vm: LibraryViewModel, open: (String) -> Unit) {
+    Column(Modifier.fillMaxSize().statusBarsPadding()) {
+        LibraryHeader(vm, section.label)
+        when (section) {
+            Section.ARTISTS -> ArtistsList(vm, open)
+            Section.ALBUMS -> AlbumsGrid(vm, open)
+            Section.PLAYLISTS -> PlaylistsList(vm, open)
+            Section.OFFLINE -> OfflinePanel(vm)
+        }
+    }
+}
+
+@Composable
+private fun LibraryHeader(vm: LibraryViewModel, title: String) {
     val sync by vm.sync.collectAsStateWithLifecycle()
     val summary by vm.lastSync.collectAsStateWithLifecycle()
-    var tab by rememberSaveable { mutableStateOf(0) }
-
-    Scaffold { padding ->
-        Column(Modifier.fillMaxSize().padding(padding).padding(horizontal = 12.dp)) {
-            Row(Modifier.fillMaxWidth().padding(vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
-                Text("Deine Bibliothek", style = MaterialTheme.typography.headlineSmall, modifier = Modifier.weight(1f))
-                if (sync.running) CircularProgressIndicator(Modifier.size(20.dp), strokeWidth = 2.dp)
-                else TextButton(onClick = vm::startSync) { Text("Aktualisieren") }
-            }
-            when {
-                sync.running -> Text("${sync.phase}${sync.done?.let { " · $it" } ?: ""}", style = MaterialTheme.typography.bodyMedium)
-                sync.error != null -> {
-                    Text(sync.error!!, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodyMedium)
-                    sync.details?.let { Text(it, style = MaterialTheme.typography.bodySmall) }
-                }
-                summary != null -> summary?.let { s ->
-                    Text(
-                        "${s.tracks} Titel · ${s.artists} Künstler · zuletzt ${DateFormat.getDateTimeInstance(DateFormat.SHORT, DateFormat.SHORT).format(Date(s.lastSyncAtMs))}" +
-                            (if (s.changed > 0) " · ${s.changed} neu/geändert" else "") +
-                            (if (s.missing > 0) " · ${s.missing} nicht mehr auf dem Server" else ""),
-                        style = MaterialTheme.typography.bodySmall,
-                    )
-                }
-            }
-            Row(Modifier.padding(vertical = 6.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                listOf("Künstler", "Playlists", "Offline").forEachIndexed { i, label ->
-                    FilterChip(selected = tab == i, onClick = { tab = i }, label = { Text(label) })
-                }
-            }
-            when (tab) {
-                0 -> ArtistsTab(vm, onArtist)
-                1 -> PlaylistsTab(vm, onPlaylist)
-                else -> OfflineTab(vm)
+    Column(Modifier.padding(start = 16.dp, end = 8.dp, top = 8.dp)) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Text(title, style = MaterialTheme.typography.headlineMedium, modifier = Modifier.weight(1f))
+            if (sync.running) CircularProgressIndicator(Modifier.size(22.dp).padding(end = 4.dp), strokeWidth = 2.dp)
+            else IconButton(onClick = vm::startSync) { Icon(AppIcons.Refresh, "Bibliothek aktualisieren") }
+        }
+        val line = when {
+            sync.running -> "${sync.phase}${sync.done?.let { " · $it" } ?: ""}"
+            sync.error != null -> sync.error
+            else -> summary?.let { s ->
+                "${s.tracks} Titel · ${s.artists} Künstler · " + DateFormat.getDateTimeInstance(DateFormat.SHORT, DateFormat.SHORT).format(Date(s.lastSyncAtMs)) +
+                    (if (s.missing > 0) " · ${s.missing} nicht mehr auf dem Server" else "")
             }
         }
+        line?.let {
+            Text(it, style = MaterialTheme.typography.bodySmall, maxLines = 2, overflow = TextOverflow.Ellipsis,
+                color = if (sync.error != null) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant)
+        }
+        if (sync.error != null) sync.details?.let { Text(it, style = MaterialTheme.typography.bodySmall) }
+        Spacer(Modifier.height(8.dp))
     }
 }
 
 @Composable
-private fun ArtistsTab(vm: LibraryViewModel, onArtist: (String) -> Unit) {
+private fun SearchField(value: String, onChange: (String) -> Unit, label: String) {
+    OutlinedTextField(
+        value = value, onValueChange = onChange, singleLine = true, label = { Text(label) },
+        leadingIcon = { Icon(AppIcons.Search, null) },
+        shape = MaterialTheme.shapes.large,
+        modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 4.dp),
+    )
+}
+
+@Composable
+private fun ArtistsList(vm: LibraryViewModel, open: (String) -> Unit) {
     val artists by vm.artists.collectAsStateWithLifecycle()
     val query by vm.query.collectAsStateWithLifecycle()
-    Column {
-        OutlinedTextField(
-            value = query, onValueChange = { vm.query.value = it }, singleLine = true,
-            label = { Text("Künstler suchen") }, modifier = Modifier.fillMaxWidth().padding(bottom = 4.dp),
-        )
-        LazyColumn(Modifier.fillMaxSize()) {
-            items(artists, key = { it.id }) { a ->
-                val parts = buildList {
-                    if (a.primaryCount > 0) add("${a.primaryCount} Titel")
-                    if (a.featuredCount > 0) add("${a.featuredCount}× als Gast")
-                    if (a.remixCount > 0) add("${a.remixCount} Remixe")
-                    if (a.primaryCount == 0 && a.albumCount > 0) add("${a.albumCount} Alben")
-                }
-                ListItem(
-                    headlineContent = { Text(a.displayName) },
-                    supportingContent = { Text(parts.joinToString(" · ")) },
-                    modifier = Modifier.clickable { onArtist(a.id) },
-                )
-            }
-        }
-    }
-}
-
-@Composable
-private fun PlaylistsTab(vm: LibraryViewModel, onPlaylist: (String) -> Unit) {
-    val playlists by vm.playlists.collectAsStateWithLifecycle()
-    val rules by vm.rules.collectAsStateWithLifecycle()
-    if (playlists.isEmpty()) {
-        Text("Keine Playlists auf dem Server gefunden. Nach dem nächsten Aktualisieren erscheinen sie hier.", style = MaterialTheme.typography.bodyMedium)
-        return
-    }
+    SearchField(query, { vm.query.value = it }, "Künstler suchen")
     LazyColumn(Modifier.fillMaxSize()) {
-        items(playlists, key = { it.id }) { p ->
-            val offline = rules.any { it.key == OfflineManager.key(OfflineManager.PLAYLIST, p.id) }
+        items(artists, key = { it.id }) { a ->
+            val parts = buildList {
+                if (a.primaryCount > 0) add("${a.primaryCount} Titel")
+                if (a.featuredCount > 0) add("${a.featuredCount}× als Gast")
+                if (a.remixCount > 0) add("${a.remixCount} Remixe")
+                if (a.primaryCount == 0 && a.albumCount > 0) add("${a.albumCount} Alben")
+            }
             ListItem(
-                headlineContent = { Text(p.name) },
-                supportingContent = { Text(listOfNotNull(p.songCount?.let { "$it Titel" }, if (offline) "⬇ offline" else null).joinToString(" · ")) },
-                modifier = Modifier.clickable { onPlaylist(p.id) },
+                leadingContent = { Cover(a.coverArt, Modifier.size(52.dp), size = 128, shape = CircleShape) },
+                headlineContent = { Text(a.displayName, style = MaterialTheme.typography.titleMedium, maxLines = 1, overflow = TextOverflow.Ellipsis) },
+                supportingContent = { Text(parts.joinToString(" · "), maxLines = 1) },
+                colors = ListItemDefaults.colors(containerColor = Color.Transparent),
+                modifier = Modifier.clickable { open("artist:${a.id}") },
             )
         }
     }
 }
 
 @Composable
-private fun OfflineTab(vm: LibraryViewModel) {
+private fun AlbumsGrid(vm: LibraryViewModel, open: (String) -> Unit) {
+    val albums by vm.albums.collectAsStateWithLifecycle()
+    val query by vm.albumQuery.collectAsStateWithLifecycle()
+    val newest by vm.albumsNewestFirst.collectAsStateWithLifecycle()
+    Row(Modifier.padding(horizontal = 16.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        FilterChip(selected = !newest, onClick = { vm.albumsNewestFirst.value = false }, label = { Text("A–Z") })
+        FilterChip(selected = newest, onClick = { vm.albumsNewestFirst.value = true }, label = { Text("Neu hinzugefügt") })
+    }
+    SearchField(query, { vm.albumQuery.value = it }, "Album oder Künstler suchen")
+    LazyVerticalGrid(
+        columns = GridCells.Adaptive(150.dp),
+        contentPadding = PaddingValues(16.dp),
+        horizontalArrangement = Arrangement.spacedBy(14.dp),
+        verticalArrangement = Arrangement.spacedBy(18.dp),
+        modifier = Modifier.fillMaxSize(),
+    ) {
+        items(albums, key = { it.id }) { a -> AlbumCard(a, Modifier.fillMaxWidth()) { open("album:${a.id}") } }
+    }
+}
+
+@Composable
+private fun AlbumCard(a: AlbumEntity, modifier: Modifier, onClick: () -> Unit) {
+    Column(modifier.clickable(onClick = onClick)) {
+        Cover(a.coverArt, Modifier.fillMaxWidth().aspectRatio(1f), size = 300, shape = MaterialTheme.shapes.medium)
+        Spacer(Modifier.height(6.dp))
+        Text(a.name, style = MaterialTheme.typography.titleSmall, maxLines = 2, overflow = TextOverflow.Ellipsis)
+        Text(listOfNotNull(a.artistCredit, a.year?.toString()).joinToString(" · "), style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
+    }
+}
+
+@Composable
+private fun PlaylistsList(vm: LibraryViewModel, open: (String) -> Unit) {
+    val playlists by vm.playlists.collectAsStateWithLifecycle()
+    val rules by vm.rules.collectAsStateWithLifecycle()
+    if (playlists.isEmpty()) {
+        Text("Keine Playlists auf dem Server gefunden. Nach dem nächsten Aktualisieren erscheinen sie hier.",
+            style = MaterialTheme.typography.bodyMedium, modifier = Modifier.padding(16.dp))
+        return
+    }
+    LazyColumn(Modifier.fillMaxSize()) {
+        items(playlists, key = { it.id }) { p ->
+            val offline = rules.any { it.key == OfflineManager.key(OfflineManager.PLAYLIST, p.id) }
+            ListItem(
+                leadingContent = { Cover(p.coverArt, Modifier.size(56.dp), size = 128) },
+                headlineContent = { Text(p.name, style = MaterialTheme.typography.titleMedium, maxLines = 1, overflow = TextOverflow.Ellipsis) },
+                supportingContent = { Text(listOfNotNull(p.songCount?.let { "$it Titel" }, minutes(p.durationSec)).joinToString(" · ")) },
+                trailingContent = { if (offline) Icon(AppIcons.DownloadDone, "Offline", tint = MaterialTheme.colorScheme.primary) },
+                colors = ListItemDefaults.colors(containerColor = Color.Transparent),
+                modifier = Modifier.clickable { open("playlist:${p.id}") },
+            )
+        }
+    }
+}
+
+@Composable
+private fun OfflinePanel(vm: LibraryViewModel) {
     val snap by vm.downloads.collectAsStateWithLifecycle()
     val rules by vm.rules.collectAsStateWithLifecycle()
     val wifi by vm.wifiOnly.collectAsStateWithLifecycle()
     val total by vm.trackCount.collectAsStateWithLifecycle()
     var confirm by remember { mutableStateOf(false) }
-
     if (confirm) {
         AlertDialog(
             onDismissRequest = { confirm = false },
@@ -154,136 +231,207 @@ private fun OfflineTab(vm: LibraryViewModel) {
             dismissButton = { TextButton(onClick = { confirm = false }) { Text("Abbrechen") } },
         )
     }
-    Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-        Text("${snap.completed} von $total Titeln offline · ${bytes(snap.bytesOnDevice)} auf dem Gerät", style = MaterialTheme.typography.titleMedium)
-        if (snap.pending > 0) Text("${snap.pending} Titel werden geladen …", style = MaterialTheme.typography.bodyMedium)
-        if (snap.failed > 0) Text("${snap.failed} fehlgeschlagen – werden beim nächsten Aktualisieren erneut versucht.",
-            color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodyMedium)
+    Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        Text("${snap.completed} von $total Titeln", style = MaterialTheme.typography.headlineSmall)
+        Text("${bytes(snap.bytesOnDevice)} auf dem Gerät", style = MaterialTheme.typography.bodyLarge, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        if (snap.pending > 0) Text("${snap.pending} Titel werden geladen …", color = MaterialTheme.colorScheme.primary)
+        if (snap.failed > 0) Text("${snap.failed} fehlgeschlagen – werden beim nächsten Aktualisieren erneut versucht.", color = MaterialTheme.colorScheme.error)
         Row(verticalAlignment = Alignment.CenterVertically) {
+            Text("Nur über WLAN laden", style = MaterialTheme.typography.bodyLarge, modifier = Modifier.weight(1f))
             Switch(checked = wifi, onCheckedChange = vm::setWifiOnly)
-            Text("  Nur über WLAN laden", style = MaterialTheme.typography.bodyLarge)
         }
         if (rules.none { it.kind == OfflineManager.LIBRARY }) {
             Button(onClick = { vm.setOffline(OfflineManager.LIBRARY, null, "Ganze Bibliothek", true) }, modifier = Modifier.fillMaxWidth()) {
-                Text("⬇ Ganze Bibliothek offline speichern")
+                Icon(AppIcons.Download, null, Modifier.size(18.dp)); Spacer(Modifier.width(8.dp)); Text("Ganze Bibliothek offline speichern")
             }
         }
         Text("Offline gespeichert", style = MaterialTheme.typography.titleMedium)
         if (rules.isEmpty()) {
-            Text("Noch nichts. Tippe bei einem Künstler oder einer Playlist auf „⬇ Offline“ – oder speichere oben die ganze Bibliothek. Neue Titel werden bei jedem Aktualisieren automatisch nachgeladen.",
-                style = MaterialTheme.typography.bodyMedium)
+            Text("Noch nichts. Tippe bei einem Künstler, Album oder einer Playlist auf das Download-Symbol – oder speichere oben die ganze Bibliothek. Neue Titel werden bei jedem Aktualisieren automatisch nachgeladen.",
+                style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
         }
         rules.forEach { r ->
             Row(verticalAlignment = Alignment.CenterVertically) {
-                Text(r.label, style = MaterialTheme.typography.bodyLarge, modifier = Modifier.weight(1f))
+                Icon(AppIcons.DownloadDone, null, tint = MaterialTheme.colorScheme.primary)
+                Text(r.label, style = MaterialTheme.typography.bodyLarge, modifier = Modifier.weight(1f).padding(start = 12.dp))
                 TextButton(onClick = { vm.removeRule(r.key) }) { Text("Entfernen") }
             }
         }
-        if (snap.states.isNotEmpty()) {
-            OutlinedButton(onClick = { confirm = true }, modifier = Modifier.fillMaxWidth()) { Text("Alle Offline-Daten löschen") }
+        if (snap.states.isNotEmpty()) OutlinedButton(onClick = { confirm = true }, modifier = Modifier.fillMaxWidth()) { Text("Alle Offline-Daten löschen") }
+    }
+}
+
+// ------------------------------------------------------------------ detail screens
+
+/** route = "artist:ID" | "album:ID" | "playlist:ID" */
+@Composable
+fun DetailScreen(route: String, vm: LibraryViewModel, onBack: () -> Unit, open: (String) -> Unit, onPlay: PlayAction) {
+    BackHandler(onBack = onBack)
+    val kind = route.substringBefore(':')
+    val id = route.substringAfter(':')
+    when (kind) {
+        "artist" -> ArtistDetail(vm, id, onBack, open, onPlay)
+        "album" -> AlbumDetail(vm, id, onBack, onPlay)
+        "playlist" -> PlaylistDetail(vm, id, onBack, onPlay)
+    }
+}
+
+@Composable
+private fun Hero(coverArt: String?, title: String, subtitle: String?, onBack: () -> Unit) {
+    val bg = MaterialTheme.colorScheme.background
+    Box(Modifier.fillMaxWidth().height(300.dp)) {
+        Cover(coverArt, Modifier.fillMaxSize(), size = 600, shape = RectangleShape)
+        Box(Modifier.fillMaxSize().background(Brush.verticalGradient(listOf(bg.copy(alpha = 0.35f), Color.Transparent, bg.copy(alpha = 0.75f), bg))))
+        IconButton(
+            onClick = onBack,
+            colors = IconButtonDefaults.iconButtonColors(containerColor = bg.copy(alpha = 0.6f)),
+            modifier = Modifier.statusBarsPadding().padding(8.dp),
+        ) { Icon(AppIcons.Back, "Zurück") }
+        Column(Modifier.align(Alignment.BottomStart).padding(horizontal = 16.dp, vertical = 8.dp)) {
+            Text(title, style = MaterialTheme.typography.headlineLarge, maxLines = 2, overflow = TextOverflow.Ellipsis)
+            subtitle?.let { Text(it, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant) }
         }
     }
 }
 
 @Composable
-fun ArtistScreen(vm: LibraryViewModel, artistId: String, onBack: () -> Unit, onPlay: (List<TrackEntity>, Int, Boolean) -> Unit) {
-    BackHandler(onBack = onBack)
+private fun ActionRow(tracks: List<TrackEntity>, states: Map<String, Int>, offline: Boolean, onPlay: PlayAction, onToggleOffline: () -> Unit) {
+    val done = tracks.count { states[it.id] == Download.STATE_COMPLETED }
+    Column(Modifier.padding(horizontal = 16.dp, vertical = 8.dp)) {
+        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            Button(onClick = { onPlay(tracks, 0, false) }) { Icon(AppIcons.Play, null, Modifier.size(18.dp)); Spacer(Modifier.width(6.dp)); Text("Abspielen") }
+            FilledTonalButton(onClick = { onPlay(tracks, 0, true) }) { Icon(AppIcons.Shuffle, null, Modifier.size(18.dp)); Spacer(Modifier.width(6.dp)); Text("Zufall") }
+            Spacer(Modifier.weight(1f))
+            IconButton(onClick = onToggleOffline) {
+                Icon(if (offline) AppIcons.DownloadDone else AppIcons.Download, if (offline) "Offline gespeichert – entfernen" else "Offline speichern",
+                    tint = if (offline) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant)
+            }
+        }
+        if (offline || done > 0) Text("$done von ${tracks.size} offline verfügbar", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+    }
+}
+
+@Composable
+private fun ArtistDetail(vm: LibraryViewModel, artistId: String, onBack: () -> Unit, open: (String) -> Unit, onPlay: PlayAction) {
     val artist by remember(artistId) { vm.artist(artistId) }.collectAsStateWithLifecycle(initialValue = null)
     val rows by remember(artistId) { vm.tracks(artistId) }.collectAsStateWithLifecycle(initialValue = emptyList())
+    val albums by remember(artistId) { vm.albumsForArtist(artistId) }.collectAsStateWithLifecycle(initialValue = emptyList())
     val rules by vm.rules.collectAsStateWithLifecycle()
     val snap by vm.downloads.collectAsStateWithLifecycle()
     val offline = rules.any { it.key == OfflineManager.key(OfflineManager.ARTIST, artistId) || it.kind == OfflineManager.LIBRARY }
-    val sections = listOf("PRIMARY" to "Eigene Titel", "FEATURED" to "Als Gast", "REMIXER" to "Remixe")
+    val all = rows.map { it.track }.distinctBy { it.id }
+    val sections = listOf("PRIMARY" to "Titel", "FEATURED" to "Als Gast", "REMIXER" to "Remixe")
+    val subtitle = artist?.let { a ->
+        listOfNotNull(
+            a.primaryCount.takeIf { it > 0 }?.let { "$it Titel" },
+            a.featuredCount.takeIf { it > 0 }?.let { "$it× als Gast" },
+            a.remixCount.takeIf { it > 0 }?.let { "$it Remixe" },
+        ).joinToString(" · ")
+    }
 
-    Scaffold { padding ->
-        LazyColumn(Modifier.fillMaxSize().padding(padding).padding(horizontal = 12.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-            item {
-                TextButton(onClick = onBack) { Text("← Zurück") }
-                Text(artist?.displayName ?: "", style = MaterialTheme.typography.headlineMedium, modifier = Modifier.padding(vertical = 8.dp))
-                val all = rows.map { it.track }.distinctBy { it.id }
-                if (all.isNotEmpty()) {
-                    PlayButtons(all, onPlay)
-                    OfflineToggle(offline, all, snap.states) {
-                        vm.setOffline(OfflineManager.ARTIST, artistId, artist?.displayName ?: "Künstler", !offline)
-                    }
-                }
-            }
-            for ((role, label) in sections) {
-                val list = rows.filter { it.role == role }
-                if (list.isEmpty()) continue
-                item(key = "h-$role") {
-                    Text("$label (${list.size})", style = MaterialTheme.typography.titleMedium, modifier = Modifier.padding(top = 12.dp, bottom = 4.dp))
-                }
-                val tracks = list.map { it.track }
-                itemsIndexed(list, key = { _, r -> "$role-${r.track.id}" }) { i, row ->
-                    TrackRow(row.track, showCredit = role != "PRIMARY", offlineState = snap.states[row.track.id], onClick = { onPlay(tracks, i, false) })
+    LazyColumn(Modifier.fillMaxSize()) {
+        item { Hero(artist?.coverArt, artist?.displayName ?: "", subtitle, onBack) }
+        if (all.isNotEmpty()) item {
+            ActionRow(all, snap.states, offline, onPlay) { vm.setOffline(OfflineManager.ARTIST, artistId, artist?.displayName ?: "Künstler", !offline) }
+        }
+        if (albums.isNotEmpty()) item {
+            Column {
+                SectionTitle("Alben (${albums.size})")
+                LazyRow(contentPadding = PaddingValues(horizontal = 16.dp), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                    items(albums, key = { it.id }) { a -> AlbumCard(a, Modifier.width(140.dp)) { open("album:${a.id}") } }
                 }
             }
         }
+        for ((role, label) in sections) {
+            val list = rows.filter { it.role == role }
+            if (list.isEmpty()) continue
+            item(key = "h-$role") { SectionTitle("$label (${list.size})") }
+            val tracks = list.map { it.track }
+            itemsIndexed(list, key = { _, r -> "$role-${r.track.id}" }) { i, row ->
+                TrackRow(row.track, cover = true, number = null, showCredit = role != "PRIMARY", offlineState = snap.states[row.track.id]) { onPlay(tracks, i, false) }
+            }
+        }
+        item { Spacer(Modifier.height(24.dp)) }
     }
 }
 
 @Composable
-fun PlaylistScreen(vm: LibraryViewModel, playlistId: String, onBack: () -> Unit, onPlay: (List<TrackEntity>, Int, Boolean) -> Unit) {
-    BackHandler(onBack = onBack)
+private fun AlbumDetail(vm: LibraryViewModel, albumId: String, onBack: () -> Unit, onPlay: PlayAction) {
+    val album by remember(albumId) { vm.album(albumId) }.collectAsStateWithLifecycle(initialValue = null)
+    val tracks by remember(albumId) { vm.albumTracks(albumId) }.collectAsStateWithLifecycle(initialValue = emptyList())
+    val rules by vm.rules.collectAsStateWithLifecycle()
+    val snap by vm.downloads.collectAsStateWithLifecycle()
+    val offline = rules.any { it.key == OfflineManager.key(OfflineManager.ALBUM, albumId) || it.kind == OfflineManager.LIBRARY }
+    val subtitle = album?.let { a -> listOfNotNull(a.artistCredit, a.year?.toString(), "${tracks.size} Titel", minutes(a.durationSec)).joinToString(" · ") }
+    val multiDisc = tracks.mapNotNull { it.discNumber }.toSet().size > 1
+
+    LazyColumn(Modifier.fillMaxSize()) {
+        item { Hero(album?.coverArt, album?.name ?: "", subtitle, onBack) }
+        if (tracks.isNotEmpty()) item {
+            ActionRow(tracks, snap.states, offline, onPlay) { vm.setOffline(OfflineManager.ALBUM, albumId, "Album: ${album?.name ?: ""}", !offline) }
+        }
+        itemsIndexed(tracks, key = { _, t -> t.id }) { i, t ->
+            Column {
+                if (multiDisc && (i == 0 || tracks[i - 1].discNumber != t.discNumber)) SectionTitle("CD ${t.discNumber ?: 1}")
+                val showCredit = album?.artistCredit != null && t.artistCredit != album?.artistCredit
+                TrackRow(t, cover = false, number = t.trackNumber, showCredit = showCredit, offlineState = snap.states[t.id], hideAlbum = true) { onPlay(tracks, i, false) }
+            }
+        }
+        item { Spacer(Modifier.height(24.dp)) }
+    }
+}
+
+@Composable
+private fun PlaylistDetail(vm: LibraryViewModel, playlistId: String, onBack: () -> Unit, onPlay: PlayAction) {
     val playlist by remember(playlistId) { vm.playlist(playlistId) }.collectAsStateWithLifecycle(initialValue = null)
     val tracks by remember(playlistId) { vm.playlistTracks(playlistId) }.collectAsStateWithLifecycle(initialValue = emptyList())
     val rules by vm.rules.collectAsStateWithLifecycle()
     val snap by vm.downloads.collectAsStateWithLifecycle()
     val offline = rules.any { it.key == OfflineManager.key(OfflineManager.PLAYLIST, playlistId) || it.kind == OfflineManager.LIBRARY }
+    val subtitle = listOfNotNull("${tracks.size} Titel", minutes(playlist?.durationSec), playlist?.comment).joinToString(" · ")
 
-    Scaffold { padding ->
-        LazyColumn(Modifier.fillMaxSize().padding(padding).padding(horizontal = 12.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-            item {
-                TextButton(onClick = onBack) { Text("← Zurück") }
-                Text(playlist?.name ?: "", style = MaterialTheme.typography.headlineMedium, modifier = Modifier.padding(vertical = 8.dp))
-                playlist?.comment?.let { Text(it, style = MaterialTheme.typography.bodyMedium) }
-                if (tracks.isNotEmpty()) {
-                    PlayButtons(tracks, onPlay)
-                    OfflineToggle(offline, tracks, snap.states) {
-                        vm.setOffline(OfflineManager.PLAYLIST, playlistId, "Playlist: ${playlist?.name ?: ""}", !offline)
-                    }
-                }
-            }
-            itemsIndexed(tracks, key = { i, t -> "$i-${t.id}" }) { i, t ->
-                TrackRow(t, showCredit = true, offlineState = snap.states[t.id], onClick = { onPlay(tracks, i, false) })
-            }
+    LazyColumn(Modifier.fillMaxSize()) {
+        item { Hero(playlist?.coverArt, playlist?.name ?: "", subtitle, onBack) }
+        if (tracks.isNotEmpty()) item {
+            ActionRow(tracks, snap.states, offline, onPlay) { vm.setOffline(OfflineManager.PLAYLIST, playlistId, "Playlist: ${playlist?.name ?: ""}", !offline) }
         }
+        itemsIndexed(tracks, key = { i, t -> "$i-${t.id}" }) { i, t ->
+            TrackRow(t, cover = true, number = null, showCredit = true, offlineState = snap.states[t.id]) { onPlay(tracks, i, false) }
+        }
+        item { Spacer(Modifier.height(24.dp)) }
     }
 }
 
 @Composable
-private fun PlayButtons(tracks: List<TrackEntity>, onPlay: (List<TrackEntity>, Int, Boolean) -> Unit) {
-    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-        Button(onClick = { onPlay(tracks, 0, false) }) { Text("▶ Alle abspielen") }
-        OutlinedButton(onClick = { onPlay(tracks, 0, true) }) { Text("🔀 Zufall") }
-    }
+private fun SectionTitle(text: String) {
+    Text(text, style = MaterialTheme.typography.titleLarge, modifier = Modifier.padding(start = 16.dp, end = 16.dp, top = 20.dp, bottom = 8.dp))
 }
 
 @Composable
-private fun OfflineToggle(enabled: Boolean, tracks: List<TrackEntity>, states: Map<String, Int>, onToggle: () -> Unit) {
-    val done = tracks.count { states[it.id] == Download.STATE_COMPLETED }
-    Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(vertical = 4.dp)) {
-        OutlinedButton(onClick = onToggle) { Text(if (enabled) "✓ Offline gespeichert" else "⬇ Offline speichern") }
-        if (done > 0 || enabled) Text("  $done / ${tracks.size} auf dem Gerät", style = MaterialTheme.typography.bodySmall)
-    }
-}
-
-@Composable
-private fun TrackRow(t: TrackEntity, showCredit: Boolean, offlineState: Int?, onClick: () -> Unit) {
-    val marker = when (offlineState) {
-        Download.STATE_COMPLETED -> "✓ "
-        Download.STATE_QUEUED, Download.STATE_DOWNLOADING, Download.STATE_RESTARTING -> "↓ "
-        else -> ""
-    }
+private fun TrackRow(
+    t: TrackEntity, cover: Boolean, number: Int?, showCredit: Boolean, offlineState: Int?,
+    hideAlbum: Boolean = false, onClick: () -> Unit,
+) {
     val meta = listOfNotNull(
         if (showCredit) t.artistCredit else null,
-        t.albumTitle,
-        t.year?.toString(),
+        if (hideAlbum) null else t.albumTitle,
+        if (hideAlbum) null else t.year?.toString(),
         t.durationSec?.let { "%d:%02d".format(it / 60, it % 60) },
     ).joinToString(" · ")
-    Column(Modifier.fillMaxWidth().clickable(onClick = onClick).padding(vertical = 6.dp)) {
-        Text(t.title, style = MaterialTheme.typography.bodyLarge)
-        Text(marker + meta, style = MaterialTheme.typography.bodySmall)
+    Row(Modifier.fillMaxWidth().clickable(onClick = onClick).padding(horizontal = 16.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+        when {
+            cover -> Cover(t.coverArt, Modifier.size(46.dp), size = 128)
+            else -> Text(number?.toString() ?: "–", style = MaterialTheme.typography.titleMedium, color = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.width(32.dp))
+        }
+        Column(Modifier.weight(1f).padding(start = 12.dp)) {
+            Text(t.title, style = MaterialTheme.typography.bodyLarge, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            Text(meta, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        }
+        when (offlineState) {
+            Download.STATE_COMPLETED -> Icon(AppIcons.DownloadDone, "Offline", Modifier.size(18.dp), tint = MaterialTheme.colorScheme.primary)
+            Download.STATE_QUEUED, Download.STATE_DOWNLOADING, Download.STATE_RESTARTING ->
+                Icon(AppIcons.Download, "Wird geladen", Modifier.size(18.dp), tint = MaterialTheme.colorScheme.onSurfaceVariant)
+        }
     }
 }

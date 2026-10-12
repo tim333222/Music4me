@@ -46,6 +46,7 @@ class OfflineManager(private val context: Context, private val container: AppCon
             LIBRARY -> out += lib.presentTrackIds()
             ARTIST -> r.refId?.let { out += lib.trackIdsForArtist(it) }
             PLAYLIST -> r.refId?.let { out += lib.trackIdsForPlaylist(it) }
+            ALBUM -> r.refId?.let { out += container.db.albums().trackIdsForAlbum(it) }
         }
         return out
     }
@@ -81,6 +82,7 @@ class OfflineManager(private val context: Context, private val container: AppCon
         const val LIBRARY = "LIBRARY"
         const val ARTIST = "ARTIST"
         const val PLAYLIST = "PLAYLIST"
+        const val ALBUM = "ALBUM"
         fun key(kind: String, refId: String?) = if (refId == null) kind else "$kind:$refId"
     }
 }

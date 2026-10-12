@@ -1,6 +1,10 @@
 package app.mymusic
 
 import android.app.Application
+import coil3.ImageLoader
+import coil3.PlatformContext
+import coil3.SingletonImageLoader
+import coil3.network.okhttp.OkHttpNetworkFetcherFactory
 import android.content.Context
 import android.net.Uri
 import app.mymusic.core.subsonic.Credentials
@@ -18,8 +22,18 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
 import okhttp3.OkHttpClient
 
-class MyMusicApp : Application() {
+class MyMusicApp : Application(), SingletonImageLoader.Factory {
     val container: AppContainer by lazy { AppContainer(this) }
+
+    /** Covers load through the same client as the player (incl. an approved self-signed certificate). */
+    override fun newImageLoader(context: PlatformContext): ImageLoader =
+        ImageLoader.Builder(context)
+            .components {
+                add(OkHttpNetworkFetcherFactory(callFactory = {
+                    container.config()?.let { container.http(it) } ?: SubsonicClient.defaultHttp
+                }))
+            }
+            .build()
 }
 
 /** Simple manual dependency container: one database, one settings store, clients built from settings. */
@@ -63,7 +77,7 @@ class AppContainer(context: Context) {
         val id = uri.lastPathSegment ?: return null
         return when (uri.host) {
             "track" -> requests(c).url("stream", listOf("id" to id))
-            "cover" -> requests(c).url("getCoverArt", listOf("id" to id, "size" to "600"))
+            "cover" -> requests(c).url("getCoverArt", listOf("id" to id, "size" to (uri.getQueryParameter("size") ?: "600")))
             else -> null
         }
     }
@@ -71,6 +85,6 @@ class AppContainer(context: Context) {
     companion object {
         const val SCHEME = "mymusic"
         fun trackUri(id: String): Uri = Uri.parse("$SCHEME://track/${Uri.encode(id)}")
-        fun coverUri(id: String): Uri = Uri.parse("$SCHEME://cover/${Uri.encode(id)}")
+        fun coverUri(id: String, size: Int = 600): Uri = Uri.parse("$SCHEME://cover/${Uri.encode(id)}?size=$size")
     }
 }

@@ -9,6 +9,7 @@ import app.mymusic.MyMusicApp
 import app.mymusic.core.text.TextNormalizer
 import app.mymusic.data.db.ArtistEntity
 import app.mymusic.data.db.ArtistTrackRow
+import app.mymusic.data.db.AlbumEntity
 import app.mymusic.data.db.OfflineRuleEntity
 import app.mymusic.data.db.PlaylistEntity
 import app.mymusic.data.db.TrackEntity
@@ -22,6 +23,7 @@ import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
@@ -59,6 +61,21 @@ class LibraryViewModel(private val app: Application) : AndroidViewModel(app) {
             container.offline.startService()
         }
     }
+
+    // ---- albums
+    val albumQuery = MutableStateFlow("")
+    val albumsNewestFirst = MutableStateFlow(false)
+    @OptIn(kotlinx.coroutines.ExperimentalCoroutinesApi::class)
+    val albums: StateFlow<List<AlbumEntity>> = combine(
+        albumsNewestFirst.flatMapLatest { newest -> if (newest) container.db.albums().albumsByAdded() else container.db.albums().albumsByName() },
+        albumQuery,
+    ) { list, q ->
+        val key = TextNormalizer.matchKey(q)
+        if (q.isBlank()) list else list.filter { TextNormalizer.matchKey(it.name + " " + (it.artistCredit ?: "")).contains(key) }
+    }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
+    fun album(id: String): Flow<AlbumEntity?> = container.db.albums().album(id)
+    fun albumTracks(id: String): Flow<List<TrackEntity>> = container.db.albums().albumTracks(id)
+    fun albumsForArtist(id: String): Flow<List<AlbumEntity>> = container.db.albums().albumsForArtist(id)
 
     // ---- playlists
     val playlists: StateFlow<List<PlaylistEntity>> = container.db.library().playlists()

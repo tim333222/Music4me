@@ -4,6 +4,7 @@ import android.app.Application
 import android.content.ComponentName
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
+import androidx.media3.common.C
 import androidx.media3.common.PlaybackException
 import androidx.media3.common.Player
 import androidx.media3.session.MediaController
@@ -32,7 +33,11 @@ data class NowPlaying(
     val queueIndex: Int = 0,
     val queueSize: Int = 0,
     val error: String? = null,
+    val coverArt: String? = null,
+    val upNext: List<QueueItem> = emptyList(),
 )
+
+data class QueueItem(val index: Int, val title: String, val artist: String?, val coverArt: String?)
 
 /** UI side of playback: a MediaController talking to [PlaybackService]. The UI never owns the player. */
 class PlayerViewModel(app: Application) : AndroidViewModel(app) {
@@ -41,7 +46,10 @@ class PlayerViewModel(app: Application) : AndroidViewModel(app) {
     private var controller: MediaController? = null
 
     private val listener = object : Player.Listener {
-        override fun onEvents(player: Player, events: Player.Events) = refresh()
+        override fun onEvents(player: Player, events: Player.Events) {
+            refresh()
+            if (events.containsAny(Player.EVENT_TIMELINE_CHANGED, Player.EVENT_MEDIA_ITEM_TRANSITION, Player.EVENT_SHUFFLE_MODE_ENABLED_CHANGED)) refreshQueue()
+        }
         override fun onPlayerError(error: PlaybackException) {
             _state.value = _state.value.copy(error = describe(error))
         }
@@ -54,6 +62,7 @@ class PlayerViewModel(app: Application) : AndroidViewModel(app) {
             controller = c
             c.addListener(listener)
             refresh()
+            refreshQueue()
             while (true) { // progress updates only while playing
                 if (c.isPlaying) refresh()
                 delay(500)
@@ -78,8 +87,29 @@ class PlayerViewModel(app: Application) : AndroidViewModel(app) {
             queueIndex = c.currentMediaItemIndex,
             queueSize = c.mediaItemCount,
             error = if (c.playerError == null) null else _state.value.error,
+            coverArt = coverId(m.artworkUri),
         )
     }
+
+    private fun coverId(uri: android.net.Uri?): String? = uri?.takeIf { it.scheme == app.mymusic.AppContainer.SCHEME }?.lastPathSegment
+
+    /** The next titles in actual playback order (respects shuffle). A window, so huge queues stay cheap. */
+    private fun refreshQueue() {
+        val c = controller ?: return
+        val tl = c.currentTimeline
+        val out = ArrayList<QueueItem>()
+        if (!tl.isEmpty) {
+            var i = tl.getNextWindowIndex(c.currentMediaItemIndex, Player.REPEAT_MODE_OFF, c.shuffleModeEnabled)
+            while (i != C.INDEX_UNSET && out.size < 40) {
+                val m = c.getMediaItemAt(i).mediaMetadata
+                out += QueueItem(i, m.title?.toString() ?: "", m.artist?.toString(), coverId(m.artworkUri))
+                i = tl.getNextWindowIndex(i, Player.REPEAT_MODE_OFF, c.shuffleModeEnabled)
+            }
+        }
+        _state.value = _state.value.copy(upNext = out)
+    }
+
+    fun jumpTo(index: Int) { controller?.let { it.seekTo(index, 0L); if (!it.isPlaying) it.play() } }
 
     private fun describe(e: PlaybackException): String = when (e.errorCode) {
         PlaybackException.ERROR_CODE_IO_NETWORK_CONNECTION_FAILED, PlaybackException.ERROR_CODE_IO_NETWORK_CONNECTION_TIMEOUT ->

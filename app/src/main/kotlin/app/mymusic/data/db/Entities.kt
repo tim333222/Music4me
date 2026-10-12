@@ -77,6 +77,8 @@ data class ArtistEntity(
     val featuredCount: Int,
     val remixCount: Int,
     val albumCount: Int,
+    /** Server artist image if Navidrome has one, else the most used cover of the artist's own tracks (v3). */
+    val coverArt: String? = null,
 )
 
 @Entity(tableName = "artist_name", primaryKeys = ["artistId", "nameKey"], indices = [Index("nameKey")])

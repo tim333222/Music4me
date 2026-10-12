@@ -26,10 +26,26 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
-import app.mymusic.ui.library.ArtistScreen
-import app.mymusic.ui.library.LibraryScreen
+import app.mymusic.ui.library.DetailScreen
 import app.mymusic.ui.library.LibraryViewModel
-import app.mymusic.ui.library.PlaylistScreen
+import app.mymusic.ui.library.PlayAction
+import app.mymusic.ui.library.Section
+import app.mymusic.ui.library.SectionScreen
+import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.material3.Icon
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.NavigationBar
+import androidx.compose.material3.NavigationBarItem
+import androidx.compose.material3.NavigationRail
+import androidx.compose.material3.NavigationRailItem
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Text
+import androidx.compose.material3.VerticalDivider
+import androidx.compose.ui.unit.dp
 import app.mymusic.ui.player.MiniPlayer
 import app.mymusic.ui.player.NowPlayingScreen
 import app.mymusic.ui.player.PlayerViewModel
@@ -60,11 +76,15 @@ class MainActivity : ComponentActivity() {
 private fun MainUi() {
     val library: LibraryViewModel = viewModel()
     val player: PlayerViewModel = viewModel()
-    var artistId by rememberSaveable { mutableStateOf<String?>(null) }
-    var playlistId by rememberSaveable { mutableStateOf<String?>(null) }
+    var sectionName by rememberSaveable { mutableStateOf(Section.ARTISTS.name) }
+    val section = Section.valueOf(sectionName)
+    // Small back stack of detail routes ("artist:ID", "album:ID", "playlist:ID"), saved as one string.
+    var stackRaw by rememberSaveable { mutableStateOf("") }
+    val stack = stackRaw.split('\n').filter { it.isNotEmpty() }
+    val open: (String) -> Unit = { route -> stackRaw = (stack + route).joinToString("\n") }
+    val back: () -> Unit = { stackRaw = stack.dropLast(1).joinToString("\n") }
     var showPlayer by rememberSaveable { mutableStateOf(false) }
 
-    // Android 13+: allow the download/playback notifications once.
     val askNotifications = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { }
     val context = LocalContext.current
     LaunchedEffect(Unit) {
@@ -77,17 +97,52 @@ private fun MainUi() {
         NowPlayingScreen(player, onClose = { showPlayer = false })
         return
     }
-    val play: (List<app.mymusic.data.db.TrackEntity>, Int, Boolean) -> Unit = { tracks, index, shuffle -> player.play(tracks, index, shuffle) }
-    Column(Modifier.fillMaxSize()) {
-        Box(Modifier.weight(1f).fillMaxWidth()) {
-            val a = artistId
-            val p = playlistId
-            when {
-                a != null -> ArtistScreen(library, a, onBack = { artistId = null }, onPlay = play)
-                p != null -> PlaylistScreen(library, p, onBack = { playlistId = null }, onPlay = play)
-                else -> LibraryScreen(library, onArtist = { artistId = it }, onPlaylist = { playlistId = it })
+    val play: PlayAction = { tracks, index, shuffle -> player.play(tracks, index, shuffle) }
+    val select: (Section) -> Unit = { sectionName = it.name; stackRaw = "" }
+
+    Surface(Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
+        BoxWithConstraints(Modifier.fillMaxSize()) {
+            val wide = maxWidth >= 600.dp      // tablets, foldables, landscape
+            val twoPane = maxWidth >= 840.dp   // list and detail side by side
+            Row(Modifier.fillMaxSize()) {
+                if (wide) {
+                    NavigationRail(containerColor = MaterialTheme.colorScheme.surfaceContainerLow) {
+                        Spacer(Modifier.height(12.dp))
+                        Section.entries.forEach { s ->
+                            NavigationRailItem(selected = s == section, onClick = { select(s) }, icon = { Icon(s.icon, null) }, label = { Text(s.label) })
+                        }
+                    }
+                }
+                Column(Modifier.weight(1f).fillMaxSize()) {
+                    Box(Modifier.weight(1f).fillMaxWidth()) {
+                        val top = stack.lastOrNull()
+                        if (twoPane) {
+                            Row(Modifier.fillMaxSize()) {
+                                Box(Modifier.weight(0.42f).fillMaxSize()) { SectionScreen(section, library, open = { stackRaw = it }) }
+                                VerticalDivider()
+                                Box(Modifier.weight(0.58f).fillMaxSize()) {
+                                    if (top != null) DetailScreen(top, library, back, open, play)
+                                    else Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                                        Text("Wähle links etwas aus", style = MaterialTheme.typography.titleMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                    }
+                                }
+                            }
+                        } else if (top != null) {
+                            DetailScreen(top, library, back, open, play)
+                        } else {
+                            SectionScreen(section, library, open)
+                        }
+                    }
+                    MiniPlayer(player, onOpen = { showPlayer = true }, modifier = if (wide) Modifier.navigationBarsPadding() else Modifier)
+                    if (!wide) {
+                        NavigationBar(containerColor = MaterialTheme.colorScheme.surfaceContainerLow) {
+                            Section.entries.forEach { s ->
+                                NavigationBarItem(selected = s == section && stack.isEmpty(), onClick = { select(s) }, icon = { Icon(s.icon, null) }, label = { Text(s.label) })
+                            }
+                        }
+                    }
+                }
             }
         }
-        MiniPlayer(player, onOpen = { showPlayer = true })
     }
 }

@@ -14,7 +14,7 @@ import androidx.sqlite.db.SupportSQLiteDatabase
         OverrideEntity::class, ListeningEventEntity::class,
         PlaylistEntity::class, PlaylistEntryEntity::class, OfflineRuleEntity::class,
     ],
-    version = 2,
+    version = 3,
     exportSchema = true,
 )
 abstract class MusicDatabase : RoomDatabase() {
@@ -22,6 +22,7 @@ abstract class MusicDatabase : RoomDatabase() {
     abstract fun derived(): DerivedDao
     abstract fun user(): UserDao
     abstract fun offline(): OfflineDao
+    abstract fun albums(): AlbumDao
 
     companion object {
         /** v1 → v2: playlists and offline rules. Additive only; no existing data is touched. */
@@ -45,9 +46,16 @@ abstract class MusicDatabase : RoomDatabase() {
             }
         }
 
+        /** v2 → v3: artist images. Additive column on a derived table. */
+        val MIGRATION_2_3 = object : Migration(2, 3) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL("ALTER TABLE `artist` ADD COLUMN `coverArt` TEXT")
+            }
+        }
+
         fun create(context: Context): MusicDatabase =
             Room.databaseBuilder(context, MusicDatabase::class.java, "mymusic.db")
-                .addMigrations(MIGRATION_1_2)
+                .addMigrations(MIGRATION_1_2, MIGRATION_2_3)
                 .build()
     }
 }

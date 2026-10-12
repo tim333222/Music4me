@@ -108,6 +108,28 @@ interface LibraryDao {
 data class PlaylistStamp(val id: String, val changedAt: String?)
 
 @Dao
+interface AlbumDao {
+    @Query("SELECT * FROM album WHERE missing = 0 ORDER BY name COLLATE NOCASE")
+    fun albumsByName(): Flow<List<AlbumEntity>>
+
+    @Query("SELECT * FROM album WHERE missing = 0 ORDER BY createdAtMs DESC")
+    fun albumsByAdded(): Flow<List<AlbumEntity>>
+
+    @Query("SELECT * FROM album WHERE id = :id")
+    fun album(id: String): Flow<AlbumEntity?>
+
+    @Query("SELECT * FROM track WHERE albumId = :id AND missing = 0 ORDER BY discNumber, trackNumber, title")
+    fun albumTracks(id: String): Flow<List<TrackEntity>>
+
+    @Query("SELECT id FROM track WHERE albumId = :id AND missing = 0")
+    suspend fun trackIdsForAlbum(id: String): List<String>
+
+    @Query("""SELECT a.* FROM album a JOIN album_artist aa ON aa.albumId = a.id
+              WHERE aa.artistId = :artistId AND a.missing = 0 ORDER BY a.year, a.name""")
+    fun albumsForArtist(artistId: String): Flow<List<AlbumEntity>>
+}
+
+@Dao
 interface OfflineDao {
     @Query("SELECT * FROM offline_rule ORDER BY createdAtMs")
     fun rules(): Flow<List<OfflineRuleEntity>>
