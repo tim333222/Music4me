@@ -11,43 +11,64 @@ data class ServerEndpoint(val baseUrl: String, val isInsecureHttp: Boolean)
 sealed interface EndpointResult {
     data class Ok(val endpoint: ServerEndpoint) : EndpointResult
     data class Invalid(val message: String) : EndpointResult
-    /** HTTP on a local address: allowed only after the user explicitly confirms it. */
-    data class NeedsHttpConfirmation(val host: String) : EndpointResult
+    /**
+     * Plain HTTP requested: allowed only after the user explicitly confirms it. [isLocal] decides how
+     * strong the warning is (home network vs. internet, where credentials can be intercepted).
+     */
+    data class NeedsHttpConfirmation(val host: String, val isLocal: Boolean) : EndpointResult
 }
 
 object EndpointPolicy {
-    fun parse(input: String, userAllowedHttpOnLan: Boolean): EndpointResult {
+    /** True when the user typed http:// explicitly (the UI then offers the confirmation right away). */
+    fun isHttpRequested(input: String): Boolean = input.trim().startsWith("http://", ignoreCase = true)
+
+    fun hostOf(input: String): String? {
         var s = input.trim()
-        if (s.isEmpty()) return EndpointResult.Invalid("Enter your server address.")
+        if (!s.contains("://")) s = "https://$s"
+        return runCatching { URI(s).host }.getOrNull()
+    }
+
+    fun parse(input: String, userAllowedHttp: Boolean): EndpointResult {
+        var s = input.trim()
+        if (s.isEmpty()) return EndpointResult.Invalid("Gib die Adresse deines Servers ein.")
         if (!s.contains("://")) s = "https://$s" // HTTPS by default
-        val uri = runCatching { URI(s) }.getOrNull() ?: return EndpointResult.Invalid("That doesn't look like a valid address.")
+        val uri = runCatching { URI(s) }.getOrNull() ?: return EndpointResult.Invalid("Das sieht nicht wie eine gültige Adresse aus.")
         val scheme = uri.scheme?.lowercase()
-        val host = uri.host ?: return EndpointResult.Invalid("The address has no host name.")
-        if (scheme != "https" && scheme != "http") return EndpointResult.Invalid("Only http(s) addresses are supported.")
-        if (uri.userInfo != null) return EndpointResult.Invalid("Don't put credentials in the address; use the username and password fields.")
+        val host = uri.host ?: return EndpointResult.Invalid("In der Adresse fehlt der Servername.")
+        if (scheme != "https" && scheme != "http") return EndpointResult.Invalid("Nur http:// und https:// werden unterstützt.")
+        if (uri.userInfo != null) return EndpointResult.Invalid("Bitte keine Zugangsdaten in die Adresse schreiben, sondern in die Felder darunter.")
         val path = (uri.rawPath ?: "").trimEnd('/').removeSuffix("/rest")
         val port = if (uri.port > 0) ":${uri.port}" else ""
         val base = "$scheme://$host$port$path"
         if (scheme == "http") {
-            if (!isLocalHost(host)) return EndpointResult.Invalid("Plain HTTP is only allowed for servers on your local network. Use HTTPS for remote access.")
-            if (!userAllowedHttpOnLan) return EndpointResult.NeedsHttpConfirmation(host)
+            if (!userAllowedHttp) return EndpointResult.NeedsHttpConfirmation(host, isLocalHost(host))
             return EndpointResult.Ok(ServerEndpoint(base, isInsecureHttp = true))
         }
         return EndpointResult.Ok(ServerEndpoint(base, isInsecureHttp = false))
     }
 
+    private val localSuffixes = listOf(".local", ".lan", ".home.arpa", ".internal", ".fritz.box", ".box", ".home", ".localdomain")
+
     fun isLocalHost(hostRaw: String): Boolean {
         val host = hostRaw.trim('[', ']').lowercase()
-        if (host == "localhost" || host.endsWith(".local") || host.endsWith(".lan") || host.endsWith(".home.arpa") || host.endsWith(".internal")) return true
+        if (host == "localhost" || localSuffixes.any { host.endsWith(it) }) return true
         if (!host.contains('.') && !host.contains(':')) return true // single-label LAN name, e.g. "nas"
         val v4 = host.split('.').mapNotNull { it.toIntOrNull() }
-        if (v4.size == 4 && host.count { it == '.' } == 3 && v4.all { it in 0..255 }) {
-            val (a, b) = v4
-            return a == 10 || a == 127 || (a == 172 && b in 16..31) || (a == 192 && b == 168) || (a == 169 && b == 254) || (a == 100 && b in 64..127)
-        }
+        if (v4.size == 4 && host.count { it == '.' } == 3 && v4.all { it in 0..255 }) return isPrivateIpv4(v4[0], v4[1])
         if (host.contains(':')) return host == "::1" || host.startsWith("fc") || host.startsWith("fd") || host.startsWith("fe80")
         return false
     }
+
+    /** For resolved addresses: the app checks the real IP behind a name such as "nas.example.com". */
+    fun isPrivateAddress(bytes: ByteArray): Boolean = when (bytes.size) {
+        4 -> isPrivateIpv4(bytes[0].toInt() and 0xff, bytes[1].toInt() and 0xff)
+        16 -> (bytes[0].toInt() and 0xfe) == 0xfc || ((bytes[0].toInt() and 0xff) == 0xfe && (bytes[1].toInt() and 0xc0) == 0x80) ||
+            bytes.take(15).all { it.toInt() == 0 } && bytes[15].toInt() == 1
+        else -> false
+    }
+
+    private fun isPrivateIpv4(a: Int, b: Int) =
+        a == 10 || a == 127 || (a == 172 && b in 16..31) || (a == 192 && b == 168) || (a == 169 && b == 254) || (a == 100 && b in 64..127)
 }
 
 sealed interface Credentials {

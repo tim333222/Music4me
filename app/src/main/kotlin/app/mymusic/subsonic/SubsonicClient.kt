@@ -13,9 +13,14 @@ import org.json.JSONObject
 import java.io.IOException
 import java.net.UnknownHostException
 import java.util.concurrent.TimeUnit
+import java.security.cert.CertPathValidatorException
+import java.security.cert.CertificateException
 import javax.net.ssl.SSLException
+import javax.net.ssl.SSLPeerUnverifiedException
 
-class SubsonicException(val code: Int?, message: String) : Exception(message)
+class SubsonicException(val code: Int?, message: String, val kind: Kind = Kind.OTHER) : Exception(message) {
+    enum class Kind { OTHER, PLAINTEXT_SERVER, UNTRUSTED_CERTIFICATE }
+}
 
 /** Thin HTTP layer. Every URL comes from [SubsonicRequestBuilder]; every error text goes through [Redactor]. */
 class SubsonicClient(private val requests: SubsonicRequestBuilder, private val http: OkHttpClient = defaultHttp) {
@@ -44,7 +49,7 @@ class SubsonicClient(private val requests: SubsonicRequestBuilder, private val h
         } catch (e: UnknownHostException) {
             throw SubsonicException(null, "Server nicht gefunden. Prüfe die Adresse und ob du im richtigen Netz bist.")
         } catch (e: SSLException) {
-            throw SubsonicException(null, "Sichere Verbindung fehlgeschlagen: Das Zertifikat des Servers ist nicht vertrauenswürdig.")
+            throw classifyTls(e)
         } catch (e: IOException) {
             throw SubsonicException(null, "Server nicht erreichbar: " + Redactor.redact(e.message ?: e.javaClass.simpleName))
         }
@@ -71,7 +76,22 @@ class SubsonicClient(private val requests: SubsonicRequestBuilder, private val h
         return ServerCapabilities(ping.optString("version", "0"), type, openSubsonic, extensions)
     }
 
+    /** Tells apart "server only speaks HTTP", "certificate not trusted" and other TLS failures. */
+    private fun classifyTls(e: SSLException): SubsonicException {
+        val chain = generateSequence<Throwable>(e) { it.cause }.toList()
+        val detail = chain.mapNotNull { it.message }.joinToString(" | ")
+        return when {
+            PLAINTEXT_MARKERS.any { detail.contains(it, ignoreCase = true) } -> SubsonicException(null,
+                "Dein Server antwortet unverschlüsselt (HTTP), nicht per HTTPS.", SubsonicException.Kind.PLAINTEXT_SERVER)
+            e is SSLPeerUnverifiedException || chain.any { it is CertificateException || it is CertPathValidatorException } -> SubsonicException(null,
+                "Android kennt das Zertifikat dieses Servers nicht (zum Beispiel weil es selbstsigniert ist).", SubsonicException.Kind.UNTRUSTED_CERTIFICATE)
+            else -> SubsonicException(null, "Sichere Verbindung fehlgeschlagen: " + Redactor.redact(detail.ifEmpty { e.javaClass.simpleName }))
+        }
+    }
+
     companion object {
+        private val PLAINTEXT_MARKERS = listOf("WRONG_VERSION_NUMBER", "NOT_AN_SSL_RECORD", "HTTP_REQUEST", "Unrecognized SSL message", "plaintext", "RECORD_TOO_LARGE")
+
         val defaultHttp: OkHttpClient by lazy {
             OkHttpClient.Builder()
                 .connectTimeout(10, TimeUnit.SECONDS)

@@ -131,18 +131,29 @@ class LyricsTest {
 
 class SubsonicProtocolTest {
     @Test
-    fun httpsByDefaultAndHttpOnlyOnLanWithConsent() {
+    fun httpsByDefaultAndHttpOnlyAfterExplicitConsent() {
         val ok = assertIs<EndpointResult.Ok>(EndpointPolicy.parse("music.example.com/rest/", false))
         assertEquals("https://music.example.com", ok.endpoint.baseUrl)
-        assertIs<EndpointResult.Invalid>(EndpointPolicy.parse("http://music.example.com", true), "never plain HTTP over the internet")
-        assertIs<EndpointResult.NeedsHttpConfirmation>(EndpointPolicy.parse("http://192.168.1.20:4533", false))
-        val lan = assertIs<EndpointResult.Ok>(EndpointPolicy.parse("http://nas.local:4533/navidrome", true))
-        assertTrue(lan.endpoint.isInsecureHttp)
-        assertEquals("http://nas.local:4533/navidrome", lan.endpoint.baseUrl)
+        // Plain HTTP always needs confirmation; the warning differs for home network vs. internet.
+        val remote = assertIs<EndpointResult.NeedsHttpConfirmation>(EndpointPolicy.parse("http://music.example.com", false))
+        assertFalse(remote.isLocal)
+        val lan = assertIs<EndpointResult.NeedsHttpConfirmation>(EndpointPolicy.parse("http://192.168.1.20:4533", false))
+        assertTrue(lan.isLocal)
+        assertTrue(assertIs<EndpointResult.NeedsHttpConfirmation>(EndpointPolicy.parse("http://nas.fritz.box:4533", false)).isLocal)
+        val confirmed = assertIs<EndpointResult.Ok>(EndpointPolicy.parse("http://nas.local:4533/navidrome", true))
+        assertTrue(confirmed.endpoint.isInsecureHttp)
+        assertEquals("http://nas.local:4533/navidrome", confirmed.endpoint.baseUrl)
+        assertIs<EndpointResult.Ok>(EndpointPolicy.parse("http://music.example.com", true), "the user's explicit choice is respected")
+        assertFalse(assertIs<EndpointResult.Ok>(EndpointPolicy.parse("https://music.example.com", true)).endpoint.isInsecureHttp, "consent never downgrades https")
         assertIs<EndpointResult.Invalid>(EndpointPolicy.parse("https://user:pw@host", false))
+        assertTrue(EndpointPolicy.isHttpRequested(" HTTP://nas:4533"))
+        assertFalse(EndpointPolicy.isHttpRequested("nas:4533"))
+        assertEquals("nas.fritz.box", EndpointPolicy.hostOf("http://nas.fritz.box:4533/x"))
         assertFalse(EndpointPolicy.isLocalHost("8.8.8.8"))
         assertTrue(EndpointPolicy.isLocalHost("172.20.0.5"))
         assertFalse(EndpointPolicy.isLocalHost("172.32.0.5"))
+        assertTrue(EndpointPolicy.isPrivateAddress(byteArrayOf(192.toByte(), 168.toByte(), 178.toByte(), 20)))
+        assertFalse(EndpointPolicy.isPrivateAddress(byteArrayOf(8, 8, 8, 8)))
     }
 
     @Test

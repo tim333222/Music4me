@@ -25,6 +25,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.PasswordVisualTransformation
@@ -73,14 +74,42 @@ fun SetupScreen(vm: SetupViewModel = viewModel()) {
                 )
                 if (s.showHttpOption) {
                     Row(verticalAlignment = Alignment.CenterVertically) {
-                        Checkbox(checked = s.allowHttpOnLan, onCheckedChange = vm::onAllowHttp)
-                        Text("Unverschlüsseltes HTTP für diesen Server im Heimnetz erlauben", style = MaterialTheme.typography.bodyMedium)
+                        Checkbox(checked = s.allowHttp, onCheckedChange = vm::onAllowHttp)
+                        Text(
+                            if (s.httpHostIsLocal) "Unverschlüsseltes HTTP erlauben (Heimnetz)"
+                            else "Unverschlüsseltes HTTP über das Internet erlauben",
+                            style = MaterialTheme.typography.bodyMedium,
+                        )
+                    }
+                    if (!s.httpHostIsLocal) {
+                        Text(
+                            "Achtung: Über HTTP kann jeder, der den Datenverkehr mitliest (etwa in öffentlichen WLANs), deine Anmeldedaten abfangen und damit auf deinen Server zugreifen.",
+                            color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall,
+                        )
                     }
                 }
                 Button(onClick = vm::testConnection, enabled = s.canTest, modifier = Modifier.fillMaxWidth()) {
                     if (s.busy) CircularProgressIndicator(Modifier.size(18.dp), strokeWidth = 2.dp) else Text("Verbindung testen")
                 }
+                s.notice?.let { Text(it, color = MaterialTheme.colorScheme.primary, style = MaterialTheme.typography.bodyMedium) }
                 s.error?.let { Text(it, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodyMedium) }
+                s.pendingCertificate?.let { cert ->
+                    Card(Modifier.fillMaxWidth()) {
+                        Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                            Text(if (cert.selfSigned) "Selbstsigniertes Zertifikat" else "Unbekanntes Zertifikat", style = MaterialTheme.typography.titleMedium)
+                            Text("Ausgestellt für: ${cert.subject}", style = MaterialTheme.typography.bodySmall)
+                            if (!cert.selfSigned) Text("Aussteller: ${cert.issuer}", style = MaterialTheme.typography.bodySmall)
+                            Text("Gültig bis: ${cert.validUntil}", style = MaterialTheme.typography.bodySmall)
+                            Text("Fingerabdruck (SHA-256):", style = MaterialTheme.typography.bodySmall)
+                            Text(cert.fingerprint, style = MaterialTheme.typography.bodySmall, fontFamily = FontFamily.Monospace)
+                            Text(
+                                "Vertraue nur, wenn das wirklich dein Server ist. Danach akzeptiert die App genau dieses Zertifikat und lehnt jedes andere weiterhin ab.",
+                                style = MaterialTheme.typography.bodySmall,
+                            )
+                            Button(onClick = vm::trustPendingCertificate, modifier = Modifier.fillMaxWidth()) { Text("Diesem Zertifikat vertrauen") }
+                        }
+                    }
+                }
                 s.result?.let { lines ->
                     Card(Modifier.fillMaxWidth()) {
                         Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
