@@ -26,7 +26,7 @@ class SubsonicClient(private val requests: SubsonicRequestBuilder, private val h
             http.newCall(request).execute().use { response ->
                 if (response.code == 401 || response.code == 403) throw SubsonicException(40, "Der Server hat die Anmeldung abgelehnt (HTTP ${response.code}).")
                 if (!response.isSuccessful) throw SubsonicException(null, "Der Server antwortet mit HTTP ${response.code}. Stimmt die Adresse?")
-                val body = response.body?.string().orEmpty()
+                val body = response.body.string()
                 val root = try {
                     JSONObject(body).getJSONObject("subsonic-response")
                 } catch (e: JSONException) {

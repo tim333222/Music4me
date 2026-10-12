@@ -15,6 +15,18 @@ android {
         versionName = "0.1.0"
     }
 
+    // A fixed debug key: CI otherwise generates a new one per run, and Android refuses to update an
+    // app whose signature changed (forcing an uninstall that deletes settings and listening history).
+    // Debug-only key in a private repository; a real release key must never be committed.
+    signingConfigs {
+        getByName("debug") {
+            storeFile = file("debug.keystore")
+            storePassword = "android"
+            keyAlias = "androiddebugkey"
+            keyPassword = "android"
+        }
+    }
+
     buildTypes {
         release {
             isMinifyEnabled = false
