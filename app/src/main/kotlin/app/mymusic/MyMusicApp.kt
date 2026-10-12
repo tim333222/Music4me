@@ -2,6 +2,7 @@ package app.mymusic
 
 import android.app.Application
 import android.content.Context
+import android.net.Uri
 import app.mymusic.core.subsonic.Credentials
 import app.mymusic.core.subsonic.ServerEndpoint
 import app.mymusic.core.subsonic.SubsonicRequestBuilder
@@ -10,6 +11,12 @@ import app.mymusic.data.settings.ServerConfig
 import app.mymusic.data.settings.ServerSettings
 import app.mymusic.subsonic.SubsonicClient
 import app.mymusic.subsonic.TlsTrust
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.runBlocking
+import okhttp3.OkHttpClient
 
 class MyMusicApp : Application() {
     val container: AppContainer by lazy { AppContainer(this) }
@@ -19,10 +26,49 @@ class MyMusicApp : Application() {
 class AppContainer(context: Context) {
     val db: MusicDatabase = MusicDatabase.create(context)
     val settings = ServerSettings(context)
+    val appScope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
 
-    fun client(c: ServerConfig): SubsonicClient {
-        val http = c.trustedFingerprint?.let { TlsTrust.clientTrusting(it, SubsonicClient.defaultHttp) } ?: SubsonicClient.defaultHttp
-        val requests = SubsonicRequestBuilder(ServerEndpoint(c.baseUrl, c.insecureHttp), Credentials.Password(c.username, c.password), legacyPasswordAuth = c.legacyPasswordAuth)
-        return SubsonicClient(requests, http)
+    @Volatile private var cachedConfig: ServerConfig? = null
+    @Volatile private var cachedHttp: Pair<String?, OkHttpClient>? = null
+
+    init {
+        appScope.launch { settings.config.collect { cachedConfig = it } }
+    }
+
+    /** Current server config; usable from player loader threads (blocks only on the very first call). */
+    fun config(): ServerConfig? = cachedConfig ?: runBlocking { settings.current() }.also { cachedConfig = it }
+
+    fun http(c: ServerConfig): OkHttpClient {
+        cachedHttp?.let { (pin, client) -> if (pin == c.trustedFingerprint) return client }
+        val client = c.trustedFingerprint?.let { TlsTrust.clientTrusting(it, SubsonicClient.defaultHttp) } ?: SubsonicClient.defaultHttp
+        cachedHttp = c.trustedFingerprint to client
+        return client
+    }
+
+    fun requests(c: ServerConfig) = SubsonicRequestBuilder(
+        ServerEndpoint(c.baseUrl, c.insecureHttp), Credentials.Password(c.username, c.password), legacyPasswordAuth = c.legacyPasswordAuth,
+    )
+
+    fun client(c: ServerConfig) = SubsonicClient(requests(c), http(c))
+
+    /**
+     * Internal URIs (mymusic://track/ID, mymusic://cover/ID) are turned into signed server URLs only here,
+     * at load time, so the auth token never leaves the app (e.g. to lock screen, Bluetooth or car controllers).
+     */
+    fun resolve(uri: Uri): String? {
+        if (uri.scheme != SCHEME) return uri.toString()
+        val c = config() ?: return null
+        val id = uri.lastPathSegment ?: return null
+        return when (uri.host) {
+            "track" -> requests(c).url("stream", listOf("id" to id))
+            "cover" -> requests(c).url("getCoverArt", listOf("id" to id, "size" to "600"))
+            else -> null
+        }
+    }
+
+    companion object {
+        const val SCHEME = "mymusic"
+        fun trackUri(id: String): Uri = Uri.parse("$SCHEME://track/${Uri.encode(id)}")
+        fun coverUri(id: String): Uri = Uri.parse("$SCHEME://cover/${Uri.encode(id)}")
     }
 }

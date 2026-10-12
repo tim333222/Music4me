@@ -11,6 +11,9 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.material3.Button
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ListItem
 import androidx.compose.material3.MaterialTheme
@@ -26,6 +29,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.mymusic.data.db.ArtistTrackRow
+import app.mymusic.data.db.TrackEntity
 import java.text.DateFormat
 import java.util.Date
 
@@ -82,7 +86,7 @@ fun LibraryScreen(vm: LibraryViewModel, onArtist: (String) -> Unit) {
 }
 
 @Composable
-fun ArtistScreen(vm: LibraryViewModel, artistId: String, onBack: () -> Unit) {
+fun ArtistScreen(vm: LibraryViewModel, artistId: String, onBack: () -> Unit, onPlay: (List<TrackEntity>, Int, Boolean) -> Unit) {
     BackHandler(onBack = onBack)
     val artist by remember(artistId) { vm.artist(artistId) }.collectAsStateWithLifecycle(initialValue = null)
     val rows by remember(artistId) { vm.tracks(artistId) }.collectAsStateWithLifecycle(initialValue = emptyList())
@@ -95,6 +99,11 @@ fun ArtistScreen(vm: LibraryViewModel, artistId: String, onBack: () -> Unit) {
                     TextButton(onClick = onBack) { Text("← Zurück") }
                 }
                 Text(artist?.displayName ?: "", style = MaterialTheme.typography.headlineMedium, modifier = Modifier.padding(vertical = 8.dp))
+                val all = rows.map { it.track }.distinctBy { it.id }
+                if (all.isNotEmpty()) Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Button(onClick = { onPlay(all, 0, false) }) { Text("▶ Alle abspielen") }
+                    OutlinedButton(onClick = { onPlay(all, 0, true) }) { Text("🔀 Zufall") }
+                }
             }
             for ((role, label) in sections) {
                 val list = rows.filter { it.role == role }
@@ -102,14 +111,17 @@ fun ArtistScreen(vm: LibraryViewModel, artistId: String, onBack: () -> Unit) {
                 item(key = "h-$role") {
                     Text("$label (${list.size})", style = MaterialTheme.typography.titleMedium, modifier = Modifier.padding(top = 12.dp, bottom = 4.dp))
                 }
-                items(list, key = { "$role-${it.track.id}" }) { row -> TrackRow(row, showCredit = role != "PRIMARY") }
+                val tracks = list.map { it.track }
+                itemsIndexed(list, key = { _, r -> "$role-${r.track.id}" }) { i, row ->
+                    TrackRow(row, showCredit = role != "PRIMARY", onClick = { onPlay(tracks, i, false) })
+                }
             }
         }
     }
 }
 
 @Composable
-private fun TrackRow(row: ArtistTrackRow, showCredit: Boolean) {
+private fun TrackRow(row: ArtistTrackRow, showCredit: Boolean, onClick: () -> Unit) {
     val t = row.track
     val meta = listOfNotNull(
         if (showCredit) t.artistCredit else null,
@@ -117,7 +129,7 @@ private fun TrackRow(row: ArtistTrackRow, showCredit: Boolean) {
         t.year?.toString(),
         t.durationSec?.let { "%d:%02d".format(it / 60, it % 60) },
     ).joinToString(" · ")
-    Column(Modifier.fillMaxWidth().padding(vertical = 6.dp)) {
+    Column(Modifier.fillMaxWidth().clickable(onClick = onClick).padding(vertical = 6.dp)) {
         Text(t.title, style = MaterialTheme.typography.bodyLarge)
         Text(meta, style = MaterialTheme.typography.bodySmall)
     }
