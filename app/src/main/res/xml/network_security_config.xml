@@ -1,0 +1,16 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  Android's cleartext policy is static, but the user's LAN server address is only known at runtime.
+  The platform therefore permits cleartext, and the app enforces the real rule in code:
+  core.subsonic.EndpointPolicy allows http:// ONLY for local-network hosts AND only after explicit
+  user confirmation. Every other address must use HTTPS with normal certificate validation.
+  User-installed CAs are trusted so a NAS with a self-hosted certificate authority works.
+-->
+<network-security-config>
+    <base-config cleartextTrafficPermitted="true">
+        <trust-anchors>
+            <certificates src="system" />
+            <certificates src="user" />
+        </trust-anchors>
+    </base-config>
+</network-security-config>

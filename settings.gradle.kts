@@ -16,7 +16,7 @@ dependencyResolutionManagement {
 rootProject.name = "MyMusic"
 
 // Implemented and tested:
-include(":core")
+include(":core", ":app")
 
 // Planned Android modules (not yet created — see docs/ARCHITECTURE.md):
-// include(":data", ":subsonic", ":playback", ":app")
+// Planned split once the app grows: ":data", ":subsonic", ":playback" (currently packages inside :app)
