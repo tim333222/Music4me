@@ -152,7 +152,7 @@ class PlaybackService : MediaLibraryService() {
             val voiceQuery = single?.requestMetadata?.searchQuery
             when {
                 single != null && single.mediaId.isEmpty() && voiceQuery != null -> {
-                    val items = runCatching { auto.voice(voiceQuery.toString()) }.getOrDefault(emptyList())
+                    val items = runCatching { auto.voice(voiceQuery) }.getOrDefault(emptyList())
                     MediaSession.MediaItemsWithStartPosition(items, 0, 0L)
                 }
                 single != null -> {
