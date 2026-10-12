@@ -162,6 +162,10 @@ class SubsonicProtocolTest {
         val url = SubsonicRequestBuilder(ep, Credentials.Password("alice", "s3cret pw")).url("getSong", listOf("id" to "a b"))
         assertFalse(url.contains("s3cret"))
         assertTrue(url.contains("u=alice") && url.contains("&t=") && url.contains("&s=") && url.contains("id=a%20b"))
+        assertTrue(url.startsWith("https://m.example.com/rest/getSong.view?"), "'.view' form works on every server")
+        val legacy = SubsonicRequestBuilder(ep, Credentials.Password("alice", "pw"), legacyPasswordAuth = true).url("ping")
+        assertTrue(legacy.contains("p=enc%3A7077") && !legacy.contains("&t="), "hex-encoded password only in fallback mode")
+        assertFalse(Redactor.redact(legacy).contains("7077"), "fallback password is redacted from logs too")
         val salt = Regex("[?&]s=([0-9a-f]+)").find(url)!!.groupValues[1]
         val token = Regex("[?&]t=([0-9a-f]+)").find(url)!!.groupValues[1]
         assertEquals(SubsonicRequestBuilder.md5Hex("s3cret pw$salt"), token)

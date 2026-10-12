@@ -2,7 +2,6 @@ package app.mymusic.ui.setup
 
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.imePadding
@@ -12,15 +11,17 @@ import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
-import androidx.compose.material3.Checkbox
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
@@ -36,6 +37,22 @@ import androidx.lifecycle.viewmodel.compose.viewModel
 @Composable
 fun SetupScreen(vm: SetupViewModel = viewModel()) {
     val s by vm.state.collectAsStateWithLifecycle()
+
+    if (s.askHttpConsent) {
+        AlertDialog(
+            onDismissRequest = vm::dismissHttp,
+            title = { Text("Unverschlüsselt verbinden?") },
+            text = {
+                Text(
+                    if (s.httpHostIsLocal) "Die Verbindung zu deinem Server im Heimnetz wird nicht verschlüsselt. Das ist im eigenen Netz üblich."
+                    else "Dein Server wird über das Internet ohne Verschlüsselung erreicht. Wer den Datenverkehr mitliest (etwa in öffentlichen WLANs), kann deine Anmeldedaten abfangen und damit auf deinen Server zugreifen."
+                )
+            },
+            confirmButton = { TextButton(onClick = vm::confirmHttp) { Text("Ja, mit HTTP verbinden") } },
+            dismissButton = { TextButton(onClick = vm::dismissHttp) { Text("Abbrechen") } },
+        )
+    }
+
     Scaffold { padding ->
         Column(
             modifier = Modifier
@@ -49,13 +66,10 @@ fun SetupScreen(vm: SetupViewModel = viewModel()) {
             // Readable width on tablets; full width on compact screens such as the Titan 2 Elite.
             Column(Modifier.widthIn(max = 560.dp).fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(12.dp)) {
                 Text("Mit deinem Musikserver verbinden", style = MaterialTheme.typography.headlineSmall)
-                Text(
-                    "Navidrome, OpenSubsonic, Airsonic oder Subsonic. Dein Passwort wird nie direkt gesendet.",
-                    style = MaterialTheme.typography.bodyMedium,
-                )
+                Text("Navidrome, OpenSubsonic, Airsonic oder Subsonic. Beispiel: http://192.168.178.20:4533", style = MaterialTheme.typography.bodyMedium)
                 OutlinedTextField(
                     value = s.url, onValueChange = vm::onUrl, singleLine = true,
-                    label = { Text("Serveradresse") }, placeholder = { Text("musik.example.com") },
+                    label = { Text("Serveradresse") }, placeholder = { Text("http://192.168.178.20:4533") },
                     keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Uri, imeAction = ImeAction.Next),
                     modifier = Modifier.fillMaxWidth(),
                 )
@@ -72,27 +86,16 @@ fun SetupScreen(vm: SetupViewModel = viewModel()) {
                     keyboardActions = KeyboardActions(onDone = { vm.testConnection() }),
                     modifier = Modifier.fillMaxWidth(),
                 )
-                if (s.showHttpOption) {
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        Checkbox(checked = s.allowHttp, onCheckedChange = vm::onAllowHttp)
-                        Text(
-                            if (s.httpHostIsLocal) "Unverschlüsseltes HTTP erlauben (Heimnetz)"
-                            else "Unverschlüsseltes HTTP über das Internet erlauben",
-                            style = MaterialTheme.typography.bodyMedium,
-                        )
-                    }
-                    if (!s.httpHostIsLocal) {
-                        Text(
-                            "Achtung: Über HTTP kann jeder, der den Datenverkehr mitliest (etwa in öffentlichen WLANs), deine Anmeldedaten abfangen und damit auf deinen Server zugreifen.",
-                            color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall,
-                        )
-                    }
-                }
                 Button(onClick = vm::testConnection, enabled = s.canTest, modifier = Modifier.fillMaxWidth()) {
                     if (s.busy) CircularProgressIndicator(Modifier.size(18.dp), strokeWidth = 2.dp) else Text("Verbindung testen")
                 }
                 s.notice?.let { Text(it, color = MaterialTheme.colorScheme.primary, style = MaterialTheme.typography.bodyMedium) }
                 s.error?.let { Text(it, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodyMedium) }
+                s.errorDetails?.let {
+                    SelectionContainer {
+                        Text("Technische Details: $it", style = MaterialTheme.typography.bodySmall, fontFamily = FontFamily.Monospace)
+                    }
+                }
                 s.pendingCertificate?.let { cert ->
                     Card(Modifier.fillMaxWidth()) {
                         Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
@@ -102,10 +105,8 @@ fun SetupScreen(vm: SetupViewModel = viewModel()) {
                             Text("Gültig bis: ${cert.validUntil}", style = MaterialTheme.typography.bodySmall)
                             Text("Fingerabdruck (SHA-256):", style = MaterialTheme.typography.bodySmall)
                             Text(cert.fingerprint, style = MaterialTheme.typography.bodySmall, fontFamily = FontFamily.Monospace)
-                            Text(
-                                "Vertraue nur, wenn das wirklich dein Server ist. Danach akzeptiert die App genau dieses Zertifikat und lehnt jedes andere weiterhin ab.",
-                                style = MaterialTheme.typography.bodySmall,
-                            )
+                            Text("Vertraue nur, wenn das wirklich dein Server ist. Danach akzeptiert die App genau dieses Zertifikat und lehnt jedes andere weiterhin ab.",
+                                style = MaterialTheme.typography.bodySmall)
                             Button(onClick = vm::trustPendingCertificate, modifier = Modifier.fillMaxWidth()) { Text("Diesem Zertifikat vertrauen") }
                         }
                     }

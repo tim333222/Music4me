@@ -81,20 +81,28 @@ sealed interface Credentials {
 class SubsonicRequestBuilder(
     private val endpoint: ServerEndpoint,
     private val credentials: Credentials,
+    /**
+     * Fallback for servers that reject token auth (error 41, e.g. LDAP-backed accounts): sends the
+     * password hex-encoded ("enc:"). Only used after the server asked for it, and shown to the user.
+     */
+    private val legacyPasswordAuth: Boolean = false,
     private val clientName: String = "MyMusic",
     private val apiVersion: String = "1.16.1",
     private val random: SecureRandom = SecureRandom(),
 ) {
     fun url(method: String, params: List<Pair<String, String>> = emptyList()): String {
         val auth = when (credentials) {
-            is Credentials.Password -> {
+            is Credentials.Password -> if (legacyPasswordAuth) {
+                listOf("u" to credentials.username, "p" to "enc:" + credentials.password.toByteArray(Charsets.UTF_8).joinToString("") { "%02x".format(it) })
+            } else {
                 val salt = ByteArray(8).also(random::nextBytes).joinToString("") { "%02x".format(it) }
                 listOf("u" to credentials.username, "t" to md5Hex(credentials.password + salt), "s" to salt)
             }
             is Credentials.ApiKey -> listOf("apiKey" to credentials.apiKey)
         }
         val all = auth + listOf("v" to apiVersion, "c" to clientName, "f" to "json") + params
-        return "${endpoint.baseUrl}/rest/$method?" + all.joinToString("&") { (k, v) -> "${enc(k)}=${enc(v)}" }
+        // ".view" is understood by every implementation (original Subsonic requires it; Navidrome accepts both).
+        return "${endpoint.baseUrl}/rest/$method.view?" + all.joinToString("&") { (k, v) -> "${enc(k)}=${enc(v)}" }
     }
 
     private fun enc(s: String) = URLEncoder.encode(s, "UTF-8").replace("+", "%20")
