@@ -16,7 +16,7 @@ import java.util.concurrent.Executors
 
 /** Loads cover art for notification/lock screen through the app's own authenticated client. */
 @OptIn(UnstableApi::class)
-class CoverBitmapLoader(private val container: AppContainer) : BitmapLoader {
+class CoverBitmapLoader(private val container: AppContainer, private val context: android.content.Context) : BitmapLoader {
     private val executor = MoreExecutors.listeningDecorator(Executors.newFixedThreadPool(2))
 
     override fun supportsMimeType(mimeType: String): Boolean = mimeType.startsWith("image/")
@@ -26,6 +26,9 @@ class CoverBitmapLoader(private val container: AppContainer) : BitmapLoader {
     })
 
     override fun loadBitmap(uri: Uri): ListenableFuture<Bitmap> = executor.submit(Callable {
+        if (uri.scheme == "content") {
+            return@Callable context.contentResolver.openInputStream(uri)?.use { BitmapFactory.decodeStream(it) } ?: throw IOException("Unreadable image")
+        }
         val url = container.resolve(uri) ?: throw IOException("No server configured")
         val config = container.config() ?: throw IOException("No server configured")
         container.http(config).newCall(Request.Builder().url(url).build()).execute().use { r ->

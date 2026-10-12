@@ -70,6 +70,30 @@ object GenreVocabulary {
     }
 }
 
+enum class EnergySource { MEASURED, TEMPO, GENRE }
+
+data class EnergyEstimate(val value: Double, val source: EnergySource) {
+    companion object { val UNKNOWN = EnergyEstimate(-1.0, EnergySource.GENRE) }
+}
+
+/** Typical energy of a genre (0 calm … 1 intense). An estimate, labelled as such wherever it is used. */
+object GenreEnergy {
+    private val table: List<Pair<String, Double>> = listOf(
+        "hardstyle" to 0.95, "hardcore" to 0.92, "drumandbass" to 0.9, "dnb" to 0.9, "dubstep" to 0.88, "metal" to 0.88, "punk" to 0.85,
+        "techno" to 0.85, "trance" to 0.82, "bigroom" to 0.85, "electrohouse" to 0.82, "hardrock" to 0.82, "drill" to 0.8, "trap" to 0.78,
+        "electro" to 0.78, "edm" to 0.8, "eurodance" to 0.78, "house" to 0.74, "dance" to 0.74, "grime" to 0.75, "hiphop" to 0.7, "rap" to 0.7,
+        "electronic" to 0.7, "futurebass" to 0.72, "rock" to 0.7, "reggaeton" to 0.72, "partyschlager" to 0.75, "disco" to 0.68, "funk" to 0.65,
+        "pop" to 0.6, "latin" to 0.65, "schlager" to 0.6, "kpop" to 0.68, "synthwave" to 0.58, "indie" to 0.52, "rnb" to 0.48, "soul" to 0.45,
+        "reggae" to 0.5, "country" to 0.5, "blues" to 0.42, "deephouse" to 0.6, "triphop" to 0.35, "downtempo" to 0.3, "lofi" to 0.25,
+        "chill" to 0.25, "jazz" to 0.35, "folk" to 0.35, "acoustic" to 0.28, "singersongwriter" to 0.32, "bossanova" to 0.3, "soundtrack" to 0.35,
+        "newage" to 0.18, "lounge" to 0.28, "ambient" to 0.15, "classical" to 0.2, "orchestral" to 0.3, "piano" to 0.2, "meditation" to 0.1,
+        "sleep" to 0.08, "instrumental" to 0.3, "idm" to 0.55, "breakbeat" to 0.75,
+    ).sortedByDescending { it.first.length } // most specific first ("deephouse" before "house")
+
+    fun of(genreKey: String): Double? =
+        table.firstOrNull { (k, _) -> genreKey == k || (k.length >= 3 && genreKey.contains(k)) }?.second
+}
+
 class Catalog(tracks: List<CatalogTrack>) {
     val tracks: List<CatalogTrack> = tracks
     val byId: Map<String, CatalogTrack> = tracks.associateBy { it.id }
@@ -100,7 +124,30 @@ class Catalog(tracks: List<CatalogTrack>) {
      * Genres with weights. Tagged genres weigh 1.0. An untagged track inherits its artists' genres
      * at reduced weight, flagged as inferred — so a missing tag never hides a song entirely.
      */
-    private val effectiveGenreCache = HashMap<String, Pair<Map<String, Double>, Boolean>>()
+    // Thread-safe: one catalogue is shared by DJ, search and home screen running concurrently.
+    private val effectiveGenreCache = java.util.concurrent.ConcurrentHashMap<String, Pair<Map<String, Double>, Boolean>>()
+    private val energyCache = java.util.concurrent.ConcurrentHashMap<String, EnergyEstimate>()
+
+    /**
+     * How energetic a track is, 0..1, with where that knowledge comes from. Measured energy beats BPM,
+     * BPM beats a genre-based estimate. Null when nothing at all is known — never invented.
+     */
+    fun energy(t: CatalogTrack): EnergyEstimate? = energyCache.getOrPut(t.id) { computeEnergy(t) ?: EnergyEstimate.UNKNOWN }.takeIf { it !== EnergyEstimate.UNKNOWN }
+
+    private fun computeEnergy(t: CatalogTrack): EnergyEstimate? {
+        t.energy?.let { return EnergyEstimate(it.coerceIn(0.0, 1.0), EnergySource.MEASURED) }
+        t.bpm?.let { return EnergyEstimate(((it - 70) / 110.0).coerceIn(0.0, 1.0), EnergySource.TEMPO) }
+        val (genres, _) = effectiveGenres(t)
+        var sum = 0.0
+        var weight = 0.0
+        for ((g, w) in genres) GenreEnergy.of(g)?.let { sum += it * w; weight += w }
+        if (weight == 0.0) return null
+        var e = sum / weight
+        if (VersionTag.ACOUSTIC in t.versionTags) e -= 0.2
+        if (VersionTag.INSTRUMENTAL in t.versionTags) e -= 0.05
+        if (VersionTag.REMIX in t.versionTags || VersionTag.EXTENDED in t.versionTags) e += 0.08
+        return EnergyEstimate(e.coerceIn(0.0, 1.0), EnergySource.GENRE)
+    }
 
     fun effectiveGenres(t: CatalogTrack): Pair<Map<String, Double>, Boolean> = effectiveGenreCache.getOrPut(t.id) { computeEffectiveGenres(t) }
 

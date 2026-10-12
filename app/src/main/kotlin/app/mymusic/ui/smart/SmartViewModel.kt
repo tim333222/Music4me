@@ -45,7 +45,14 @@ data class SearchUi(
     val playlists: List<Pair<String, String>> = emptyList(),
     val didYouMean: String? = null,
     val busy: Boolean = false,
+    val error: String? = null,
 )
+
+/** A failure in the intelligence becomes a readable message — never a crash. */
+internal fun describeFailure(e: Throwable): String = when (e) {
+    is OutOfMemoryError -> "Zu wenig Arbeitsspeicher für die ganze Bibliothek. Bitte schick mir diese Meldung."
+    else -> "Da ist etwas schiefgelaufen (${e.javaClass.simpleName}${e.message?.let { ": " + it.take(160) } ?: ""})."
+}
 
 /** Everything "smart": home recommendations, the DJ, mixes, search and related artists. All on-device. */
 @OptIn(FlowPreview::class)
@@ -74,11 +81,15 @@ class SmartViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     fun refreshHome() = viewModelScope.launch {
-        val b = runCatching { brain.get() }.getOrNull() ?: return@launch
-        val artists = b.library.artists
-        topArtists.value = b.taste.topArtists(8).mapNotNull { artists[it] }
-        discoveries.value = withContext(Dispatchers.Default) {
-            b.engine.artistDiscoveries(10).mapNotNull { d -> artists[d.artistId]?.let { ArtistPick(it, d.reasons.firstOrNull() ?: "") } }
+        try {
+            val b = brain.get()
+            val artists = b.library.artists
+            topArtists.value = b.taste.topArtists(8).mapNotNull { artists[it] }
+            discoveries.value = withContext(Dispatchers.Default) {
+                b.engine.artistDiscoveries(10).mapNotNull { d -> artists[d.artistId]?.let { ArtistPick(it, d.reasons.firstOrNull() ?: "") } }
+            }
+        } catch (e: kotlinx.coroutines.CancellationException) { throw e } catch (e: Throwable) {
+            djMessage.value = describeFailure(e)
         }
     }
 
@@ -121,6 +132,8 @@ class SmartViewModel(app: Application) : AndroidViewModel(app) {
             val result = withContext(Dispatchers.Default) { b.engine.generate(specOf(b.mixes)) }
             mix.value = MixUi(result, tracksInOrder(result.trackIds), understood)
             then()
+        } catch (e: kotlinx.coroutines.CancellationException) { throw e } catch (e: Throwable) {
+            djMessage.value = describeFailure(e)
         } finally { busy.value = false }
     }
 
@@ -143,6 +156,8 @@ class SmartViewModel(app: Application) : AndroidViewModel(app) {
                 IntentKind.ARTIST_RECOMMENDATIONS -> { refreshHome().join(); openDiscover() }
                 IntentKind.SEARCH -> { searchQuery.value = r.searchQuery ?: text; openSearch() }
             }
+        } catch (e: kotlinx.coroutines.CancellationException) { throw e } catch (e: Throwable) {
+            djMessage.value = describeFailure(e)
         } finally { busy.value = false }
     }
 
@@ -166,8 +181,14 @@ class SmartViewModel(app: Application) : AndroidViewModel(app) {
 
     private suspend fun runSearch(q: String) {
         if (q.isBlank()) { search.value = SearchUi(); return }
-        search.value = search.value.copy(query = q, busy = true)
-        val b = runCatching { brain.get() }.getOrNull() ?: return
+        search.value = search.value.copy(query = q, busy = true, error = null)
+        try { searchNow(q) } catch (e: kotlinx.coroutines.CancellationException) { throw e } catch (e: Throwable) {
+            search.value = SearchUi(query = q, error = describeFailure(e))
+        }
+    }
+
+    private suspend fun searchNow(q: String) {
+        val b = brain.get()
         val r = withContext(Dispatchers.Default) { b.library.search.search(q, limitPerGroup = 12) }
         val tracks = tracksInOrder(r.tracks.take(60).map { it.id })
         val albums = container.db.albums().albumsByIds(r.albums.map { it.id }).associateBy { it.id }
@@ -190,17 +211,16 @@ class SmartViewModel(app: Application) : AndroidViewModel(app) {
         else -> ""
     }
 
-    suspend fun related(artistId: String): List<ArtistPick> {
-        val b = runCatching { brain.get() }.getOrNull() ?: return emptyList()
-        return withContext(Dispatchers.Default) {
+    suspend fun related(artistId: String): List<ArtistPick> = try {
+        val b = brain.get()
+        withContext(Dispatchers.Default) {
             b.engine.relatedArtists(artistId, 12).mapNotNull { r -> b.library.artists[r.artistId]?.let { ArtistPick(it, r.reasons.joinToString(" · ")) } }
         }
-    }
+    } catch (e: kotlinx.coroutines.CancellationException) { throw e } catch (e: Throwable) { emptyList() }
 
-    suspend fun hasCollaborations(artistId: String): Boolean {
-        val b = runCatching { brain.get() }.getOrNull() ?: return false
-        return b.catalog.byArtist[artistId].orEmpty().any { (it.artistIds + it.remixerArtistIds).size > 1 }
-    }
+    suspend fun hasCollaborations(artistId: String): Boolean = try {
+        brain.get().catalog.byArtist[artistId].orEmpty().any { (it.artistIds + it.remixerArtistIds).size > 1 }
+    } catch (e: kotlinx.coroutines.CancellationException) { throw e } catch (e: Throwable) { false }
 
     private suspend fun tracksInOrder(ids: List<String>): List<TrackEntity> {
         if (ids.isEmpty()) return emptyList()

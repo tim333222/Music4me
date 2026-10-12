@@ -28,6 +28,8 @@ object Fixtures {
         for (i in 1..6) add("Sunny $i", "Sunny Days", "Synthpop", 2008 + i, 185 + i * 6, "sd-album", i)
         // Rock with no years (deliberately)
         for (i in 1..5) add("Orchard $i", "Iron Orchard", "Rock", null, 250, "io-album", i)
+        // A genre nobody can estimate energy for (keeps the "honest unknown" path tested)
+        for (i in 1..3) add("Mystery $i", "Mystery Act", "Zzz Experimental", 2015, 240, "my-album", i)
         // Versions of one song
         add("Pulse 1 (Kite Runner Remix)", "Nova Pulse", "Electronic", 2012, 260, "np-remixes", 1, bpm = 128)
         add("Pulse 1 - Low Tide Remix", "Nova Pulse", "Electronic", 2013, 280, "np-remixes", 2, bpm = 90)

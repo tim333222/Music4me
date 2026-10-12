@@ -32,6 +32,8 @@ import app.mymusic.ui.library.PlayAction
 import app.mymusic.ui.library.Section
 import app.mymusic.ui.library.SectionScreen
 import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.height
@@ -63,6 +65,7 @@ class MainActivity : ComponentActivity() {
             MyMusicTheme {
                 // One surface under everything: guarantees readable default text/icon colours in light AND dark mode.
                 Surface(Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
+                    CrashNotice()
                     val configured by remember { container.settings.config.map<_, Boolean?> { it != null } }
                         .collectAsStateWithLifecycle(initialValue = null)
                     when (configured) {
@@ -153,4 +156,35 @@ private fun MainUi() {
             }
         }
     }
+}
+
+/** After a crash: show what happened so it can be copied and sent. Nothing leaves the device by itself. */
+@androidx.compose.runtime.Composable
+private fun CrashNotice() {
+    val context = LocalContext.current
+    var report by remember { mutableStateOf(app.mymusic.diagnostics.CrashReporter.read(context)) }
+    val text = report ?: return
+    androidx.compose.material3.AlertDialog(
+        onDismissRequest = { app.mymusic.diagnostics.CrashReporter.clear(context); report = null },
+        title = { Text("MyMusic ist zuletzt abgestürzt") },
+        text = {
+            Column(Modifier.height(320.dp).verticalScroll(rememberScrollState())) {
+                Text("Kopier diesen Bericht und schick ihn mir, dann kann ich den Fehler gezielt beheben. Er enthält keine Passwörter.",
+                    style = MaterialTheme.typography.bodyMedium)
+                Spacer(Modifier.height(8.dp))
+                androidx.compose.foundation.text.selection.SelectionContainer {
+                    Text(text, style = MaterialTheme.typography.bodySmall, fontFamily = androidx.compose.ui.text.font.FontFamily.Monospace)
+                }
+            }
+        },
+        confirmButton = {
+            androidx.compose.material3.TextButton(onClick = {
+                context.getSystemService(android.content.ClipboardManager::class.java)
+                    ?.setPrimaryClip(android.content.ClipData.newPlainText("MyMusic Absturzbericht", text))
+            }) { Text("Kopieren") }
+        },
+        dismissButton = {
+            androidx.compose.material3.TextButton(onClick = { app.mymusic.diagnostics.CrashReporter.clear(context); report = null }) { Text("Schließen") }
+        },
+    )
 }

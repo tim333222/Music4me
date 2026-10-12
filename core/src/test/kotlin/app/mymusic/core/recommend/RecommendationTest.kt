@@ -148,7 +148,22 @@ class PlaylistEngineTest {
         val bpms = up.trackIds.map { catalog.byId[it]!!.bpm!! }
         assertEquals(bpms.sorted(), bpms, "ascending energy by BPM")
         val rock = engine.generate(PlaylistSpec("rock", genreWeights = mapOf("rock" to 1.0), energyCurve = EnergyCurve.ASCENDING))
-        assertTrue(rock.warnings.any { it.startsWith("Für die meisten dieser Titel fehlen Tempo") }, "doesn't pretend to know energy")
+        assertTrue(rock.explanation.any { it.startsWith("Energie aus den Genres geschätzt") }, "says the energy is an estimate")
+        val unknown = engine.generate(PlaylistSpec("x", genreWeights = mapOf("zzzexperimental" to 1.0), energyCurve = EnergyCurve.ASCENDING))
+        assertTrue(unknown.warnings.any { it.startsWith("Für die meisten dieser Titel fehlen Tempo") }, "doesn't pretend to know energy")
+    }
+
+    @Test
+    fun moodsReallyFilterEvenWithoutBpm() {
+        val sleep = engine.generate(PlaylistSpec("sleep", energyPreference = EnergyPreference.LOW, maxTracks = 20))
+        assertTrue(sleep.trackIds.isNotEmpty())
+        assertTrue(sleep.trackIds.none { (catalog.energy(catalog.byId[it]!!)?.value ?: 0.0) > 0.62 }, "no energetic tracks in a sleep mix, however loved")
+        assertTrue(sleep.trackIds.any { id("Low Tide") in catalog.byId[it]!!.artistIds }, "ambient makes it in")
+        val workout = engine.generate(PlaylistSpec("w", energyPreference = EnergyPreference.HIGH, maxTracks = 20))
+        assertTrue(workout.trackIds.none { id("Low Tide") in catalog.byId[it]!!.artistIds }, "no ambient in a workout")
+        assertEquals(EnergySource.GENRE, catalog.energy(track("Orchard 1"))!!.source)
+        assertEquals(EnergySource.TEMPO, catalog.energy(track("Pulse 1"))!!.source)
+        assertEquals(null, catalog.energy(track("Mystery 1")), "unknown stays unknown")
     }
 
     @Test
@@ -254,6 +269,17 @@ class IntentParserTest {
         assertEquals(5400, parser.parseDuration("anderthalb stunden"))
         assertEquals(IntentKind.CLARIFY, parser.parse("mehr wie das hier", IntentContext(Fixtures.NOW)).kind)
         assertTrue(Fixtures.engine.generate(spec("Euphorisches EDM von 2010 bis 2016")).trackIds.isNotEmpty())
+    }
+
+    @Test
+    fun smarterFreeTextAndComparisons() {
+        spec("Etwas wie Kite Runner, aber ruhiger").let {
+            assertEquals(MixMode.ARTIST_RADIO, it.mode); assertEquals(listOf(id("Kite Runner")), it.seedArtistIds); assertEquals(EnergyPreference.LOW, it.energyPreference)
+        }
+        assertEquals(setOf(id("Nova Pulse")), spec("Spiel Nova Pulse wieder").artistIds, "'wieder' is not 'wie'")
+        spec("Ember Glow").let { assertEquals(MixMode.TRACK_RADIO, it.mode); assertEquals(listOf(track("Ember Glow").id), it.pinnedTrackIds) }
+        spec("pulse 1").let { assertEquals(track("Pulse 1").id, it.seedTrackIds.single(), "original preferred over remix/live") }
+        assertEquals(IntentKind.SEARCH, parser.parse("qwertzuiop", ctx).kind)
     }
 
     @Test

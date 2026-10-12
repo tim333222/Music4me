@@ -128,6 +128,11 @@ class PlaylistEngine(
             if (spec.excludeSeedArtists && t.artistIds.any { it in seedArtistIds }) return@filter false
             if (spec.requireVersionTags.isNotEmpty() && t.versionTags.none { it in spec.requireVersionTags } && t.remixerArtistIds.isEmpty()) return@filter false
             if (spec.baseTitleKey != null && t.baseTitleKey != spec.baseTitleKey) return@filter false
+            // A mood request filters, it doesn't just nudge: no hard techno in a sleep mix, however loved it is.
+            catalog.energy(t)?.let { e ->
+                if (spec.energyPreference == EnergyPreference.LOW && e.value > 0.62) return@filter false
+                if (spec.energyPreference == EnergyPreference.HIGH && e.value < 0.45) return@filter false
+            }
             if (requestedGenres.isNotEmpty()) {
                 val (eg, inferred) = catalog.effectiveGenres(t)
                 val best = requestedGenres.maxByOrNull { rg -> eg.filterKeys { GenreVocabulary.matches(rg, it) }.values.maxOrNull() ?: 0.0 }
@@ -179,9 +184,10 @@ class PlaylistEngine(
             p.primaryArtistIds.forEach { artistCount.merge(it, 1, Int::plus) }
             remaining.removeAll { it.t.id == p.id }
         }
-        val quotas = if (spec.genreQuotas && requestedGenres.isNotEmpty()) {
-            val sum = spec.genreWeights.values.sum()
-            spec.genreWeights.mapValues { it.value / sum }
+        val positiveWeights = spec.genreWeights.filterValues { it > 0 && it.isFinite() }
+        val weightSum = positiveWeights.values.sum()
+        val quotas = if (spec.genreQuotas && positiveWeights.isNotEmpty() && weightSum > 0) {
+            positiveWeights.mapValues { it.value / weightSum }
         } else emptyMap()
         val k = 1 + (spec.variety * 7).roundToInt()
         val window = max(64, k * 8)
@@ -271,6 +277,10 @@ class PlaylistEngine(
             explain += "Erreichte Genre-Mischung: $achieved"
         }
         explain.addAll(0, describe(spec, ordered, undatedSkipped, recentSkipped, inferredGenreUsed, genreBucket))
+        if ((spec.energyPreference != EnergyPreference.NONE || spec.energyCurve != EnergyCurve.NONE) && ordered.isNotEmpty()) {
+            val fromGenre = ordered.count { catalog.energy(it)?.source == EnergySource.GENRE }
+            if (fromGenre * 2 > ordered.size) explain += "Energie aus den Genres geschätzt, weil Tempo-Daten (BPM) fehlen"
+        }
         val reasons = chosen.associate { it.t.id to it.reasons }
         return GeneratedPlaylist(spec, ordered.map { it.id }, total, explain, reasons, warnings)
     }
@@ -329,8 +339,8 @@ class PlaylistEngine(
         }
         val proxy = energyProxy(t)
         when (spec.energyPreference) {
-            EnergyPreference.HIGH -> if (proxy != null) s += 0.3 * proxy
-            EnergyPreference.LOW -> if (proxy != null) s += 0.3 * (1 - proxy)
+            EnergyPreference.HIGH -> s += if (proxy != null) 0.8 * proxy else -0.2
+            EnergyPreference.LOW -> s += if (proxy != null) 0.8 * (1 - proxy) else -0.2
             EnergyPreference.NONE -> {}
         }
         if (spec.mode == MixMode.REDISCOVER) reasons += taste.daysSincePlayed(t.id)?.let { "seit ${it.roundToInt()} Tagen nicht gehört" } ?: "lange nicht gehört"
@@ -338,7 +348,7 @@ class PlaylistEngine(
         return Scored(t, s, reasons.filter { it.isNotBlank() }.distinct(), bucket, tier)
     }
 
-    private fun energyProxy(t: CatalogTrack): Double? = t.energy ?: t.bpm?.let { ((it - 70) / 110.0).coerceIn(0.0, 1.0) }
+    private fun energyProxy(t: CatalogTrack): Double? = catalog.energy(t)?.value
 
     private fun order(chosen: List<Scored>, spec: PlaylistSpec, warnings: MutableList<String>): List<CatalogTrack> {
         val pinnedFirst = chosen.filter { it.score == 99.0 }
@@ -435,7 +445,9 @@ class PlaylistEngine(
             else -> {}
         }
         if (spec.artistIds.isNotEmpty()) add("Künstler: ${spec.artistIds.joinToString { artistName(it) }} (inkl. Gastauftritte)")
-        if (spec.genreWeights.isNotEmpty()) add("Genres: " + spec.genreWeights.entries.joinToString { (g, w) -> if (spec.genreQuotas) "$g ${(100 * w / spec.genreWeights.values.sum()).roundToInt()}%" else g } +
+        val weights = spec.genreWeights.filterValues { it > 0 && it.isFinite() }
+        val wSum = weights.values.sum()
+        if (weights.isNotEmpty()) add("Genres: " + weights.entries.joinToString { (g, w) -> if (spec.genreQuotas && wSum > 0) "$g ${(100 * w / wSum).roundToInt()}%" else g } +
             if (inferred > 0) " ($inferred Titel ohne Genre-Tag über das übliche Genre ihres Künstlers erkannt)" else "")
         spec.yearRange?.let { add("Erschienen ${it.first}–${it.last}" + if (undated > 0) " ($undated Titel ohne Jahr ausgelassen)" else "") }
         spec.targetDurationSec?.let { add("Ziel-Länge ${fmt(it)}, erreicht ${fmt(result.sumOf { t -> t.durationSec })}") }

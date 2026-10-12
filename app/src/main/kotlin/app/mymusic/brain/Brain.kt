@@ -52,6 +52,14 @@ class Brain(private val container: AppContainer) {
     @Volatile private var tasteBuiltAtMs = 0L
 
     fun catalogChanged() { library = null; snapshot = null }
+
+    /** Database rows for track IDs, in the given order (chunked for SQLite's parameter limit). */
+    suspend fun tracksInOrder(ids: List<String>): List<app.mymusic.data.db.TrackEntity> {
+        if (ids.isEmpty()) return emptyList()
+        val byId = HashMap<String, app.mymusic.data.db.TrackEntity>()
+        ids.distinct().chunked(500).forEach { chunk -> container.db.library().tracksByIds(chunk).forEach { byId[it.id] = it } }
+        return ids.mapNotNull { byId[it] }
+    }
     fun tasteChanged() { snapshot = null }
 
     suspend fun get(): Snapshot = mutex.withLock {

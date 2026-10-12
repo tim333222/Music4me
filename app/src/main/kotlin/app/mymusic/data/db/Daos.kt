@@ -104,6 +104,12 @@ interface LibraryDao {
     @Query("SELECT * FROM playlist WHERE missing = 0")
     suspend fun allPlaylists(): List<PlaylistEntity>
 
+    @Query("SELECT t.* FROM playlist_entry e JOIN track t ON t.id = e.trackId WHERE e.playlistId = :id ORDER BY e.position")
+    suspend fun playlistTracksOnce(id: String): List<TrackEntity>
+
+    @Query("SELECT * FROM playlist WHERE id = :id")
+    suspend fun playlistOnce(id: String): PlaylistEntity?
+
     @Query("SELECT trackId FROM playlist_entry WHERE playlistId = :id")
     suspend fun trackIdsForPlaylist(id: String): List<String>
 }
@@ -123,6 +129,15 @@ interface AlbumDao {
 
     @Query("SELECT * FROM track WHERE albumId = :id AND missing = 0 ORDER BY discNumber, trackNumber, title")
     fun albumTracks(id: String): Flow<List<TrackEntity>>
+
+    @Query("SELECT * FROM track WHERE albumId = :id AND missing = 0 ORDER BY discNumber, trackNumber, title")
+    suspend fun albumTracksOnce(id: String): List<TrackEntity>
+
+    @Query("SELECT * FROM album WHERE missing = 0 ORDER BY name COLLATE NOCASE LIMIT :limit OFFSET :offset")
+    suspend fun albumsPage(limit: Int, offset: Int): List<AlbumEntity>
+
+    @Query("SELECT * FROM album WHERE id = :id")
+    suspend fun albumOnce(id: String): AlbumEntity?
 
     @Query("SELECT * FROM album WHERE id IN (:ids)")
     suspend fun albumsByIds(ids: List<String>): List<AlbumEntity>
@@ -202,6 +217,21 @@ abstract class DerivedDao {
     @Query("SELECT COUNT(*) FROM artist_suggestion")
     abstract fun suggestionCount(): Flow<Int>
 
+    @Query(
+        """SELECT t.*, ta.role AS role FROM track t
+           JOIN track_artist ta ON ta.trackId = t.id
+           WHERE ta.artistId = :artistId AND ta.status != 'SUGGESTED' AND t.missing = 0
+           AND ta.role IN ('PRIMARY', 'FEATURED', 'REMIXER')
+           ORDER BY t.year, t.albumTitle, t.discNumber, t.trackNumber, t.title"""
+    )
+    abstract suspend fun tracksForArtistOnce(artistId: String): List<ArtistTrackRow>
+
+    @Query("SELECT * FROM artist WHERE primaryCount + featuredCount + remixCount + albumCount > 0 ORDER BY sortKey LIMIT :limit OFFSET :offset")
+    abstract suspend fun artistsPage(limit: Int, offset: Int): List<ArtistEntity>
+
+    @Query("SELECT * FROM artist WHERE id = :id")
+    abstract suspend fun artistOnce(id: String): ArtistEntity?
+
     @Query("SELECT * FROM track_artist")
     abstract suspend fun allTrackArtists(): List<TrackArtistEntity>
 
@@ -231,4 +261,9 @@ interface UserDao {
               JOIN (SELECT trackId, MAX(startedAtMs) AS lastPlayedMs FROM listening_event GROUP BY trackId) e ON e.trackId = t.id
               WHERE t.missing = 0 ORDER BY e.lastPlayedMs DESC LIMIT :limit""")
     fun recentlyPlayed(limit: Int): Flow<List<TrackEntity>>
+
+    @Query("""SELECT t.* FROM track t
+              JOIN (SELECT trackId, MAX(startedAtMs) AS lastPlayedMs FROM listening_event GROUP BY trackId) e ON e.trackId = t.id
+              WHERE t.missing = 0 ORDER BY e.lastPlayedMs DESC LIMIT :limit""")
+    suspend fun recentlyPlayedOnce(limit: Int): List<TrackEntity>
 }

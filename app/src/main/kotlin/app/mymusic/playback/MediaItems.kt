@@ -22,7 +22,7 @@ object MediaItems {
             .setIsBrowsable(false)
             .setMediaType(MediaMetadata.MEDIA_TYPE_MUSIC)
             .setExtras(Bundle().apply { t.durationSec?.let { putLong(EXTRA_DURATION_MS, it * 1000L) } })
-        t.coverArt?.let { meta.setArtworkUri(AppContainer.coverUri(it)) }
+        t.coverArt?.let { meta.setArtworkUri(AppContainer.coverContentUri(it)) }
         return MediaItem.Builder()
             .setMediaId(t.id)
             .setUri(AppContainer.trackUri(t.id))

@@ -25,6 +25,11 @@ import okhttp3.OkHttpClient
 class MyMusicApp : Application(), SingletonImageLoader.Factory {
     val container: AppContainer by lazy { AppContainer(this) }
 
+    override fun onCreate() {
+        super.onCreate()
+        app.mymusic.diagnostics.CrashReporter.install(this)
+    }
+
     /** Covers load through the same client as the player (incl. an approved self-signed certificate). */
     override fun newImageLoader(context: PlatformContext): ImageLoader =
         ImageLoader.Builder(context)
@@ -87,5 +92,8 @@ class AppContainer(context: Context) {
         const val SCHEME = "mymusic"
         fun trackUri(id: String): Uri = Uri.parse("$SCHEME://track/${Uri.encode(id)}")
         fun coverUri(id: String, size: Int = 600): Uri = Uri.parse("$SCHEME://cover/${Uri.encode(id)}?size=$size")
+        const val COVER_AUTHORITY = "app.mymusic.covers"
+        /** Cover URI other apps (Android Auto, system UI) can open via [app.mymusic.playback.CoverProvider]. */
+        fun coverContentUri(id: String, size: Int = 600): Uri = Uri.parse("content://$COVER_AUTHORITY/${Uri.encode(id)}?size=$size")
     }
 }

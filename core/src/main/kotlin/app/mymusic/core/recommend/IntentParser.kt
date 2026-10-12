@@ -83,8 +83,10 @@ class LocalIntentParser(
         var preferNeglected = false
         val moodWords = mutableListOf<String>()
         fun has(vararg w: String) = w.any { Regex("(?U)\\b${Regex.escape(it)}").containsMatchIn(lower) }
+        /** Whole word only ("wie" must not match "wieder"). */
+        fun hasWord(vararg w: String) = w.any { Regex("(?U)\\b${Regex.escape(it)}\\b").containsMatchIn(lower) }
         if (has("workout", "gym", "running", "exercise", "hype", "party", "training", "sport", "laufen", "joggen", "fitness", "trainieren")) { energyPref = EnergyPreference.HIGH; familiarity = 0.6; moodWords += "Power" }
-        if (has("upbeat", "energetic", "euphoric", "uplifting", "pump", "gute laune", "fröhlich", "energiegeladen", "energisch", "energetisch", "euphorisch", "motivier", "power", "tanzbar")) { energyPref = EnergyPreference.HIGH; moodWords += "Gute-Laune" }
+        if (has("upbeat", "energetic", "euphoric", "uplifting", "pump", "gute laune", "fröhlich", "energiegeladen", "energisch", "energetisch", "euphorisch", "motivier", "power", "tanzbar", "schnell", "härter", "hart", "energischer", "wilder", "lauter", "feiern")) { energyPref = EnergyPreference.HIGH; moodWords += "Gute-Laune" }
         if (has("chill", "relax", "calm", "mellow", "sleep", "late-night", "late night", "focus", "entspann", "ruhig", "gemütlich", "einschlafen", "schlafen", "nachts", "nachtfahrt", "spät", "konzentr", "lernen", "abends")) { energyPref = EnergyPreference.LOW; moodWords += "Chill" }
         if (has("late-night", "late night", "nachts", "nachtfahrt", "spät")) curve = EnergyCurve.STEADY
         if (has("driving", "drive", "road trip", "autofahrt", "autofahr", "fahrt", "fahren", "im auto", "roadtrip")) { familiarity = maxOf(familiarity, 0.65); moodWords += "Fahrt" }
@@ -137,7 +139,8 @@ class LocalIntentParser(
                 mode = MixMode.TRACK_RADIO; seedTracks = album.map { it.id }
                 notes += "Basierend auf dem Album des aktuellen Titels"
             }
-            has("like", "similar", "more of", "ähnlich", "so wie", "sowas wie", "so was wie", "mehr von", "im stil") && artists.isNotEmpty() && !has("playlist with", "mix with", "playlist mit", "mix mit") -> {
+            (has("like", "similar", "more of", "ähnlich", "so wie", "sowas wie", "so was wie", "mehr von", "im stil") || hasWord("wie")) &&
+                artists.isNotEmpty() && !has("playlist with", "mix with", "playlist mit", "mix mit") -> {
                 mode = MixMode.ARTIST_RADIO; seedArtists = artists.map { it.id }; artistFilter = emptySet()
             }
             (refersToThis || has("more like", "similar", "ähnlich", "mehr davon", "mehr wie")) && artists.isEmpty() -> {
@@ -152,6 +155,15 @@ class LocalIntentParser(
         val understoodSomething = artists.isNotEmpty() || genres.isNotEmpty() || years != null || duration != null ||
             mode != MixMode.GENERAL || moodWords.isNotEmpty() || excludeWindow != null || curve != EnergyCurve.NONE || wantsFamiliar || wantsDiscovery
         if (!understoodSomething) {
+            // Free text: maybe it's a song title ("Wake Me Up") → radio from that song.
+            titleMatch(text)?.let { hit ->
+                return IntentResult(
+                    IntentKind.PLAYLIST,
+                    PlaylistSpec(title = "Radio: ${hit.title}", mode = MixMode.TRACK_RADIO, seedTrackIds = listOf(hit.id), pinnedTrackIds = listOf(hit.id),
+                        maxTracks = 40, variety = 0.45, energyCurve = EnergyCurve.STEADY, randomSeed = ctx.nowMs / 60_000),
+                    listOf("Titel „${hit.title}“ gefunden – Radio ab diesem Titel"),
+                )
+            }
             return IntentResult(IntentKind.SEARCH, null, listOf("Keine Mix-Kriterien erkannt – ich durchsuche stattdessen deine Bibliothek"), searchQuery = text.trim())
         }
 
@@ -180,6 +192,15 @@ class LocalIntentParser(
     }
 
     private fun clarify(q: String) = IntentResult(IntentKind.CLARIFY, null, emptyList(), clarification = q)
+
+    /** Best track whose (base) title matches the free text exactly, else one that contains it. Original versions preferred. */
+    private fun titleMatch(text: String): CatalogTrack? {
+        val key = TextNormalizer.matchKey(text)
+        if (key.length < 3) return null
+        val exact = catalog.tracks.filter { it.baseTitleKey == key }
+        val pool = exact.ifEmpty { if (key.length >= 5) catalog.tracks.filter { it.baseTitleKey.contains(key) } else emptyList() }
+        return pool.minWithOrNull(compareBy<CatalogTrack> { it.versionTags.size }.thenByDescending { it.serverPlayCount ?: 0 }.thenBy { it.id })
+    }
 
     private fun scanEntities(tokens: List<Token>): Triple<List<CanonicalArtist>, List<CanonicalArtist>, List<String>> {
         val found = mutableListOf<CanonicalArtist>()
@@ -271,7 +292,8 @@ class LocalIntentParser(
             // Longest suffix/prefix that is a known genre.
             val g = (words.size downTo 1).asSequence().flatMap { n -> (0..words.size - n).asSequence().map { s -> words.subList(s, s + n).joinToString(" ") } }
                 .map { TextNormalizer.matchKey(it) }.firstOrNull { it in genreKeys }
-            if (g != null) out[GenreVocabulary.synonyms[g] ?: g] = m.groupValues[1].toDouble()
+            val pct = m.groupValues[1].toDouble()
+            if (g != null && pct in 1.0..100.0) out[GenreVocabulary.synonyms[g] ?: g] = pct
         }
         return out
     }

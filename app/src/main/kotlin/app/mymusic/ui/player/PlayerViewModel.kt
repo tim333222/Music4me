@@ -93,7 +93,8 @@ class PlayerViewModel(app: Application) : AndroidViewModel(app) {
         )
     }
 
-    private fun coverId(uri: android.net.Uri?): String? = uri?.takeIf { it.scheme == app.mymusic.AppContainer.SCHEME }?.lastPathSegment
+    private fun coverId(uri: android.net.Uri?): String? =
+        uri?.takeIf { it.scheme == app.mymusic.AppContainer.SCHEME || it.authority == app.mymusic.AppContainer.COVER_AUTHORITY }?.lastPathSegment
 
     /** The next titles in actual playback order (respects shuffle). A window, so huge queues stay cheap. */
     private fun refreshQueue() {

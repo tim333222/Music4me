@@ -223,6 +223,7 @@ fun MixScreen(smart: SmartViewModel, onBack: () -> Unit, onPlay: Play) {
     BackHandler(onBack = onBack)
     val m by smart.mix.collectAsStateWithLifecycle()
     val busy by smart.busy.collectAsStateWithLifecycle()
+    val failure by smart.djMessage.collectAsStateWithLifecycle()
     val saveMessage by smart.saveMessage.collectAsStateWithLifecycle()
     var saving by remember { mutableStateOf(false) }
     val mix = m
@@ -261,6 +262,7 @@ fun MixScreen(smart: SmartViewModel, onBack: () -> Unit, onPlay: Play) {
             }
         }
         if (busy) item { LinearProgressIndicator(Modifier.fillMaxWidth().padding(horizontal = 16.dp)) }
+        failure?.let { msg -> item { Text(msg, color = MaterialTheme.colorScheme.secondary, modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp)) } }
         if (mix == null) { item { Text("Kein Mix geladen.", modifier = Modifier.padding(16.dp)) }; return@LazyColumn }
         item {
             Column(Modifier.padding(horizontal = 16.dp, vertical = 4.dp), verticalArrangement = Arrangement.spacedBy(3.dp)) {
@@ -333,6 +335,7 @@ fun SearchScreen(smart: SmartViewModel, onBack: () -> Unit, open: (String) -> Un
             return@Column
         }
         LazyColumn(Modifier.fillMaxSize()) {
+            r.error?.let { item { Text(it, color = MaterialTheme.colorScheme.error, modifier = Modifier.padding(16.dp)) } }
             r.didYouMean?.let { dym ->
                 item {
                     Row(Modifier.padding(horizontal = 16.dp, vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -368,7 +371,7 @@ fun SearchScreen(smart: SmartViewModel, onBack: () -> Unit, open: (String) -> Un
                     Text(name, style = MaterialTheme.typography.titleMedium, modifier = Modifier.fillMaxWidth().clickable { open("playlist:$id") }.padding(horizontal = 16.dp, vertical = 10.dp))
                 }
             }
-            if (!r.busy && r.artists.isEmpty() && r.albums.isEmpty() && r.tracks.isEmpty() && r.playlists.isEmpty() && r.didYouMean == null) {
+            if (!r.busy && r.error == null && r.artists.isEmpty() && r.albums.isEmpty() && r.tracks.isEmpty() && r.playlists.isEmpty() && r.didYouMean == null) {
                 item { Text("Nichts gefunden für „$query“.", modifier = Modifier.padding(16.dp)) }
             }
             item { Spacer(Modifier.height(24.dp)) }
