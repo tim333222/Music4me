@@ -24,6 +24,9 @@ data class SyncProgress(val phase: String, val done: Int, val total: Int?)
  * changed ones rewritten, vanished ones marked missing. User data (corrections, history) is never touched.
  */
 class LibrarySync(private val db: MusicDatabase, private val client: SubsonicClient) {
+    /** Tracks that already existed and whose file/metadata changed — offline copies of these are refreshed. */
+    var changedExistingTrackIds: List<String> = emptyList()
+        private set
 
     suspend fun run(progress: suspend (SyncProgress) -> Unit): SyncSummary {
         val generation = System.currentTimeMillis()
@@ -59,9 +62,19 @@ class LibrarySync(private val db: MusicDatabase, private val client: SubsonicCli
         val known = lib.trackHashes().associate { it.id to it.contentHash }
         var seen = 0
         var changed = 0
+        val changedExisting = mutableListOf<String>()
         suspend fun ingest(songs: List<org.json.JSONObject>) {
             val entities = songs.map { SubsonicMapping.song(it, generation) }
             val (same, diff) = entities.partition { known[it.id] == it.contentHash }
+            // Only a changed *file* (not a new star or rating) means the offline copy must be refreshed.
+            val existing = diff.filter { known.containsKey(it.id) }
+            if (existing.isNotEmpty()) {
+                val old = lib.tracksByIds(existing.map { it.id }).associateBy { it.id }
+                changedExisting += existing.filter { n ->
+                    val o = old[n.id]
+                    o != null && (o.sizeBytes != n.sizeBytes || o.suffix != n.suffix || o.bitRate != n.bitRate || o.durationSec != n.durationSec || o.path != n.path)
+                }.map { it.id }
+            }
             if (diff.isNotEmpty()) lib.upsertTracks(diff)
             same.map { it.id }.chunked(500).forEach { lib.touchTracks(it, generation) }
             seen += entities.size; changed += diff.size
@@ -86,8 +99,26 @@ class LibrarySync(private val db: MusicDatabase, private val client: SubsonicCli
         }
         lib.markMissingTracks(generation)
         val missing = lib.missingTrackCount()
+        changedExistingTrackIds = changedExisting
 
-        // 4. Artist intelligence over the whole library (CPU-bound, off the main thread).
+        // 4. Playlists: entries are only re-fetched when the server's "changed" stamp moved.
+        progress(SyncProgress("Playlists werden abgeglichen", 0, null))
+        val stamps = lib.playlistStamps().associate { it.id to it.changedAt }
+        val pls = client.call("getPlaylists").optJSONObject("playlists")?.optJSONArray("playlist")
+        if (pls != null) for (i in 0 until pls.length()) {
+            val p = SubsonicMapping.playlist(pls.getJSONObject(i), generation)
+            lib.upsertPlaylists(listOf(p))
+            if (!stamps.containsKey(p.id) || stamps[p.id] != p.changedAt) {
+                val entries = client.call("getPlaylist", listOf("id" to p.id)).optJSONObject("playlist")?.optJSONArray("entry")
+                val rows = if (entries == null) emptyList() else (0 until entries.length()).mapNotNull { idx ->
+                    entries.optJSONObject(idx)?.optString("id")?.takeIf { it.isNotEmpty() }?.let { app.mymusic.data.db.PlaylistEntryEntity(p.id, idx, it) }
+                }
+                lib.replacePlaylistEntries(p.id, rows)
+            }
+        }
+        lib.markMissingPlaylists(generation)
+
+        // 5. Artist intelligence over the whole library (CPU-bound, off the main thread).
         progress(SyncProgress("Künstler werden erkannt", 0, null))
         val (artistCount, suggestionCount) = resolveArtists(serverArtists.map { ServerArtistRef(it.id, it.name, it.musicBrainzId) })
 

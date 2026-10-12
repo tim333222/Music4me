@@ -56,6 +56,73 @@ interface LibraryDao {
 
     @Query("SELECT COUNT(*) FROM track WHERE missing = 0")
     fun trackCount(): Flow<Int>
+
+    @Query("SELECT id FROM track WHERE missing = 0")
+    suspend fun presentTrackIds(): List<String>
+
+    @Query("SELECT * FROM track WHERE id IN (:ids)")
+    suspend fun tracksByIds(ids: List<String>): List<TrackEntity>
+
+    @Query("SELECT DISTINCT trackId FROM track_artist WHERE artistId = :artistId AND status != 'SUGGESTED' AND role IN ('PRIMARY', 'FEATURED', 'REMIXER')")
+    suspend fun trackIdsForArtist(artistId: String): List<String>
+
+    // ---- playlists
+    @Query("SELECT id, changedAt FROM playlist")
+    suspend fun playlistStamps(): List<PlaylistStamp>
+
+    @Upsert
+    suspend fun upsertPlaylists(p: List<PlaylistEntity>)
+
+    @Query("UPDATE playlist SET syncGeneration = :generation, missing = 0 WHERE id = :id")
+    suspend fun touchPlaylist(id: String, generation: Long)
+
+    @Query("UPDATE playlist SET missing = (syncGeneration != :generation)")
+    suspend fun markMissingPlaylists(generation: Long)
+
+    @Query("DELETE FROM playlist_entry WHERE playlistId = :id")
+    suspend fun clearPlaylistEntries(id: String)
+
+    @Insert
+    suspend fun insertPlaylistEntries(e: List<PlaylistEntryEntity>)
+
+    @Transaction
+    suspend fun replacePlaylistEntries(id: String, entries: List<PlaylistEntryEntity>) {
+        clearPlaylistEntries(id)
+        insertPlaylistEntries(entries)
+    }
+
+    @Query("SELECT * FROM playlist WHERE missing = 0 ORDER BY name COLLATE NOCASE")
+    fun playlists(): Flow<List<PlaylistEntity>>
+
+    @Query("SELECT * FROM playlist WHERE id = :id")
+    fun playlist(id: String): Flow<PlaylistEntity?>
+
+    @Query("""SELECT t.* FROM playlist_entry e JOIN track t ON t.id = e.trackId
+              WHERE e.playlistId = :id ORDER BY e.position""")
+    fun playlistTracks(id: String): Flow<List<TrackEntity>>
+
+    @Query("SELECT trackId FROM playlist_entry WHERE playlistId = :id")
+    suspend fun trackIdsForPlaylist(id: String): List<String>
+}
+
+data class PlaylistStamp(val id: String, val changedAt: String?)
+
+@Dao
+interface OfflineDao {
+    @Query("SELECT * FROM offline_rule ORDER BY createdAtMs")
+    fun rules(): Flow<List<OfflineRuleEntity>>
+
+    @Query("SELECT * FROM offline_rule")
+    suspend fun allRules(): List<OfflineRuleEntity>
+
+    @Upsert
+    suspend fun upsert(rule: OfflineRuleEntity)
+
+    @Query("DELETE FROM offline_rule WHERE `key` = :key")
+    suspend fun delete(key: String)
+
+    @Query("DELETE FROM offline_rule")
+    suspend fun deleteAll()
 }
 
 @Dao

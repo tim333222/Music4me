@@ -76,6 +76,12 @@ object SubsonicMapping {
         syncGeneration = generation,
     )
 
+    fun playlist(o: JSONObject, generation: Long) = app.mymusic.data.db.PlaylistEntity(
+        id = o.getString("id"), name = o.str("name") ?: o.getString("id"), comment = o.str("comment"),
+        songCount = o.int("songCount"), durationSec = o.int("duration"), changedAt = o.str("changed"),
+        coverArt = o.str("coverArt"), syncGeneration = generation,
+    )
+
     fun artist(o: JSONObject) = ServerArtistEntity(
         id = o.getString("id"), name = o.str("name") ?: o.getString("id"),
         musicBrainzId = o.str("musicBrainzId"), albumCount = o.int("albumCount"), coverArt = o.str("coverArt"),

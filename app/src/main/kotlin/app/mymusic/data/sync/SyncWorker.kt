@@ -18,10 +18,14 @@ class SyncWorker(context: Context, params: WorkerParameters) : CoroutineWorker(c
         val container = (applicationContext as MyMusicApp).container
         val config = container.settings.current() ?: return Result.failure(workDataOf(KEY_ERROR to "Kein Server eingerichtet."))
         return try {
-            val summary = LibrarySync(container.db, container.client(config)).run { p ->
+            val sync = LibrarySync(container.db, container.client(config))
+            val summary = sync.run { p ->
                 setProgress(workDataOf(KEY_PHASE to p.phase, KEY_DONE to p.done, KEY_TOTAL to (p.total ?: -1)))
             }
             container.settings.saveSync(summary)
+            // Bring offline copies up to date: new tracks of offline rules, refreshed files, removed entries.
+            setProgress(workDataOf(KEY_PHASE to "Offline-Musik wird abgeglichen", KEY_DONE to 0, KEY_TOTAL to -1))
+            container.offline.reconcile(sync.changedExistingTrackIds)
             Result.success()
         } catch (e: SubsonicException) {
             Result.failure(workDataOf(KEY_ERROR to (e.message ?: "Sync fehlgeschlagen"), KEY_DETAILS to e.details))

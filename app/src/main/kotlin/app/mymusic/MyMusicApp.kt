@@ -27,6 +27,8 @@ class AppContainer(context: Context) {
     val db: MusicDatabase = MusicDatabase.create(context)
     val settings = ServerSettings(context)
     val appScope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+    val downloads: app.mymusic.download.Downloads by lazy { app.mymusic.download.Downloads(context, this) }
+    val offline: app.mymusic.download.OfflineManager by lazy { app.mymusic.download.OfflineManager(context, this) }
 
     @Volatile private var cachedConfig: ServerConfig? = null
     @Volatile private var cachedHttp: Pair<String?, OkHttpClient>? = null

@@ -9,7 +9,12 @@ import app.mymusic.MyMusicApp
 import app.mymusic.core.text.TextNormalizer
 import app.mymusic.data.db.ArtistEntity
 import app.mymusic.data.db.ArtistTrackRow
+import app.mymusic.data.db.OfflineRuleEntity
+import app.mymusic.data.db.PlaylistEntity
+import app.mymusic.data.db.TrackEntity
 import app.mymusic.data.settings.SyncSummary
+import app.mymusic.download.DownloadSnapshot
+import app.mymusic.download.OfflineManager
 import app.mymusic.data.sync.SyncWorker
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -48,6 +53,34 @@ class LibraryViewModel(private val app: Application) : AndroidViewModel(app) {
     init {
         // First start after setup: make sure there is a library.
         viewModelScope.launch { if (container.settings.lastSync.first() == null) SyncWorker.start(app) }
+        // Bring up the download manager (resumes unfinished downloads) with the saved network rule.
+        viewModelScope.launch {
+            container.downloads.setWifiOnly(container.settings.wifiOnlyDownloads.first())
+            container.offline.startService()
+        }
+    }
+
+    // ---- playlists
+    val playlists: StateFlow<List<PlaylistEntity>> = container.db.library().playlists()
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
+    fun playlist(id: String): Flow<PlaylistEntity?> = container.db.library().playlist(id)
+    fun playlistTracks(id: String): Flow<List<TrackEntity>> = container.db.library().playlistTracks(id)
+
+    // ---- offline
+    val rules: StateFlow<List<OfflineRuleEntity>> = container.db.offline().rules()
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
+    val downloads: StateFlow<DownloadSnapshot> = container.downloads.snapshot
+    val wifiOnly: StateFlow<Boolean> = container.settings.wifiOnlyDownloads.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), true)
+    val trackCount: StateFlow<Int> = container.db.library().trackCount().stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), 0)
+
+    fun setOffline(kind: String, refId: String?, label: String, enabled: Boolean) = viewModelScope.launch {
+        if (enabled) container.offline.addRule(kind, refId, label) else container.offline.removeRule(OfflineManager.key(kind, refId))
+    }
+    fun removeRule(key: String) = viewModelScope.launch { container.offline.removeRule(key) }
+    fun removeAllOffline() = viewModelScope.launch { container.offline.removeAll() }
+    fun setWifiOnly(v: Boolean) = viewModelScope.launch {
+        container.settings.setWifiOnlyDownloads(v)
+        container.downloads.setWifiOnly(v)
     }
 
     fun startSync() = SyncWorker.start(app)

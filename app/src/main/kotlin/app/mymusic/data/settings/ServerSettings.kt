@@ -58,6 +58,14 @@ class ServerSettings(private val context: Context) {
         val syncMissing = intPreferencesKey("sync_missing")
         val syncArtists = intPreferencesKey("sync_artists")
         val syncSuggestions = intPreferencesKey("sync_suggestions")
+        val wifiOnly = booleanPreferencesKey("downloads_wifi_only")
+    }
+
+    /** Offline downloads only over Wi-Fi/unmetered networks (default: yes). */
+    val wifiOnlyDownloads: Flow<Boolean> = context.settings.data.map { it[K.wifiOnly] ?: true }
+
+    suspend fun setWifiOnlyDownloads(v: Boolean) {
+        context.settings.edit { it[K.wifiOnly] = v }
     }
 
     val config: Flow<ServerConfig?> = context.settings.data.map(::readConfig)

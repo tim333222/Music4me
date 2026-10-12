@@ -4,23 +4,50 @@ import android.content.Context
 import androidx.room.Database
 import androidx.room.Room
 import androidx.room.RoomDatabase
+import androidx.room.migration.Migration
+import androidx.sqlite.db.SupportSQLiteDatabase
 
 @Database(
     entities = [
         TrackEntity::class, AlbumEntity::class, ServerArtistEntity::class,
         ArtistEntity::class, ArtistNameEntity::class, TrackArtistEntity::class, AlbumArtistEntity::class, SuggestionEntity::class,
         OverrideEntity::class, ListeningEventEntity::class,
+        PlaylistEntity::class, PlaylistEntryEntity::class, OfflineRuleEntity::class,
     ],
-    version = 1,
+    version = 2,
     exportSchema = true,
 )
 abstract class MusicDatabase : RoomDatabase() {
     abstract fun library(): LibraryDao
     abstract fun derived(): DerivedDao
     abstract fun user(): UserDao
+    abstract fun offline(): OfflineDao
 
     companion object {
+        /** v1 → v2: playlists and offline rules. Additive only; no existing data is touched. */
+        val MIGRATION_1_2 = object : Migration(1, 2) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL(
+                    "CREATE TABLE IF NOT EXISTS `playlist` (`id` TEXT NOT NULL, `name` TEXT NOT NULL, `comment` TEXT, " +
+                        "`songCount` INTEGER, `durationSec` INTEGER, `changedAt` TEXT, `coverArt` TEXT, " +
+                        "`syncGeneration` INTEGER NOT NULL, `missing` INTEGER NOT NULL, PRIMARY KEY(`id`))"
+                )
+                db.execSQL("CREATE INDEX IF NOT EXISTS `index_playlist_missing` ON `playlist` (`missing`)")
+                db.execSQL(
+                    "CREATE TABLE IF NOT EXISTS `playlist_entry` (`playlistId` TEXT NOT NULL, `position` INTEGER NOT NULL, " +
+                        "`trackId` TEXT NOT NULL, PRIMARY KEY(`playlistId`, `position`))"
+                )
+                db.execSQL("CREATE INDEX IF NOT EXISTS `index_playlist_entry_trackId` ON `playlist_entry` (`trackId`)")
+                db.execSQL(
+                    "CREATE TABLE IF NOT EXISTS `offline_rule` (`key` TEXT NOT NULL, `kind` TEXT NOT NULL, `refId` TEXT, " +
+                        "`label` TEXT NOT NULL, `createdAtMs` INTEGER NOT NULL, PRIMARY KEY(`key`))"
+                )
+            }
+        }
+
         fun create(context: Context): MusicDatabase =
-            Room.databaseBuilder(context, MusicDatabase::class.java, "mymusic.db").build()
+            Room.databaseBuilder(context, MusicDatabase::class.java, "mymusic.db")
+                .addMigrations(MIGRATION_1_2)
+                .build()
     }
 }

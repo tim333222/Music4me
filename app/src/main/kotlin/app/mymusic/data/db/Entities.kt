@@ -133,3 +133,32 @@ data class ListeningEventEntity(
     val durationMs: Long,
     val skippedByUser: Boolean,
 )
+
+// ---------------------------------------------------------------- v2: playlists and offline rules
+
+/** A server playlist (raw layer). Entries are replaced only when the server's "changed" stamp moves. */
+@Entity(tableName = "playlist", indices = [Index("missing")])
+data class PlaylistEntity(
+    @PrimaryKey val id: String,
+    val name: String,
+    val comment: String?,
+    val songCount: Int?,
+    val durationSec: Int?,
+    val changedAt: String?,
+    val coverArt: String?,
+    val syncGeneration: Long,
+    val missing: Boolean = false,
+)
+
+@Entity(tableName = "playlist_entry", primaryKeys = ["playlistId", "position"], indices = [Index("trackId")])
+data class PlaylistEntryEntity(val playlistId: String, val position: Int, val trackId: String)
+
+/** What the user wants offline (user layer). kind: LIBRARY | ARTIST | PLAYLIST. */
+@Entity(tableName = "offline_rule")
+data class OfflineRuleEntity(
+    @PrimaryKey val key: String,
+    val kind: String,
+    val refId: String?,
+    val label: String,
+    val createdAtMs: Long,
+)

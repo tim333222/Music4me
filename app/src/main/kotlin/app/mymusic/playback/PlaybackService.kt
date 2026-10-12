@@ -2,15 +2,12 @@ package app.mymusic.playback
 
 import android.app.PendingIntent
 import android.content.Intent
-import android.net.Uri
 import androidx.annotation.OptIn
 import androidx.media3.common.AudioAttributes
 import androidx.media3.common.C
 import androidx.media3.common.MediaItem
 import androidx.media3.common.MediaMetadata
 import androidx.media3.common.util.UnstableApi
-import androidx.media3.datasource.ResolvingDataSource
-import androidx.media3.datasource.okhttp.OkHttpDataSource
 import androidx.media3.exoplayer.ExoPlayer
 import androidx.media3.exoplayer.source.DefaultMediaSourceFactory
 import androidx.media3.session.LibraryResult
@@ -20,9 +17,6 @@ import app.mymusic.MainActivity
 import app.mymusic.MyMusicApp
 import com.google.common.util.concurrent.Futures
 import com.google.common.util.concurrent.ListenableFuture
-import okhttp3.Call
-import okhttp3.Request
-import java.io.IOException
 
 /**
  * The one place where music plays. Runs as a foreground media service, so playback continues with the
@@ -38,14 +32,8 @@ class PlaybackService : MediaLibraryService() {
         super.onCreate()
         val container = (application as MyMusicApp).container
 
-        val callFactory = object : Call.Factory {
-            override fun newCall(request: Request): Call =
-                container.http(container.config() ?: throw IOException("Kein Server eingerichtet")).newCall(request)
-        }
-        val dataSources = ResolvingDataSource.Factory(OkHttpDataSource.Factory(callFactory)) { spec ->
-            val url = container.resolve(spec.uri) ?: throw IOException("Kein Server eingerichtet")
-            spec.withUri(Uri.parse(url))
-        }
+        // Offline copy first, server otherwise (see Downloads).
+        val dataSources = container.downloads.playbackDataSource
 
         val player = ExoPlayer.Builder(this)
             .setMediaSourceFactory(DefaultMediaSourceFactory(dataSources))

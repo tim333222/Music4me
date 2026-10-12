@@ -5,6 +5,7 @@ set -u
 out=$(mktemp -d)
 for f in ci-*.log ci-versions.txt; do [ -f "$f" ] && tail -c 3000000 "$f" > "$out/$f"; done
 mkdir -p "$out/test-results"
+[ -d app/schemas ] && cp -r app/schemas "$out/room-schemas"   # generated Room schemas, to be committed for migrations
 find . -path '*/build/test-results/*' -name '*.xml' -exec cp {} "$out/test-results/" \; 2>/dev/null
 { echo "run_id=$GITHUB_RUN_ID"; echo "sha=$GITHUB_SHA"; echo "job_status=${JOB_STATUS:-unknown}"; date -u +"time=%Y-%m-%dT%H:%M:%SZ"; } > "$out/STATUS.txt"
 cd "$out" && git init -q && git checkout -q -b ci-logs && git add -A \
