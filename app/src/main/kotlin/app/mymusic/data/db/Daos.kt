@@ -228,7 +228,7 @@ interface UserDao {
 
     /** "Zuletzt gehört": distinct tracks by most recent listen. */
     @Query("""SELECT t.* FROM track t
-              JOIN (SELECT trackId, MAX(startedAtMs) AS last FROM listening_event GROUP BY trackId) e ON e.trackId = t.id
-              WHERE t.missing = 0 ORDER BY e.last DESC LIMIT :limit""")
+              JOIN (SELECT trackId, MAX(startedAtMs) AS lastPlayedMs FROM listening_event GROUP BY trackId) e ON e.trackId = t.id
+              WHERE t.missing = 0 ORDER BY e.lastPlayedMs DESC LIMIT :limit""")
     fun recentlyPlayed(limit: Int): Flow<List<TrackEntity>>
 }
