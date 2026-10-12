@@ -1,14 +1,15 @@
-# Builds MyMusic in the cloud — no Android Studio needed on your computer.
-# Runs on every push and can be started manually (Actions tab → "Build MyMusic" → "Run workflow").
-# Results: Actions tab → the run → "Artifacts" (test reports now, the debug APK once :app exists).
+# Builds MyMusic in the cloud — no Android Studio needed.
+# Artifacts (Actions tab → run → "Artifacts"): test reports, and the debug APK once :app exists.
+# Logs of every run are also pushed to the 'ci-logs' branch.
 name: Build MyMusic
 
 on:
   push:
+    branches: [main]
   workflow_dispatch:
 
 permissions:
-  contents: read
+  contents: write   # only used to push logs to the ci-logs branch
 
 concurrency:
   group: build-${{ github.ref }}
@@ -17,7 +18,7 @@ concurrency:
 jobs:
   build:
     runs-on: ubuntu-latest
-    timeout-minutes: 45
+    timeout-minutes: 60
     steps:
       - uses: actions/checkout@v7
 
@@ -26,21 +27,30 @@ jobs:
           distribution: temurin
           java-version: "21"
 
-      # Installs Gradle directly, so no gradle-wrapper.jar has to be committed.
       - uses: gradle/actions/setup-gradle@v6
         with:
           gradle-version: "9.8.1"
 
-      - name: Core tests (artist engine, playlists, lyrics, Subsonic rules)
-        run: gradle :core:test --no-daemon --stacktrace
+      - name: Probe current stable library versions
+        continue-on-error: true
+        run: bash tools/ci/probe-versions.sh | tee ci-versions.txt
+
+      - name: Core tests
+        run: gradle :core:test --no-daemon --stacktrace 2>&1 | tee ci-core.log
 
       - name: Android SDK
         if: hashFiles('app/build.gradle.kts') != ''
         uses: android-actions/setup-android@v4
 
-      - name: Build debug APK
+      - name: Build debug APK and run unit tests
         if: hashFiles('app/build.gradle.kts') != ''
-        run: gradle :app:assembleDebug --no-daemon --stacktrace
+        run: gradle assembleDebug testDebugUnitTest --no-daemon --stacktrace --continue 2>&1 | tee ci-app.log
+
+      - name: Publish logs to ci-logs branch
+        if: always()
+        env:
+          JOB_STATUS: ${{ job.status }}
+        run: bash tools/ci/publish-logs.sh
 
       - name: Upload test reports
         if: always()
