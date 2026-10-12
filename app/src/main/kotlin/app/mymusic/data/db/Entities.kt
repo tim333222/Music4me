@@ -1,0 +1,135 @@
+package app.mymusic.data.db
+
+import androidx.room.Entity
+import androidx.room.Index
+import androidx.room.PrimaryKey
+
+// ---------------------------------------------------------------- RAW: exactly what the server said
+
+/** A song as reported by the server. Upserted on sync; never deleted, only marked [missing]. */
+@Entity(tableName = "track", indices = [Index("albumId"), Index("missing"), Index("syncGeneration")])
+data class TrackEntity(
+    @PrimaryKey val id: String,
+    val title: String,
+    val artistCredit: String?,
+    val albumId: String?,
+    val albumTitle: String?,
+    val albumArtistCredit: String?,
+    /** OpenSubsonic arrays as compact JSON, parsed only when the resolver runs. */
+    val artistsJson: String?,
+    val albumArtistsJson: String?,
+    val contributorsJson: String?,
+    val genresJson: String?,
+    val durationSec: Int?,
+    val year: Int?,
+    val bpm: Int?,
+    val trackNumber: Int?,
+    val discNumber: Int?,
+    val musicBrainzId: String?,
+    val coverArt: String?,
+    val suffix: String?,
+    val bitRate: Int?,
+    val sizeBytes: Long?,
+    val path: String?,
+    val playCount: Int?,
+    val createdAtMs: Long?,
+    val starred: Boolean,
+    val userRating: Int?,
+    /** Hash of the metadata that matters; a sync only rewrites rows whose hash changed. */
+    val contentHash: String,
+    val syncGeneration: Long,
+    /** The server no longer lists this track. Kept so history, playlists and downloads survive. */
+    val missing: Boolean = false,
+)
+
+@Entity(tableName = "album", indices = [Index("missing")])
+data class AlbumEntity(
+    @PrimaryKey val id: String,
+    val name: String,
+    val artistCredit: String?,
+    val year: Int?,
+    val coverArt: String?,
+    val songCount: Int?,
+    val durationSec: Int?,
+    val createdAtMs: Long?,
+    val syncGeneration: Long,
+    val missing: Boolean = false,
+)
+
+@Entity(tableName = "server_artist")
+data class ServerArtistEntity(
+    @PrimaryKey val id: String,
+    val name: String,
+    val musicBrainzId: String?,
+    val albumCount: Int?,
+    val coverArt: String?,
+)
+
+// ---------------------------------------------------------------- DERIVED: rebuilt after every sync
+
+@Entity(tableName = "artist", indices = [Index("sortKey")])
+data class ArtistEntity(
+    @PrimaryKey val id: String,
+    val displayName: String,
+    val sortKey: String,
+    val musicBrainzId: String?,
+    val primaryCount: Int,
+    val featuredCount: Int,
+    val remixCount: Int,
+    val albumCount: Int,
+)
+
+@Entity(tableName = "artist_name", primaryKeys = ["artistId", "nameKey"], indices = [Index("nameKey")])
+data class ArtistNameEntity(val artistId: String, val nameKey: String, val name: String)
+
+@Entity(
+    tableName = "track_artist",
+    primaryKeys = ["trackId", "artistId", "role"],
+    indices = [Index(value = ["artistId", "role", "status"]), Index("trackId")],
+)
+data class TrackArtistEntity(
+    val trackId: String,
+    val artistId: String,
+    /** core.artist.CreditRole name */
+    val role: String,
+    val originalCredit: String,
+    val parsedName: String,
+    /** core.artist.EvidenceSource name */
+    val source: String,
+    val confidence: Double,
+    /** core.artist.AssociationStatus name */
+    val status: String,
+)
+
+@Entity(tableName = "album_artist", primaryKeys = ["albumId", "artistId"], indices = [Index("artistId")])
+data class AlbumArtistEntity(val albumId: String, val artistId: String, val originalCredit: String, val source: String, val confidence: Double)
+
+@Entity(tableName = "artist_suggestion")
+data class SuggestionEntity(
+    @PrimaryKey(autoGenerate = true) val id: Long = 0,
+    val kind: String,
+    val artistIds: String,
+    val trackIds: String,
+    val description: String,
+    val confidence: Double,
+)
+
+// ---------------------------------------------------------------- USER: never touched by a sync
+
+@Entity(tableName = "artist_override")
+data class OverrideEntity(
+    @PrimaryKey(autoGenerate = true) val id: Long = 0,
+    /** core.artist.OverrideCodec payload */
+    val payload: String,
+    val createdAtMs: Long,
+)
+
+@Entity(tableName = "listening_event", indices = [Index(value = ["trackId", "startedAtMs"])])
+data class ListeningEventEntity(
+    @PrimaryKey(autoGenerate = true) val id: Long = 0,
+    val trackId: String,
+    val startedAtMs: Long,
+    val listenedMs: Long,
+    val durationMs: Long,
+    val skippedByUser: Boolean,
+)

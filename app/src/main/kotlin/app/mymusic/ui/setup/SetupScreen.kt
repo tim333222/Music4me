@@ -120,6 +120,9 @@ fun SetupScreen(vm: SetupViewModel = viewModel()) {
                         }
                     }
                 }
+                if (s.canSave) {
+                    Button(onClick = vm::save, modifier = Modifier.fillMaxWidth()) { Text("Speichern & Bibliothek laden") }
+                }
             }
         }
     }

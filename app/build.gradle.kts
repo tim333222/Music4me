@@ -1,6 +1,7 @@
 plugins {
     alias(libs.plugins.android.application) // AGP 9 compiles Kotlin itself (built-in Kotlin)
     alias(libs.plugins.kotlin.compose)
+    alias(libs.plugins.ksp)
 }
 
 android {
@@ -60,4 +61,15 @@ dependencies {
     implementation(libs.media3.session)
     implementation(libs.okhttp)
     implementation(libs.kotlinx.coroutines.android)
+
+    implementation(libs.room.runtime)
+    implementation(libs.room.ktx)
+    ksp(libs.room.compiler)
+    implementation(libs.work.runtime.ktx)
+    implementation(libs.datastore.preferences)
+}
+
+ksp {
+    // Schema history for safe migrations (committed with the code).
+    arg("room.schemaLocation", "$projectDir/schemas")
 }

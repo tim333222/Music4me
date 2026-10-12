@@ -1,6 +1,7 @@
 package app.mymusic.ui.setup
 
-import androidx.lifecycle.ViewModel
+import android.app.Application
+import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import app.mymusic.core.subsonic.Credentials
 import app.mymusic.core.subsonic.EndpointPolicy
@@ -8,6 +9,9 @@ import app.mymusic.core.subsonic.EndpointResult
 import app.mymusic.core.subsonic.ServerCapabilities
 import app.mymusic.core.subsonic.ServerEndpoint
 import app.mymusic.core.subsonic.SubsonicRequestBuilder
+import app.mymusic.MyMusicApp
+import app.mymusic.data.settings.ServerConfig
+import app.mymusic.data.sync.SyncWorker
 import app.mymusic.subsonic.SubsonicClient
 import app.mymusic.subsonic.SubsonicException
 import app.mymusic.subsonic.TlsTrust
@@ -34,20 +38,32 @@ data class SetupUiState(
     val result: List<String>? = null,
     val error: String? = null,
     val errorDetails: String? = null,
+    val canSave: Boolean = false,
 ) {
     val canTest: Boolean get() = !busy && url.isNotBlank() && username.isNotBlank() && password.isNotEmpty()
 }
 
-class SetupViewModel : ViewModel() {
+class SetupViewModel(private val app: Application) : AndroidViewModel(app) {
+    /** The configuration of the last successful test — the only one that can be saved. */
+    private var lastGood: ServerConfig? = null
+
     private val _state = MutableStateFlow(SetupUiState())
     val state: StateFlow<SetupUiState> = _state.asStateFlow()
 
+    fun save() {
+        val config = lastGood ?: return
+        viewModelScope.launch {
+            (app as MyMusicApp).container.settings.save(config)
+            SyncWorker.start(app)
+        }
+    }
+
     fun onUrl(v: String) = _state.update {
-        it.copy(url = v, allowHttp = false, result = null, error = null, errorDetails = null, notice = null,
+        it.copy(canSave = false, url = v, allowHttp = false, result = null, error = null, errorDetails = null, notice = null,
             pendingCertificate = null, trustedFingerprint = null)
     }
-    fun onUsername(v: String) = _state.update { it.copy(username = v, result = null, error = null, errorDetails = null) }
-    fun onPassword(v: String) = _state.update { it.copy(password = v, result = null, error = null, errorDetails = null) }
+    fun onUsername(v: String) = _state.update { it.copy(canSave = false, username = v, result = null, error = null, errorDetails = null) }
+    fun onPassword(v: String) = _state.update { it.copy(canSave = false, password = v, result = null, error = null, errorDetails = null) }
 
     fun confirmHttp() {
         _state.update { it.copy(allowHttp = true, askHttpConsent = false) }
@@ -81,7 +97,8 @@ class SetupViewModel : ViewModel() {
         try {
             val creds = Credentials.Password(s.username.trim(), s.password)
             val caps = SubsonicClient(SubsonicRequestBuilder(endpoint, creds, legacyPasswordAuth = legacyAuth), http).probe()
-            _state.update { it.copy(busy = false, result = describe(caps, endpoint, s.trustedFingerprint != null, legacyAuth)) }
+            lastGood = ServerConfig(endpoint.baseUrl, s.username.trim(), s.password, endpoint.isInsecureHttp, s.trustedFingerprint, legacyAuth)
+            _state.update { it.copy(busy = false, canSave = true, result = describe(caps, endpoint, s.trustedFingerprint != null, legacyAuth)) }
         } catch (e: SubsonicException) {
             when (e.kind) {
                 SubsonicException.Kind.TOKEN_AUTH_UNSUPPORTED ->
