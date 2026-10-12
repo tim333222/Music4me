@@ -1,0 +1,59 @@
+# Builds MyMusic in the cloud — no Android Studio needed on your computer.
+# Runs on every push and can be started manually (Actions tab → "Build MyMusic" → "Run workflow").
+# Results: Actions tab → the run → "Artifacts" (test reports now, the debug APK once :app exists).
+name: Build MyMusic
+
+on:
+  push:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: build-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: actions/setup-java@v6
+        with:
+          distribution: temurin
+          java-version: "21"
+
+      # Installs Gradle directly, so no gradle-wrapper.jar has to be committed.
+      - uses: gradle/actions/setup-gradle@v6
+        with:
+          gradle-version: "9.8.1"
+
+      - name: Core tests (artist engine, playlists, lyrics, Subsonic rules)
+        run: gradle :core:test --no-daemon --stacktrace
+
+      - name: Android SDK
+        if: hashFiles('app/build.gradle.kts') != ''
+        uses: android-actions/setup-android@v4
+
+      - name: Build debug APK
+        if: hashFiles('app/build.gradle.kts') != ''
+        run: gradle :app:assembleDebug --no-daemon --stacktrace
+
+      - name: Upload test reports
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: test-reports
+          path: "**/build/reports/tests/"
+          if-no-files-found: ignore
+
+      - name: Upload debug APK
+        if: hashFiles('app/build.gradle.kts') != ''
+        uses: actions/upload-artifact@v7
+        with:
+          name: MyMusic-debug-apk
+          path: app/build/outputs/apk/debug/*.apk
+          if-no-files-found: error
