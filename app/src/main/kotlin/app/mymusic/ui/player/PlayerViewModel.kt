@@ -34,6 +34,7 @@ data class NowPlaying(
     val queueSize: Int = 0,
     val error: String? = null,
     val coverArt: String? = null,
+    val mediaId: String? = null,
     val upNext: List<QueueItem> = emptyList(),
 )
 
@@ -88,6 +89,7 @@ class PlayerViewModel(app: Application) : AndroidViewModel(app) {
             queueSize = c.mediaItemCount,
             error = if (c.playerError == null) null else _state.value.error,
             coverArt = coverId(m.artworkUri),
+            mediaId = c.currentMediaItem?.mediaId,
         )
     }
 

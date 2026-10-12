@@ -101,6 +101,9 @@ interface LibraryDao {
               WHERE e.playlistId = :id ORDER BY e.position""")
     fun playlistTracks(id: String): Flow<List<TrackEntity>>
 
+    @Query("SELECT * FROM playlist WHERE missing = 0")
+    suspend fun allPlaylists(): List<PlaylistEntity>
+
     @Query("SELECT trackId FROM playlist_entry WHERE playlistId = :id")
     suspend fun trackIdsForPlaylist(id: String): List<String>
 }
@@ -120,6 +123,12 @@ interface AlbumDao {
 
     @Query("SELECT * FROM track WHERE albumId = :id AND missing = 0 ORDER BY discNumber, trackNumber, title")
     fun albumTracks(id: String): Flow<List<TrackEntity>>
+
+    @Query("SELECT * FROM album WHERE id IN (:ids)")
+    suspend fun albumsByIds(ids: List<String>): List<AlbumEntity>
+
+    @Query("SELECT * FROM album WHERE missing = 0 ORDER BY createdAtMs DESC LIMIT :limit")
+    fun newestAlbums(limit: Int): Flow<List<AlbumEntity>>
 
     @Query("SELECT id FROM track WHERE albumId = :id AND missing = 0")
     suspend fun trackIdsForAlbum(id: String): List<String>
@@ -192,6 +201,15 @@ abstract class DerivedDao {
 
     @Query("SELECT COUNT(*) FROM artist_suggestion")
     abstract fun suggestionCount(): Flow<Int>
+
+    @Query("SELECT * FROM track_artist")
+    abstract suspend fun allTrackArtists(): List<TrackArtistEntity>
+
+    @Query("SELECT * FROM artist")
+    abstract suspend fun allArtists(): List<ArtistEntity>
+
+    @Query("SELECT * FROM artist_name")
+    abstract suspend fun allNames(): List<ArtistNameEntity>
 }
 
 @Dao
@@ -204,4 +222,13 @@ interface UserDao {
 
     @Insert
     suspend fun insertListeningEvent(e: ListeningEventEntity)
+
+    @Query("SELECT * FROM listening_event")
+    suspend fun allListeningEvents(): List<ListeningEventEntity>
+
+    /** "Zuletzt gehört": distinct tracks by most recent listen. */
+    @Query("""SELECT t.* FROM track t
+              JOIN (SELECT trackId, MAX(startedAtMs) AS last FROM listening_event GROUP BY trackId) e ON e.trackId = t.id
+              WHERE t.missing = 0 ORDER BY e.last DESC LIMIT :limit""")
+    fun recentlyPlayed(limit: Int): Flow<List<TrackEntity>>
 }

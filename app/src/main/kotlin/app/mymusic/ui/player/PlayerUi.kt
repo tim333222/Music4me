@@ -34,6 +34,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -78,41 +79,62 @@ fun MiniPlayer(vm: PlayerViewModel, onOpen: () -> Unit, modifier: Modifier = Mod
 }
 
 @Composable
-fun NowPlayingScreen(vm: PlayerViewModel, onClose: () -> Unit) {
+fun NowPlayingScreen(vm: PlayerViewModel, onClose: () -> Unit, onRadio: (String) -> Unit) {
     BackHandler(onBack = onClose)
     val s by vm.state.collectAsStateWithLifecycle()
+    var showQueue by rememberSaveable { mutableStateOf(false) }
     Box(
         Modifier.fillMaxSize().background(
-            Brush.verticalGradient(listOf(MaterialTheme.colorScheme.primaryContainer, MaterialTheme.colorScheme.background, MaterialTheme.colorScheme.background))
+            Brush.verticalGradient(listOf(MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.55f), MaterialTheme.colorScheme.background, MaterialTheme.colorScheme.background))
         )
     ) {
         BoxWithConstraints(Modifier.fillMaxSize().statusBarsPadding().navigationBarsPadding()) {
             val wide = maxWidth > 720.dp && maxWidth > maxHeight
+            val avail = maxHeight - 56.dp
+            // Big stacked cover only when it still leaves room for info + progress + controls (~250 dp).
+            val stackedCover = minOf(maxWidth - 40.dp, avail - 260.dp, 460.dp)
+            val sideCover = minOf(maxWidth * 0.40f, avail - 200.dp).coerceAtLeast(84.dp)
             Column(Modifier.fillMaxSize()) {
-                Row(Modifier.fillMaxWidth().padding(horizontal = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+                Row(Modifier.fillMaxWidth().height(56.dp).padding(horizontal = 4.dp), verticalAlignment = Alignment.CenterVertically) {
                     IconButton(onClick = onClose) { Icon(AppIcons.Collapse, "Schließen") }
-                    Text("Läuft gerade", style = MaterialTheme.typography.titleMedium, modifier = Modifier.weight(1f))
-                    if (s.queueSize > 1) Text("${s.queueIndex + 1} / ${s.queueSize}", style = MaterialTheme.typography.labelLarge, modifier = Modifier.padding(end = 12.dp))
+                    Column(Modifier.weight(1f)) {
+                        Text("Läuft gerade", style = MaterialTheme.typography.titleMedium)
+                        if (s.queueSize > 1) Text("${s.queueIndex + 1} von ${s.queueSize}", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    }
+                    s.mediaId?.let { id -> IconButton(onClick = { onRadio(id) }) { Icon(AppIcons.Spark, "Radio ab diesem Titel", tint = MaterialTheme.colorScheme.primary) } }
+                    if (!wide) IconButton(onClick = { showQueue = !showQueue }) {
+                        Icon(AppIcons.Queue, "Warteschlange", tint = if (showQueue) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface)
+                    }
                 }
-                if (wide) {
-                    Row(Modifier.fillMaxSize().padding(horizontal = 24.dp), horizontalArrangement = Arrangement.spacedBy(32.dp)) {
+                when {
+                    wide -> Row(Modifier.fillMaxSize().padding(horizontal = 24.dp), horizontalArrangement = Arrangement.spacedBy(32.dp)) {
                         Column(Modifier.weight(1f).fillMaxSize(), verticalArrangement = Arrangement.Center) {
-                            Cover(s.coverArt, Modifier.widthIn(max = 360.dp).fillMaxWidth().aspectRatio(1f), size = 600, shape = MaterialTheme.shapes.large)
-                            Spacer(Modifier.height(16.dp))
+                            Cover(s.coverArt, Modifier.size(minOf(avail - 250.dp, 360.dp).coerceAtLeast(120.dp)), size = 600, shape = MaterialTheme.shapes.large)
+                            Spacer(Modifier.height(12.dp))
                             TrackInfo(s); Progress(s, vm); Controls(s, vm)
                         }
                         LazyColumn(Modifier.weight(1f).fillMaxSize()) { upNext(s, vm) }
                     }
-                } else {
-                    LazyColumn(Modifier.fillMaxSize().padding(horizontal = 24.dp), horizontalAlignment = Alignment.CenterHorizontally) {
-                        item {
-                            Cover(s.coverArt, Modifier.padding(top = 8.dp).widthIn(max = 420.dp).fillMaxWidth().aspectRatio(1f), size = 600, shape = MaterialTheme.shapes.large)
-                            Spacer(Modifier.height(20.dp))
+                    showQueue -> Column(Modifier.fillMaxSize()) {
+                        LazyColumn(Modifier.weight(1f).padding(horizontal = 16.dp)) { upNext(s, vm) }
+                        Column(Modifier.padding(horizontal = 20.dp)) { Progress(s, vm); Controls(s, vm) }
+                    }
+                    stackedCover >= 200.dp -> Column(
+                        Modifier.fillMaxSize().padding(horizontal = 20.dp),
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                        verticalArrangement = Arrangement.SpaceEvenly,
+                    ) {
+                        Cover(s.coverArt, Modifier.size(stackedCover), size = 600, shape = MaterialTheme.shapes.large)
+                        Column { TrackInfo(s); Progress(s, vm); Controls(s, vm) }
+                    }
+                    else -> Column(Modifier.fillMaxSize().padding(horizontal = 16.dp), verticalArrangement = Arrangement.SpaceEvenly) {
+                        // Compact/square screens (e.g. Titan 2 Elite): cover beside the title, everything visible without scrolling.
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Cover(s.coverArt, Modifier.size(sideCover), size = 600, shape = MaterialTheme.shapes.medium)
+                            Spacer(Modifier.width(14.dp))
+                            Box(Modifier.weight(1f)) { TrackInfo(s) }
                         }
-                        item { TrackInfo(s) }
-                        item { Progress(s, vm) }
-                        item { Controls(s, vm) }
-                        upNext(s, vm)
+                        Column { Progress(s, vm); Controls(s, vm) }
                     }
                 }
             }

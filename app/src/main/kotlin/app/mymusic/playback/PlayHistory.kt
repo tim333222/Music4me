@@ -62,6 +62,7 @@ class PlayHistory(private val container: AppContainer, private val player: Playe
         val fullListen = durationMs > 0 && (listened >= durationMs / 2 || listened >= 4 * 60_000)
         container.appScope.launch {
             container.db.user().insertListeningEvent(event)
+            container.brain.tasteChanged()
             if (fullListen) {
                 val config = container.config() ?: return@launch
                 runCatching {

@@ -29,10 +29,10 @@ class PlaylistEngine(
         var s = 0.0
         val r = mutableListOf<String>()
         val shared = a.artistIds intersect b.artistIds
-        if (shared.isNotEmpty()) { s += 0.35; r += "also by ${shared.joinToString { artistName(it) }}" }
+        if (shared.isNotEmpty()) { s += 0.35; r += "ebenfalls von ${shared.joinToString { artistName(it) }}" }
         else {
             val collab = a.artistIds.firstOrNull { x -> catalog.collaborators[x].orEmpty().any { it in b.artistIds } }
-            if (collab != null) { s += 0.2; r += "${artistName(collab)} has worked with ${b.artistIds.filter { it in catalog.collaborators[collab].orEmpty() }.joinToString { artistName(it) }}" }
+            if (collab != null) { s += 0.2; r += "${artistName(collab)} hat mit ${b.artistIds.filter { it in catalog.collaborators[collab].orEmpty() }.joinToString { artistName(it) }} gearbeitet" }
         }
         val (ga, aInferred) = catalog.effectiveGenres(a)
         val (gb, bInferred) = catalog.effectiveGenres(b)
@@ -43,19 +43,19 @@ class PlaylistEngine(
             val j = if (union > 0) inter / union else 0.0
             if (j > 0) {
                 s += 0.25 * j
-                if (j >= 0.3) r += "shared genre ${(ga.keys intersect gb.keys).firstOrNull() ?: ""}".trim() + if (aInferred || bInferred) " (inferred from artist)" else ""
+                if (j >= 0.3) r += "gleiches Genre ${(ga.keys intersect gb.keys).firstOrNull() ?: ""}".trim() + if (aInferred || bInferred) " (vom Künstler abgeleitet)" else ""
             }
         }
         if (a.year != null && b.year != null) {
             val p = max(0.0, 1 - abs(a.year - b.year) / 10.0)
             s += 0.1 * p
-            if (abs(a.year - b.year) <= 3) r += "same era (${b.year})"
+            if (abs(a.year - b.year) <= 3) r += "gleiche Ära (${b.year})"
         }
         if (a.bpm != null && b.bpm != null) {
             val d = minOf(abs(a.bpm - b.bpm).toDouble(), abs(a.bpm - b.bpm * 2.0), abs(a.bpm * 2.0 - b.bpm))
             val p = max(0.0, 1 - d / 20.0)
             s += 0.1 * p
-            if (d <= 6) r += "similar tempo (${b.bpm} BPM)"
+            if (d <= 6) r += "ähnliches Tempo (${b.bpm} BPM)"
         }
         if (a.albumId != null && a.albumId == b.albumId) s += 0.05
         return Similarity(s.coerceIn(0.0, 1.0), r)
@@ -68,15 +68,15 @@ class PlaylistEngine(
             val reasons = mutableListOf<String>()
             var s = 0.0
             val collabCount = catalog.byArtist[artistId].orEmpty().count { other in it.artistIds || other in it.remixerArtistIds }
-            if (collabCount > 0) { s += 0.5 + 0.1 * min(collabCount, 5); reasons += "$collabCount shared track${if (collabCount > 1) "s" else ""}" }
+            if (collabCount > 0) { s += 0.5 + 0.1 * min(collabCount, 5); reasons += "$collabCount gemeinsame${if (collabCount > 1) "" else "r"} Titel" }
             val theirs = catalog.artistGenres[other].orEmpty()
             if (mine.isNotEmpty() && theirs.isNotEmpty()) {
                 val overlap = (mine.keys intersect theirs.keys).sumOf { min(mine[it]!!, theirs[it]!!) }
-                if (overlap >= 0.3) { s += 0.4 * overlap; reasons += "similar genres (${(mine.keys intersect theirs.keys).take(2).joinToString()})" }
+                if (overlap >= 0.3) { s += 0.4 * overlap; reasons += "ähnliche Genres (${(mine.keys intersect theirs.keys).take(2).joinToString()})" }
             }
             if (s <= 0.15) null else {
                 val aff = taste.artistAffinity(other)
-                if (aff > 0.3) reasons += "you listen to them often"
+                if (aff > 0.3) reasons += "hörst du oft"
                 RelatedArtist(other, s + 0.1 * aff, reasons)
             }
         }.sortedByDescending { it.score }.take(limit)
@@ -91,7 +91,7 @@ class PlaylistEngine(
             relatedArtists(f, 25).forEach { ra ->
                 if (taste.artistAffinity(ra.artistId) < 0.2 && ra.artistId !in favourites) {
                     val cur = scores[ra.artistId] ?: (0.0 to mutableSetOf())
-                    cur.second += "related to ${artistName(f)}: ${ra.reasons.firstOrNull() ?: ""}"
+                    cur.second += "verwandt mit ${artistName(f)}: ${ra.reasons.firstOrNull() ?: ""}"
                     scores[ra.artistId] = (cur.first + ra.score) to cur.second
                 }
             }
@@ -148,7 +148,7 @@ class PlaylistEngine(
         val pinned = spec.pinnedTrackIds.mapNotNull { catalog.byId[it] }.filter { it.available }
 
         if (pool.isEmpty() && pinned.isEmpty()) {
-            warnings += "Nothing in your library matches these criteria." + suggestionsForEmpty(spec, undatedSkipped, recentSkipped)
+            warnings += "Nichts in deiner Bibliothek passt zu diesen Kriterien." + suggestionsForEmpty(spec, undatedSkipped, recentSkipped)
             return GeneratedPlaylist(spec, emptyList(), 0, describe(spec, emptyList(), undatedSkipped, recentSkipped, inferredGenreUsed, genreBucket), emptyMap(), warnings)
         }
 
@@ -174,7 +174,7 @@ class PlaylistEngine(
         val remaining = scored.sortedByDescending { it.score }.toMutableList()
 
         pinned.forEach { p ->
-            chosen += Scored(p, 99.0, listOf("pinned by you"), genreBucket[p.id], 0)
+            chosen += Scored(p, 99.0, listOf("von dir angepinnt"), genreBucket[p.id], 0)
             total += p.durationSec
             p.primaryArtistIds.forEach { artistCount.merge(it, 1, Int::plus) }
             remaining.removeAll { it.t.id == p.id }
@@ -262,13 +262,13 @@ class PlaylistEngine(
         // ---- Honest reporting
         if (spec.targetDurationSec != null) {
             val diff = total - spec.targetDurationSec
-            if (abs(diff) > (tol ?: 90)) warnings += "Only ${fmt(total)} of matching music was available (asked for ${fmt(spec.targetDurationSec)})."
+            if (abs(diff) > (tol ?: 90)) warnings += "Nur ${fmt(total)} passende Musik gefunden (gewünscht: ${fmt(spec.targetDurationSec)})."
         } else if (ordered.size < min(spec.maxTracks, 10)) {
-            warnings += "Only ${ordered.size} tracks matched; loosen a filter for a longer mix."
+            warnings += "Nur ${ordered.size} Titel passen – lockere einen Filter für einen längeren Mix."
         }
         if (quotas.isNotEmpty()) {
             val achieved = quotas.keys.joinToString { g -> "$g ${(100.0 * ordered.filter { genreBucket[it.id] == g }.sumOf { it.durationSec } / max(1, total)).roundToInt()}%" }
-            explain += "Genre mix achieved: $achieved"
+            explain += "Erreichte Genre-Mischung: $achieved"
         }
         explain.addAll(0, describe(spec, ordered, undatedSkipped, recentSkipped, inferredGenreUsed, genreBucket))
         val reasons = chosen.associate { it.t.id to it.reasons }
@@ -278,10 +278,10 @@ class PlaylistEngine(
     /** Album in its intended order, optionally continuing into similar music. */
     fun albumJourney(albumId: String, continueMinutes: Int = 0): GeneratedPlaylist {
         val album = catalog.byAlbum[albumId].orEmpty().filter { it.available }
-        if (album.isEmpty()) return GeneratedPlaylist(PlaylistSpec("Album journey"), emptyList(), 0, emptyList(), emptyMap(), listOf("This album has no playable tracks."))
+        if (album.isEmpty()) return GeneratedPlaylist(PlaylistSpec("Album-Reise"), emptyList(), 0, emptyList(), emptyMap(), listOf("Dieses Album hat keine abspielbaren Titel."))
         var ids = album.map { it.id }
         var total = album.sumOf { it.durationSec }
-        val expl = mutableListOf("Album played in disc/track order")
+        val expl = mutableListOf("Album in Originalreihenfolge")
         val reasons = album.associate { it.id to listOf("from the album") }.toMutableMap()
         if (continueMinutes > 0) {
             val cont = generate(PlaylistSpec("continue", MixMode.TRACK_RADIO, seedTrackIds = ids, excludeTrackIds = ids.toSet(),
@@ -289,9 +289,9 @@ class PlaylistEngine(
             ids = ids + cont.trackIds
             total += cont.totalDurationSec
             reasons += cont.trackReasons
-            expl += "Then ${fmt(cont.totalDurationSec)} of music similar to the album"
+            expl += "Danach ${fmt(cont.totalDurationSec)} ähnliche Musik"
         }
-        return GeneratedPlaylist(PlaylistSpec("Album journey"), ids, total, expl, reasons, emptyList())
+        return GeneratedPlaylist(PlaylistSpec("Album-Reise"), ids, total, expl, reasons, emptyList())
     }
 
     // ---------------------------------------------------------------- internals
@@ -305,10 +305,10 @@ class PlaylistEngine(
         reasons += taste.affinityReasons(t)
         // Familiarity target: closeness of this track's familiarity to the requested level.
         s += 0.4 * (1 - abs(spec.familiarity - fam))
-        if (spec.familiarity < 0.35 && fam < 0.2) reasons += "barely played"
+        if (spec.familiarity < 0.35 && fam < 0.2) reasons += "kaum gehört"
         val artAff = t.artistIds.maxOfOrNull { taste.artistAffinity(it) } ?: 0.0
         s += 0.3 * artAff
-        if (artAff > 0.5 && seedArtists.isEmpty()) reasons += "by an artist you love"
+        if (artAff > 0.5 && seedArtists.isEmpty()) reasons += "von einem Lieblingskünstler"
         var tier = 2
         if (seeds.isNotEmpty()) {
             val best = seeds.map { similarity(it, t) }.maxBy { it.score }
@@ -317,7 +317,7 @@ class PlaylistEngine(
         }
         if (seedArtists.isNotEmpty()) {
             if (t.artistIds.any { it in seedArtists }) { s += 0.6; tier = 0 }
-            else if (t.artistIds.any { a -> seedArtists.any { a in catalog.collaborators[it].orEmpty() } }) { s += 0.35; tier = 1; reasons += "collaborator of ${seedArtists.joinToString { artistName(it) }}" }
+            else if (t.artistIds.any { a -> seedArtists.any { a in catalog.collaborators[it].orEmpty() } }) { s += 0.35; tier = 1; reasons += "arbeitet mit ${seedArtists.joinToString { artistName(it) }}" }
         }
         if (bucket != null) s += 0.2 * (spec.genreWeights[bucket] ?: 0.0) / (spec.genreWeights.values.maxOrNull() ?: 1.0)
         t.artistIds.mapNotNull { spec.artistBoosts[it] }.maxOrNull()?.let { s *= it }
@@ -325,7 +325,7 @@ class PlaylistEngine(
         if (taste.playedWithin(t.id, day)) s -= 0.3
         if (spec.preferNeglected) {
             val st = taste.statsOf(t.id)
-            if (st.historicPlays >= 3 && (taste.daysSincePlayed(t.id) ?: 0.0) > 60) { s += 0.5; reasons += "you played it ${st.historicPlays}× but not for ${taste.daysSincePlayed(t.id)!!.roundToInt()} days" }
+            if (st.historicPlays >= 3 && (taste.daysSincePlayed(t.id) ?: 0.0) > 60) { s += 0.5; reasons += "früher ${st.historicPlays}× gehört, seit ${taste.daysSincePlayed(t.id)!!.roundToInt()} Tagen nicht mehr" }
         }
         val proxy = energyProxy(t)
         when (spec.energyPreference) {
@@ -333,7 +333,7 @@ class PlaylistEngine(
             EnergyPreference.LOW -> if (proxy != null) s += 0.3 * (1 - proxy)
             EnergyPreference.NONE -> {}
         }
-        if (spec.mode == MixMode.REDISCOVER) reasons += "not played in ${taste.daysSincePlayed(t.id)?.roundToInt() ?: "a long time"} days"
+        if (spec.mode == MixMode.REDISCOVER) reasons += taste.daysSincePlayed(t.id)?.let { "seit ${it.roundToInt()} Tagen nicht gehört" } ?: "lange nicht gehört"
         if (spec.mode == MixMode.FORGOTTEN_GEMS) reasons += gemEvidence(t)
         return Scored(t, s, reasons.filter { it.isNotBlank() }.distinct(), bucket, tier)
     }
@@ -356,7 +356,7 @@ class PlaylistEngine(
                         else -> nearestNeighbour(rest.map { it.t }) { a, b -> abs((energyProxy(a) ?: median) - (energyProxy(b) ?: median)) }
                     }
                 } else {
-                    warnings += "Tempo/energy data is missing for most of these tracks, so the order follows genre and era continuity instead of measured energy."
+                    warnings += "Für die meisten dieser Titel fehlen Tempo-/Energiedaten – die Reihenfolge folgt deshalb Genre und Ära statt gemessener Energie."
                     nearestNeighbour(rest.map { it.t }) { a, b -> 1 - similarity(a, b).score }
                 }
             }
@@ -397,12 +397,12 @@ class PlaylistEngine(
     }
 
     private fun gemEvidence(t: CatalogTrack): List<String> = buildList {
-        if (t.favorite) add("you favourited it")
-        if ((t.rating ?: 0) >= 4) add("rated ${t.rating}★")
+        if (t.favorite) add("von dir favorisiert")
+        if ((t.rating ?: 0) >= 4) add("mit ${t.rating}★ bewertet")
         val a = t.artistIds.maxOfOrNull { taste.artistAffinity(it) } ?: 0.0
-        if (a >= 0.3) add("by an artist you play a lot")
-        if (t.albumId != null && catalog.byAlbum[t.albumId].orEmpty().any { it.id != t.id && taste.trackAffinity(it) > 0.8 }) add("on an album you love")
-        if (t.artistIds.any { x -> catalog.collaborators[x].orEmpty().any { taste.artistAffinity(it) >= 0.5 } }) add("collaborates with a favourite artist")
+        if (a >= 0.3) add("von einem Künstler, den du oft hörst")
+        if (t.albumId != null && catalog.byAlbum[t.albumId].orEmpty().any { it.id != t.id && taste.trackAffinity(it) > 0.8 }) add("auf einem Album, das du liebst")
+        if (t.artistIds.any { x -> catalog.collaborators[x].orEmpty().any { taste.artistAffinity(it) >= 0.5 } }) add("arbeitet mit einem Lieblingskünstler")
     }
 
     /** Rarely or long-unplayed, AND with at least one positive signal. Never-played alone is not enough. */
@@ -425,42 +425,42 @@ class PlaylistEngine(
 
     private fun describe(spec: PlaylistSpec, result: List<CatalogTrack>, undated: Int, recent: Int, inferred: Int, buckets: Map<String, String?>): List<String> = buildList {
         when (spec.mode) {
-            MixMode.REDISCOVER -> add("Tracks you played at least 3 times in the past but not in the last 60 days")
-            MixMode.FORGOTTEN_GEMS -> add("Rarely or long-unplayed tracks with a positive signal (favourite, rating, loved artist/album or collaborator)")
-            MixMode.DEEP_CUTS -> add("Less-played tracks from artists you play often")
-            MixMode.COLLABORATIONS -> add("Tracks where ${spec.seedArtistIds.joinToString { artistName(it) }} appears with other artists")
-            MixMode.ARTIST_RADIO -> add("Starts with ${spec.seedArtistIds.joinToString { artistName(it) }}, gradually adding collaborators and similar artists")
-            MixMode.TRACK_RADIO -> add("Similar to ${spec.seedTrackIds.size} seed track(s) by artist, collaborations, genre, era and tempo where known")
-            MixMode.REMIXES -> add("Remixes and versions of the same song")
+            MixMode.REDISCOVER -> add("Titel, die du früher mindestens 3× gehört hast, aber nicht in den letzten 60 Tagen")
+            MixMode.FORGOTTEN_GEMS -> add("Selten oder lange nicht gehörte Titel mit einem guten Grund (Favorit, Bewertung, Lieblingskünstler/-album oder Kollaboration)")
+            MixMode.DEEP_CUTS -> add("Weniger gehörte Titel von Künstlern, die du oft hörst")
+            MixMode.COLLABORATIONS -> add("Titel, auf denen ${spec.seedArtistIds.joinToString { artistName(it) }} mit anderen Künstlern zu hören ist")
+            MixMode.ARTIST_RADIO -> add("Beginnt mit ${spec.seedArtistIds.joinToString { artistName(it) }} und nimmt nach und nach Kollaborationen und ähnliche Künstler dazu")
+            MixMode.TRACK_RADIO -> add("Ähnlich zu ${spec.seedTrackIds.size} Ausgangstitel(n) – nach Künstler, Kollaborationen, Genre, Ära und Tempo (wo bekannt)")
+            MixMode.REMIXES -> add("Remixe und Versionen desselben Titels")
             else -> {}
         }
-        if (spec.artistIds.isNotEmpty()) add("Artists: ${spec.artistIds.joinToString { artistName(it) }} (featured appearances included)")
+        if (spec.artistIds.isNotEmpty()) add("Künstler: ${spec.artistIds.joinToString { artistName(it) }} (inkl. Gastauftritte)")
         if (spec.genreWeights.isNotEmpty()) add("Genres: " + spec.genreWeights.entries.joinToString { (g, w) -> if (spec.genreQuotas) "$g ${(100 * w / spec.genreWeights.values.sum()).roundToInt()}%" else g } +
-            if (inferred > 0) " ($inferred untagged tracks matched via their artist's usual genres)" else "")
-        spec.yearRange?.let { add("Released ${it.first}–${it.last}" + if (undated > 0) " ($undated tracks without a year were left out)" else "") }
-        spec.targetDurationSec?.let { add("Target length ${fmt(it)}, got ${fmt(result.sumOf { t -> t.durationSec })}") }
-        spec.excludePlayedWithinMs?.let { add("Skipped music played in the last ${(it / 3_600_000.0).roundToInt()} h" + if (recent > 0) " ($recent tracks)" else "") }
-        if (spec.excludeArtistIds.isNotEmpty()) add("Excluded: ${spec.excludeArtistIds.joinToString { artistName(it) }}")
-        if (spec.excludeSeedArtists) add("Different artists from the seed")
-        if (spec.pinnedTrackIds.isNotEmpty()) add("${spec.pinnedTrackIds.size} pinned track(s) kept")
+            if (inferred > 0) " ($inferred Titel ohne Genre-Tag über das übliche Genre ihres Künstlers erkannt)" else "")
+        spec.yearRange?.let { add("Erschienen ${it.first}–${it.last}" + if (undated > 0) " ($undated Titel ohne Jahr ausgelassen)" else "") }
+        spec.targetDurationSec?.let { add("Ziel-Länge ${fmt(it)}, erreicht ${fmt(result.sumOf { t -> t.durationSec })}") }
+        spec.excludePlayedWithinMs?.let { add("Ohne Musik aus den letzten ${(it / 3_600_000.0).roundToInt()} h" + if (recent > 0) " ($recent Titel)" else "") }
+        if (spec.excludeArtistIds.isNotEmpty()) add("Ausgeschlossen: ${spec.excludeArtistIds.joinToString { artistName(it) }}")
+        if (spec.excludeSeedArtists) add("Andere Künstler als die Vorlage")
+        if (spec.pinnedTrackIds.isNotEmpty()) add("${spec.pinnedTrackIds.size} angepinnte(r) Titel behalten")
         when {
-            spec.familiarity >= 0.7 -> add("Leaning towards music you know well")
-            spec.familiarity <= 0.3 -> add("Leaning towards music you have rarely played")
-            else -> add("Balance of familiar music and rarely played tracks")
+            spec.familiarity >= 0.7 -> add("Eher Musik, die du gut kennst")
+            spec.familiarity <= 0.3 -> add("Eher Musik, die du selten gehört hast")
+            else -> add("Mischung aus Vertrautem und selten Gehörtem")
         }
-        if (spec.energyPreference != EnergyPreference.NONE) add("Prefers ${spec.energyPreference.name.lowercase()}-energy tracks where tempo/energy data exists")
+        if (spec.energyPreference != EnergyPreference.NONE) add("Bevorzugt " + (if (spec.energyPreference == EnergyPreference.HIGH) "energiegeladene" else "ruhige") + " Titel, wo Tempo-/Energiedaten vorhanden sind")
         when (spec.energyCurve) {
-            EnergyCurve.ASCENDING -> add("Ordered to build up in energy")
-            EnergyCurve.DESCENDING -> add("Ordered to wind down")
-            EnergyCurve.STEADY -> add("Ordered to avoid abrupt changes")
+            EnergyCurve.ASCENDING -> add("Steigert sich in der Energie")
+            EnergyCurve.DESCENDING -> add("Wird zum Ende hin ruhiger")
+            EnergyCurve.STEADY -> add("Ohne abrupte Wechsel geordnet")
             EnergyCurve.NONE -> {}
         }
     }
 
     private fun suggestionsForEmpty(spec: PlaylistSpec, undated: Int, recent: Int): String = buildString {
-        if (undated > 0) append(" $undated tracks have no release year.")
-        if (recent > 0) append(" $recent were excluded as recently played.")
-        if (spec.genreWeights.isNotEmpty()) append(" Try a broader genre.")
+        if (undated > 0) append(" $undated Titel haben kein Erscheinungsjahr.")
+        if (recent > 0) append(" $recent wurden als kürzlich gehört ausgelassen.")
+        if (spec.genreWeights.isNotEmpty()) append(" Versuch ein breiteres Genre.")
     }
 
     companion object {

@@ -50,6 +50,7 @@ import app.mymusic.ui.player.MiniPlayer
 import app.mymusic.ui.player.NowPlayingScreen
 import app.mymusic.ui.player.PlayerViewModel
 import app.mymusic.ui.setup.SetupScreen
+import app.mymusic.ui.smart.SmartViewModel
 import app.mymusic.ui.theme.MyMusicTheme
 import kotlinx.coroutines.flow.map
 
@@ -60,12 +61,15 @@ class MainActivity : ComponentActivity() {
         val container = (application as MyMusicApp).container
         setContent {
             MyMusicTheme {
-                val configured by remember { container.settings.config.map<_, Boolean?> { it != null } }
-                    .collectAsStateWithLifecycle(initialValue = null)
-                when (configured) {
-                    null -> Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) { CircularProgressIndicator() }
-                    false -> SetupScreen()
-                    true -> MainUi()
+                // One surface under everything: guarantees readable default text/icon colours in light AND dark mode.
+                Surface(Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
+                    val configured by remember { container.settings.config.map<_, Boolean?> { it != null } }
+                        .collectAsStateWithLifecycle(initialValue = null)
+                    when (configured) {
+                        null -> Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) { CircularProgressIndicator() }
+                        false -> SetupScreen()
+                        true -> MainUi()
+                    }
                 }
             }
         }
@@ -76,7 +80,8 @@ class MainActivity : ComponentActivity() {
 private fun MainUi() {
     val library: LibraryViewModel = viewModel()
     val player: PlayerViewModel = viewModel()
-    var sectionName by rememberSaveable { mutableStateOf(Section.ARTISTS.name) }
+    val smart: SmartViewModel = viewModel()
+    var sectionName by rememberSaveable { mutableStateOf(Section.HOME.name) }
     val section = Section.valueOf(sectionName)
     // Small back stack of detail routes ("artist:ID", "album:ID", "playlist:ID"), saved as one string.
     var stackRaw by rememberSaveable { mutableStateOf("") }
@@ -94,11 +99,14 @@ private fun MainUi() {
     }
 
     if (showPlayer) {
-        NowPlayingScreen(player, onClose = { showPlayer = false })
+        NowPlayingScreen(player, onClose = { showPlayer = false }, onRadio = { id ->
+            smart.trackRadio(id) { open("mix"); showPlayer = false }
+        })
         return
     }
     val play: PlayAction = { tracks, index, shuffle -> player.play(tracks, index, shuffle) }
-    val select: (Section) -> Unit = { sectionName = it.name; stackRaw = "" }
+    val select: (Section) -> Unit = { sectionName = it.name; stackRaw = ""; if (it == Section.HOME) smart.refreshHome() }
+    val currentTrackId: () -> String? = { player.state.value.mediaId }
 
     Surface(Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
         BoxWithConstraints(Modifier.fillMaxSize()) {
@@ -118,19 +126,19 @@ private fun MainUi() {
                         val top = stack.lastOrNull()
                         if (twoPane) {
                             Row(Modifier.fillMaxSize()) {
-                                Box(Modifier.weight(0.42f).fillMaxSize()) { SectionScreen(section, library, open = { stackRaw = it }) }
+                                Box(Modifier.weight(0.42f).fillMaxSize()) { SectionScreen(section, library, smart, currentTrackId, open = { stackRaw = it }, onPlay = play) }
                                 VerticalDivider()
                                 Box(Modifier.weight(0.58f).fillMaxSize()) {
-                                    if (top != null) DetailScreen(top, library, back, open, play)
+                                    if (top != null) DetailScreen(top, library, smart, back, open, play)
                                     else Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
                                         Text("Wähle links etwas aus", style = MaterialTheme.typography.titleMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
                                     }
                                 }
                             }
                         } else if (top != null) {
-                            DetailScreen(top, library, back, open, play)
+                            DetailScreen(top, library, smart, back, open, play)
                         } else {
-                            SectionScreen(section, library, open)
+                            SectionScreen(section, library, smart, currentTrackId, open, play)
                         }
                     }
                     MiniPlayer(player, onOpen = { showPlayer = true }, modifier = if (wide) Modifier.navigationBarsPadding() else Modifier)

@@ -1,0 +1,211 @@
+package app.mymusic.ui.smart
+
+import android.app.Application
+import androidx.lifecycle.AndroidViewModel
+import androidx.lifecycle.viewModelScope
+import app.mymusic.MyMusicApp
+import app.mymusic.brain.Brain
+import app.mymusic.core.recommend.GeneratedPlaylist
+import app.mymusic.core.recommend.IntentContext
+import app.mymusic.core.recommend.IntentKind
+import app.mymusic.core.recommend.PlaylistSpec
+import app.mymusic.core.recommend.SmartMixes
+import app.mymusic.core.recommend.SpecAdjustments
+import app.mymusic.data.db.AlbumEntity
+import app.mymusic.data.db.ArtistEntity
+import app.mymusic.data.db.TrackEntity
+import app.mymusic.data.sync.SyncWorker
+import app.mymusic.subsonic.SubsonicException
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.FlowPreview
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.SharingStarted
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.debounce
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.stateIn
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+
+data class MixUi(
+    val playlist: GeneratedPlaylist,
+    val tracks: List<TrackEntity>,
+    /** How the request was understood (DJ requests only). */
+    val understood: List<String> = emptyList(),
+)
+
+data class ArtistPick(val artist: ArtistEntity, val reason: String)
+
+data class SearchUi(
+    val query: String = "",
+    val artists: List<ArtistEntity> = emptyList(),
+    val albums: List<AlbumEntity> = emptyList(),
+    val tracks: List<TrackEntity> = emptyList(),
+    val trackWhy: Map<String, String> = emptyMap(),
+    val playlists: List<Pair<String, String>> = emptyList(),
+    val didYouMean: String? = null,
+    val busy: Boolean = false,
+)
+
+/** Everything "smart": home recommendations, the DJ, mixes, search and related artists. All on-device. */
+@OptIn(FlowPreview::class)
+class SmartViewModel(app: Application) : AndroidViewModel(app) {
+    private val container = (app as MyMusicApp).container
+    private val brain get() = container.brain
+
+    val recent: StateFlow<List<TrackEntity>> = container.db.user().recentlyPlayed(20).stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
+    val newAlbums: StateFlow<List<AlbumEntity>> = container.db.albums().newestAlbums(16).stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
+
+    val topArtists = MutableStateFlow<List<ArtistEntity>>(emptyList())
+    val discoveries = MutableStateFlow<List<ArtistPick>>(emptyList())
+    val busy = MutableStateFlow(false)
+    val djMessage = MutableStateFlow<String?>(null)
+    val mix = MutableStateFlow<MixUi?>(null)
+    val saveMessage = MutableStateFlow<String?>(null)
+
+    val searchQuery = MutableStateFlow("")
+    val search = MutableStateFlow(SearchUi())
+
+    init {
+        refreshHome()
+        viewModelScope.launch {
+            searchQuery.debounce(180).distinctUntilChanged().collect { q -> runSearch(q) }
+        }
+    }
+
+    fun refreshHome() = viewModelScope.launch {
+        val b = runCatching { brain.get() }.getOrNull() ?: return@launch
+        val artists = b.library.artists
+        topArtists.value = b.taste.topArtists(8).mapNotNull { artists[it] }
+        discoveries.value = withContext(Dispatchers.Default) {
+            b.engine.artistDiscoveries(10).mapNotNull { d -> artists[d.artistId]?.let { ArtistPick(it, d.reasons.firstOrNull() ?: "") } }
+        }
+    }
+
+    // ---------------------------------------------------------------- mixes
+
+    enum class Preset { DAILY1, DAILY2, DAILY3, REDISCOVER, GEMS, DEEP_CUTS, SURPRISE, FLOW }
+
+    fun openPreset(p: Preset, then: () -> Unit) = generate(then) { m ->
+        when (p) {
+            Preset.DAILY1 -> m.dailyMix(0)
+            Preset.DAILY2 -> m.dailyMix(1)
+            Preset.DAILY3 -> m.dailyMix(2)
+            Preset.REDISCOVER -> m.rediscover()
+            Preset.GEMS -> m.forgottenGems()
+            Preset.DEEP_CUTS -> m.deepCuts()
+            Preset.SURPRISE -> m.surpriseMe()
+            Preset.FLOW -> m.flowMix(60)
+        }
+    }
+
+    fun artistRadio(artistId: String, then: () -> Unit) = generate(then) { it.artistRadio(artistId) }
+    fun trackRadio(trackId: String, then: () -> Unit) = generate(then) { it.trackRadio(trackId) }
+    fun collaborations(artistId: String, then: () -> Unit) = generate(then) { it.collaborations(artistId) }
+
+    /** "Neu würfeln", "Mehr Vielfalt", ... applied to the current mix. */
+    fun adjust(change: (PlaylistSpec) -> PlaylistSpec) {
+        val current = mix.value ?: return
+        generate({}, current.understood) { change(current.playlist.spec) }
+    }
+    fun regenerate() = adjust(SpecAdjustments::regenerate)
+    fun moreVariety() = adjust(SpecAdjustments::moreVariety)
+    fun moreFamiliar() = adjust(SpecAdjustments::moreFamiliar)
+    fun moreDiscovery() = adjust(SpecAdjustments::moreDiscovery)
+
+    private fun generate(then: () -> Unit, understood: List<String> = emptyList(), specOf: (SmartMixes) -> PlaylistSpec) = viewModelScope.launch {
+        busy.value = true
+        saveMessage.value = null
+        try {
+            val b = brain.get()
+            val result = withContext(Dispatchers.Default) { b.engine.generate(specOf(b.mixes)) }
+            mix.value = MixUi(result, tracksInOrder(result.trackIds), understood)
+            then()
+        } finally { busy.value = false }
+    }
+
+    // ---------------------------------------------------------------- DJ
+
+    fun ask(text: String, currentTrackId: String?, openMix: () -> Unit, openSearch: () -> Unit, openDiscover: () -> Unit) = viewModelScope.launch {
+        if (text.isBlank()) return@launch
+        busy.value = true
+        djMessage.value = null
+        try {
+            val b = brain.get()
+            val r = withContext(Dispatchers.Default) { b.library.parser.parse(text, IntentContext(System.currentTimeMillis(), currentTrackId)) }
+            when (r.kind) {
+                IntentKind.PLAYLIST -> {
+                    val result = withContext(Dispatchers.Default) { b.engine.generate(r.spec!!) }
+                    mix.value = MixUi(result, tracksInOrder(result.trackIds), r.interpretation)
+                    openMix()
+                }
+                IntentKind.CLARIFY -> djMessage.value = r.clarification
+                IntentKind.ARTIST_RECOMMENDATIONS -> { refreshHome().join(); openDiscover() }
+                IntentKind.SEARCH -> { searchQuery.value = r.searchQuery ?: text; openSearch() }
+            }
+        } finally { busy.value = false }
+    }
+
+    // ---------------------------------------------------------------- saving
+
+    fun saveMix(name: String) = viewModelScope.launch {
+        val m = mix.value ?: return@launch
+        val config = container.settings.current() ?: return@launch
+        saveMessage.value = "Wird gespeichert …"
+        saveMessage.value = try {
+            val params = listOf("name" to name) + m.playlist.trackIds.map { "songId" to it }
+            container.client(config).call("createPlaylist", params)
+            SyncWorker.start(getApplication())
+            "Als Playlist „$name“ auf deinem Server gespeichert ✓"
+        } catch (e: SubsonicException) {
+            "Speichern fehlgeschlagen: ${e.message}"
+        }
+    }
+
+    // ---------------------------------------------------------------- search & related
+
+    private suspend fun runSearch(q: String) {
+        if (q.isBlank()) { search.value = SearchUi(); return }
+        search.value = search.value.copy(query = q, busy = true)
+        val b = runCatching { brain.get() }.getOrNull() ?: return
+        val r = withContext(Dispatchers.Default) { b.library.search.search(q, limitPerGroup = 12) }
+        val tracks = tracksInOrder(r.tracks.take(60).map { it.id })
+        val albums = container.db.albums().albumsByIds(r.albums.map { it.id }).associateBy { it.id }
+        search.value = SearchUi(
+            query = q,
+            artists = r.artists.mapNotNull { b.library.artists[it.id] },
+            albums = r.albums.mapNotNull { albums[it.id] },
+            tracks = tracks,
+            trackWhy = r.tracks.associate { it.id to whyGerman(it.why) },
+            playlists = r.playlists.map { it.id to it.title },
+            didYouMean = r.didYouMean,
+            busy = false,
+        )
+    }
+
+    private fun whyGerman(why: String): String = when {
+        why.startsWith("features ") -> "mit " + why.removePrefix("features ")
+        why.startsWith("remixed by ") -> "Remix von " + why.removePrefix("remixed by ")
+        why.startsWith("by ") -> "von " + why.removePrefix("by ")
+        else -> ""
+    }
+
+    suspend fun related(artistId: String): List<ArtistPick> {
+        val b = runCatching { brain.get() }.getOrNull() ?: return emptyList()
+        return withContext(Dispatchers.Default) {
+            b.engine.relatedArtists(artistId, 12).mapNotNull { r -> b.library.artists[r.artistId]?.let { ArtistPick(it, r.reasons.joinToString(" · ")) } }
+        }
+    }
+
+    suspend fun hasCollaborations(artistId: String): Boolean {
+        val b = runCatching { brain.get() }.getOrNull() ?: return false
+        return b.catalog.byArtist[artistId].orEmpty().any { (it.artistIds + it.remixerArtistIds).size > 1 }
+    }
+
+    private suspend fun tracksInOrder(ids: List<String>): List<TrackEntity> {
+        if (ids.isEmpty()) return emptyList()
+        val byId = HashMap<String, TrackEntity>()
+        ids.distinct().chunked(500).forEach { chunk -> container.db.library().tracksByIds(chunk).forEach { byId[it.id] = it } }
+        return ids.mapNotNull { byId[it] }
+    }
+}

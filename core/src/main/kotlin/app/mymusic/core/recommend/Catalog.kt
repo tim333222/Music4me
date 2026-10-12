@@ -45,14 +45,19 @@ object GenreVocabulary {
         "electronic" to setOf("electronic", "electronica", "edm", "dance", "house", "techno", "trance", "dubstep", "electro", "drumandbass", "dnb", "bigroom", "futurebass", "synthwave", "progressivehouse", "deephouse", "electrohouse", "eurodance", "breakbeat", "idm", "ambient", "downtempo"),
         "pop" to setOf("pop", "synthpop", "dancepop", "electropop", "indiepop", "kpop", "jpop", "teenpop"),
         "rock" to setOf("rock", "alternativerock", "indierock", "hardrock", "classicrock", "punk", "poprock", "grunge", "postrock"),
-        "hiphop" to setOf("hiphop", "rap", "trap", "grime", "drill"),
+        "hiphop" to setOf("hiphop", "rap", "trap", "grime", "drill", "deutschrap"),
         "rnb" to setOf("rnb", "randb", "soul", "neosoul", "funk"),
         "metal" to setOf("metal", "heavymetal", "metalcore", "deathmetal", "blackmetal", "thrashmetal"),
         "jazz" to setOf("jazz", "smoothjazz", "bebop", "fusion"),
         "classical" to setOf("classical", "orchestral", "baroque", "opera", "chamber"),
         "country" to setOf("country", "americana", "bluegrass", "folk"),
     )
-    val synonyms: Map<String, String> = mapOf("edm" to "electronic", "dance" to "electronic", "hiphop" to "hiphop", "rap" to "hiphop", "randb" to "rnb")
+    val synonyms: Map<String, String> = mapOf(
+        "edm" to "electronic", "dance" to "electronic", "hiphop" to "hiphop", "rap" to "hiphop", "randb" to "rnb",
+        // German request words
+        "elektronisch" to "electronic", "elektronische" to "electronic", "elektronischer" to "electronic", "elektro" to "electronic",
+        "klassik" to "classical", "klassische" to "classical", "deutschrap" to "hiphop", "tanzmusik" to "electronic",
+    )
 
     fun key(genre: String): String = TextNormalizer.matchKey(genre)
 
@@ -194,10 +199,10 @@ class TasteProfile(private val catalog: Catalog, events: List<ListeningEvent>, v
 
     fun affinityReasons(t: CatalogTrack): List<String> = buildList {
         val s = statsOf(t.id)
-        if (t.favorite) add("a favourite")
-        t.rating?.takeIf { it >= 4 }?.let { add("rated $it★") }
-        if (s.completions >= 3) add("played through ${s.completions}×")
-        if (s.skips >= 2 && s.skips > s.completions) add("often skipped")
+        if (t.favorite) add("Favorit")
+        t.rating?.takeIf { it >= 4 }?.let { add("mit $it★ bewertet") }
+        if (s.completions >= 3) add("${s.completions}× komplett gehört")
+        if (s.skips >= 2 && s.skips > s.completions) add("oft übersprungen")
     }
 
     private val artistAffinityMap: Map<String, Double> by lazy {

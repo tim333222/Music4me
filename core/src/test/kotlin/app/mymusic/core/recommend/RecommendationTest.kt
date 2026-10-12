@@ -64,7 +64,7 @@ class PlaylistEngineTest {
         val p = engine.generate(PlaylistSpec("r", excludePlayedWithinMs = 2 * day, maxTracks = 100, variety = 1.0))
         assertFalse(track("Pulse 6").id in p.trackIds)
         assertFalse(track("Kite 5").id in p.trackIds)
-        assertTrue(p.explanation.any { it.contains("Skipped music played in the last 48 h") })
+        assertTrue(p.explanation.any { it.contains("Ohne Musik aus den letzten 48 h") })
     }
 
     @Test
@@ -80,22 +80,22 @@ class PlaylistEngineTest {
     @Test
     fun explanationsReflectOnlyCriteriaUsed() {
         val withYears = engine.generate(PlaylistSpec("y", yearRange = 2010..2016))
-        assertTrue(withYears.explanation.any { it.startsWith("Released 2010–2016") })
+        assertTrue(withYears.explanation.any { it.startsWith("Erschienen 2010–2016") })
         assertTrue(withYears.trackIds.all { catalog.byId[it]!!.year in 2010..2016 })
         val without = engine.generate(PlaylistSpec("n"))
-        assertTrue(without.explanation.none { it.startsWith("Released") || it.startsWith("Genres") || it.startsWith("Target length") })
+        assertTrue(without.explanation.none { it.startsWith("Erschienen") || it.startsWith("Genres") || it.startsWith("Ziel-Länge") })
         val undated = engine.generate(PlaylistSpec("u", yearRange = 1990..2030, maxTracks = 200))
-        assertTrue(undated.explanation.any { it.contains("5 tracks without a year were left out") }, "honest about missing years")
+        assertTrue(undated.explanation.any { it.contains("5 Titel ohne Jahr ausgelassen") }, "honest about missing years")
     }
 
     @Test
     fun emptyOrInsufficientMatchesAreHandled() {
         val none = engine.generate(PlaylistSpec("polka", genreWeights = mapOf("polka" to 1.0)))
         assertTrue(none.trackIds.isEmpty())
-        assertTrue(none.warnings.single().startsWith("Nothing in your library matches"))
+        assertTrue(none.warnings.single().startsWith("Nichts in deiner Bibliothek passt"))
         val few = engine.generate(PlaylistSpec("ambient", genreWeights = mapOf("ambient" to 1.0), targetDurationSec = 4 * 3600))
         assertEquals(6, few.trackIds.size)
-        assertTrue(few.warnings.any { it.startsWith("Only") })
+        assertTrue(few.warnings.any { it.startsWith("Nur") })
     }
 
     @Test
@@ -104,14 +104,14 @@ class PlaylistEngineTest {
         val pop = p.trackIds.map { catalog.byId[it]!! }.filter { t -> t.genres.any { GenreVocabulary.matches("pop", it) } && t.genres.none { GenreVocabulary.matches("electronic", it) } }.sumOf { it.durationSec }
         val share = pop.toDouble() / p.totalDurationSec
         assertTrue(share in 0.18..0.42, "pop share $share")
-        assertTrue(p.explanation.any { it.startsWith("Genre mix achieved") })
+        assertTrue(p.explanation.any { it.startsWith("Erreichte Genre-Mischung") })
     }
 
     @Test
     fun missingGenreTagDoesNotHideATrack() {
         val p = engine.generate(PlaylistSpec("e", genreWeights = mapOf("electronic" to 1.0), maxTracks = 200, variety = 1.0))
         assertTrue(track("Untagged Pulse").id in p.trackIds, "inherits Nova Pulse's genre")
-        assertTrue(p.explanation.any { it.contains("untagged tracks matched via their artist's usual genres") })
+        assertTrue(p.explanation.any { it.contains("Titel ohne Genre-Tag über das übliche Genre ihres Künstlers erkannt") })
     }
 
     @Test
@@ -148,7 +148,7 @@ class PlaylistEngineTest {
         val bpms = up.trackIds.map { catalog.byId[it]!!.bpm!! }
         assertEquals(bpms.sorted(), bpms, "ascending energy by BPM")
         val rock = engine.generate(PlaylistSpec("rock", genreWeights = mapOf("rock" to 1.0), energyCurve = EnergyCurve.ASCENDING))
-        assertTrue(rock.warnings.any { it.startsWith("Tempo/energy data is missing") }, "doesn't pretend to know energy")
+        assertTrue(rock.warnings.any { it.startsWith("Für die meisten dieser Titel fehlen Tempo") }, "doesn't pretend to know energy")
     }
 
     @Test
@@ -163,7 +163,7 @@ class PlaylistEngineTest {
     fun relatedArtistsExplainWhy() {
         val rel = engine.relatedArtists(id("Nova Pulse"))
         val kite = rel.first { it.artistId == id("Kite Runner") }
-        assertTrue(kite.reasons.any { it.contains("shared track") })
+        assertTrue(kite.reasons.any { it.contains("gemeinsame") })
         assertTrue(engine.artistDiscoveries().none { it.artistId == id("Nova Pulse") })
     }
 
@@ -227,10 +227,40 @@ class IntentParserTest {
     }
 
     @Test
+    fun germanCommandsMapToTheSameConstraints() {
+        assertEquals(setOf(id("Nova Pulse")), spec("Spiel Nova Pulse").artistIds)
+        assertEquals(MixMode.TRACK_RADIO, spec("Spiel mehr wie das hier").mode)
+        assertEquals(setOf(id("Nova Pulse"), id("Ember Vale"), id("Iron Orchard")), spec("Mach mir eine Playlist mit Nova Pulse, Ember Vale und Iron Orchard").artistIds)
+        spec("Euphorisches EDM von 2010 bis 2016").let {
+            assertEquals(2010..2016, it.yearRange); assertEquals(setOf("electronic"), it.genreWeights.keys); assertEquals(EnergyPreference.HIGH, it.energyPreference)
+        }
+        spec("Ähnliche Songs wie dieser, aber von anderen Künstlern").let { assertEquals(MixMode.TRACK_RADIO, it.mode); assertTrue(it.excludeSeedArtists) }
+        assertEquals(MixMode.REDISCOVER, spec("Spiel Lieder, die ich früher oft gehört habe").mode)
+        spec("Mach mir eine 45-minütige Workout-Playlist").let { assertEquals(2700, it.targetDurationSec); assertEquals(EnergyPreference.HIGH, it.energyPreference) }
+        spec("Etwas Fröhliches zum Autofahren").let { assertEquals(EnergyPreference.HIGH, it.energyPreference); assertTrue(it.familiarity >= 0.65) }
+        spec("Finde alle Kollaborationen dieses Künstlers").let { assertEquals(MixMode.COLLABORATIONS, it.mode); assertEquals(catalog.byId[ctx.currentTrackId]!!.primaryArtistIds.toList(), it.seedArtistIds) }
+        assertEquals(MixMode.REDISCOVER, spec("Vergessene Lieblingssongs").mode)
+        spec("Spiel Musik ähnlich wie dieses Album").let { assertEquals(MixMode.TRACK_RADIO, it.mode); assertEquals(catalog.byAlbum["kr-album"]!!.size, it.seedTrackIds.size) }
+        spec("Elektronische Musik, die allmählich energischer wird").let { assertEquals(EnergyCurve.ASCENDING, it.energyCurve); assertEquals(setOf("electronic"), it.genreWeights.keys) }
+        assertEquals(MixMode.REMIXES, spec("Remixe von diesem Titel").mode)
+        spec("Nostalgische Playlist, aber nichts was ich gestern gehört habe").let { assertTrue(it.preferNeglected); assertEquals(48 * 3_600_000L, it.excludePlayedWithinMs) }
+        spec("Ein Mix aus 70 % elektronischer Musik und 30 % Pop").let { assertEquals(mapOf("electronic" to 70.0, "pop" to 30.0), it.genreWeights); assertTrue(it.genreQuotas) }
+        assertEquals(IntentKind.ARTIST_RECOMMENDATIONS, parser.parse("Welche Künstler in meiner Sammlung könnten mir gefallen?", ctx).kind)
+        spec("Eine Mischung aus vertrauten Songs und Entdeckungen, die ich kaum gehört habe").let { assertEquals(0.5, it.familiarity); assertTrue(it.variety > 0.5) }
+        spec("Eine Stunde Musik für eine Nachtfahrt ohne abrupte Stimmungswechsel").let {
+            assertEquals(3600, it.targetDurationSec); assertEquals(EnergyCurve.STEADY, it.energyCurve); assertEquals(EnergyPreference.LOW, it.energyPreference)
+        }
+        assertEquals(1990..1999, parser.parseYears("musik aus den 90ern", Fixtures.NOW))
+        assertEquals(5400, parser.parseDuration("anderthalb stunden"))
+        assertEquals(IntentKind.CLARIFY, parser.parse("mehr wie das hier", IntentContext(Fixtures.NOW)).kind)
+        assertTrue(Fixtures.engine.generate(spec("Euphorisches EDM von 2010 bis 2016")).trackIds.isNotEmpty())
+    }
+
+    @Test
     fun typosNegationClarificationAndFallback() {
         val r = parser.parse("play nova pulce", ctx)
         assertEquals(setOf(id("Nova Pulse")), r.spec!!.artistIds)
-        assertTrue(r.interpretation.any { it.startsWith("Assumed you meant Nova Pulse") })
+        assertTrue(r.interpretation.any { it.startsWith("Ich nehme an, du meinst Nova Pulse") })
         assertEquals(setOf(id("Kite Runner")), spec("electronic but no Kite Runner").excludeArtistIds)
         assertEquals(IntentKind.CLARIFY, parser.parse("more like this", IntentContext(Fixtures.NOW)).kind, "nothing playing → ask")
         val s = parser.parse("xyzzy plugh", ctx)
@@ -272,7 +302,7 @@ class AiAssistTest {
         assertEquals(MixMode.ARTIST_RADIO, r.spec!!.mode)
         assertEquals(listOf(id("Nova Pulse")), r.spec.seedArtistIds)
         assertEquals(setOf("electronic"), r.spec.genreWeights.keys)
-        assertTrue(r.interpretation.any { it.contains("Imaginary Band") && it.contains("not in your library") })
+        assertTrue(r.interpretation.any { it.contains("Imaginary Band") && it.contains("nicht in deiner Bibliothek") })
         assertTrue(r.interpretation.any { it.contains("polka") })
         assertTrue(sent.genreVocabulary.size <= 200 && sent.mentionedArtists == listOf("Nova Pulse"), "minimal payload, no history or library dump")
         assertTrue(Fixtures.engine.generate(r.spec).trackIds.all { it in catalog.byId })
@@ -286,7 +316,7 @@ class AiAssistTest {
         }
         val r = AssistedIntentInterpreter(local, catalog, resolution.artists.values, provider) { AiConsent(true, "Broken") }.interpret("Play Nova Pulse", ctx)
         assertEquals(setOf(id("Nova Pulse")), r.spec!!.artistIds)
-        assertTrue(r.interpretation.last().contains("used on-device interpretation"))
+        assertTrue(r.interpretation.last().contains("auf dem Gerät interpretiert"))
     }
 }
 

@@ -63,10 +63,20 @@ import app.mymusic.data.db.TrackEntity
 import app.mymusic.download.OfflineManager
 import app.mymusic.ui.components.AppIcons
 import app.mymusic.ui.components.Cover
+import app.mymusic.ui.smart.ArtistPick
+import app.mymusic.ui.smart.DiscoverScreen
+import app.mymusic.ui.smart.HomeScreen
+import app.mymusic.ui.smart.MixScreen
+import app.mymusic.ui.smart.SearchScreen
+import app.mymusic.ui.smart.SmartViewModel
+import androidx.compose.material3.AssistChip
+import androidx.compose.runtime.produceState
+import androidx.compose.ui.text.style.TextAlign
 import java.text.DateFormat
 import java.util.Date
 
 enum class Section(val label: String, val icon: ImageVector) {
+    HOME("Start", AppIcons.Home),
     ARTISTS("Künstler", AppIcons.Person),
     ALBUMS("Alben", AppIcons.Album),
     PLAYLISTS("Playlists", AppIcons.Queue),
@@ -86,10 +96,12 @@ private fun minutes(sec: Int?): String? = sec?.let { if (it >= 3600) "%d h %02d 
 // ------------------------------------------------------------------ section screens
 
 @Composable
-fun SectionScreen(section: Section, vm: LibraryViewModel, open: (String) -> Unit) {
+fun SectionScreen(section: Section, vm: LibraryViewModel, smart: SmartViewModel, currentTrackId: () -> String?, open: (String) -> Unit, onPlay: PlayAction) {
+    if (section == Section.HOME) { HomeScreen(smart, currentTrackId, open, onPlay); return }
     Column(Modifier.fillMaxSize().statusBarsPadding()) {
         LibraryHeader(vm, section.label)
         when (section) {
+            Section.HOME -> {}
             Section.ARTISTS -> ArtistsList(vm, open)
             Section.ALBUMS -> AlbumsGrid(vm, open)
             Section.PLAYLISTS -> PlaylistsList(vm, open)
@@ -263,14 +275,17 @@ private fun OfflinePanel(vm: LibraryViewModel) {
 
 // ------------------------------------------------------------------ detail screens
 
-/** route = "artist:ID" | "album:ID" | "playlist:ID" */
+/** route = "artist:ID" | "album:ID" | "playlist:ID" | "mix" | "search" | "discover" */
 @Composable
-fun DetailScreen(route: String, vm: LibraryViewModel, onBack: () -> Unit, open: (String) -> Unit, onPlay: PlayAction) {
+fun DetailScreen(route: String, vm: LibraryViewModel, smart: SmartViewModel, onBack: () -> Unit, open: (String) -> Unit, onPlay: PlayAction) {
     BackHandler(onBack = onBack)
     val kind = route.substringBefore(':')
     val id = route.substringAfter(':')
     when (kind) {
-        "artist" -> ArtistDetail(vm, id, onBack, open, onPlay)
+        "mix" -> MixScreen(smart, onBack, onPlay)
+        "search" -> SearchScreen(smart, onBack, open, onPlay)
+        "discover" -> DiscoverScreen(smart, onBack, open)
+        "artist" -> ArtistDetail(vm, smart, id, onBack, open, onPlay)
         "album" -> AlbumDetail(vm, id, onBack, onPlay)
         "playlist" -> PlaylistDetail(vm, id, onBack, onPlay)
     }
@@ -312,7 +327,9 @@ private fun ActionRow(tracks: List<TrackEntity>, states: Map<String, Int>, offli
 }
 
 @Composable
-private fun ArtistDetail(vm: LibraryViewModel, artistId: String, onBack: () -> Unit, open: (String) -> Unit, onPlay: PlayAction) {
+private fun ArtistDetail(vm: LibraryViewModel, smart: SmartViewModel, artistId: String, onBack: () -> Unit, open: (String) -> Unit, onPlay: PlayAction) {
+    val related by produceState(emptyList<ArtistPick>(), artistId) { value = smart.related(artistId) }
+    val hasCollabs by produceState(false, artistId) { value = smart.hasCollaborations(artistId) }
     val artist by remember(artistId) { vm.artist(artistId) }.collectAsStateWithLifecycle(initialValue = null)
     val rows by remember(artistId) { vm.tracks(artistId) }.collectAsStateWithLifecycle(initialValue = emptyList())
     val albums by remember(artistId) { vm.albumsForArtist(artistId) }.collectAsStateWithLifecycle(initialValue = emptyList())
@@ -332,7 +349,19 @@ private fun ArtistDetail(vm: LibraryViewModel, artistId: String, onBack: () -> U
     LazyColumn(Modifier.fillMaxSize()) {
         item { Hero(artist?.coverArt, artist?.displayName ?: "", subtitle, onBack) }
         if (all.isNotEmpty()) item {
-            ActionRow(all, snap.states, offline, onPlay) { vm.setOffline(OfflineManager.ARTIST, artistId, artist?.displayName ?: "Künstler", !offline) }
+            Column {
+                ActionRow(all, snap.states, offline, onPlay) { vm.setOffline(OfflineManager.ARTIST, artistId, artist?.displayName ?: "Künstler", !offline) }
+                LazyRow(contentPadding = PaddingValues(horizontal = 16.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    item {
+                        AssistChip(onClick = { smart.artistRadio(artistId) { open("mix") } }, label = { Text("Radio") },
+                            leadingIcon = { Icon(AppIcons.Spark, null, Modifier.size(18.dp)) })
+                    }
+                    if (hasCollabs) item {
+                        AssistChip(onClick = { smart.collaborations(artistId) { open("mix") } }, label = { Text("Kollaborationen") },
+                            leadingIcon = { Icon(AppIcons.Person, null, Modifier.size(18.dp)) })
+                    }
+                }
+            }
         }
         if (albums.isNotEmpty()) item {
             Column {
@@ -349,6 +378,22 @@ private fun ArtistDetail(vm: LibraryViewModel, artistId: String, onBack: () -> U
             val tracks = list.map { it.track }
             itemsIndexed(list, key = { _, r -> "$role-${r.track.id}" }) { i, row ->
                 TrackRow(row.track, cover = true, number = null, showCredit = role != "PRIMARY", offlineState = snap.states[row.track.id]) { onPlay(tracks, i, false) }
+            }
+        }
+        if (related.isNotEmpty()) item {
+            Column {
+                SectionTitle("Ähnliche Künstler")
+                LazyRow(contentPadding = PaddingValues(horizontal = 16.dp), horizontalArrangement = Arrangement.spacedBy(14.dp)) {
+                    items(related, key = { it.artist.id }) { p ->
+                        Column(Modifier.width(110.dp).clickable { open("artist:${p.artist.id}") }, horizontalAlignment = Alignment.CenterHorizontally) {
+                            Cover(p.artist.coverArt, Modifier.size(96.dp), size = 300, shape = CircleShape)
+                            Text(p.artist.displayName, style = MaterialTheme.typography.titleSmall, maxLines = 2, overflow = TextOverflow.Ellipsis,
+                                textAlign = TextAlign.Center, modifier = Modifier.padding(top = 6.dp))
+                            Text(p.reason, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                maxLines = 2, overflow = TextOverflow.Ellipsis, textAlign = TextAlign.Center)
+                        }
+                    }
+                }
             }
         }
         item { Spacer(Modifier.height(24.dp)) }

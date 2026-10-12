@@ -23,6 +23,7 @@ class SyncWorker(context: Context, params: WorkerParameters) : CoroutineWorker(c
                 setProgress(workDataOf(KEY_PHASE to p.phase, KEY_DONE to p.done, KEY_TOTAL to (p.total ?: -1)))
             }
             container.settings.saveSync(summary)
+            container.brain.catalogChanged()
             // Bring offline copies up to date: new tracks of offline rules, refreshed files, removed entries.
             setProgress(workDataOf(KEY_PHASE to "Offline-Musik wird abgeglichen", KEY_DONE to 0, KEY_TOTAL to -1))
             container.offline.reconcile(sync.changedExistingTrackIds)

@@ -13,27 +13,23 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 
-// MyMusic identity: warm amber/coral on deep aubergine — "a record shop at night", not system wallpaper colours.
+// MyMusic identity: warm amber/coral accents on a deep, neutral-dark base. High contrast first:
+// body text ≥ 13:1, secondary text ≥ 9:1 against the background.
 private val Amber = Color(0xFFFFB45C)
-private val Coral = Color(0xFFFF7A59)
-private val Aubergine = Color(0xFF16121C)
-private val AubergineHigh = Color(0xFF221C2B)
-private val AubergineHighest = Color(0xFF2E2639)
-private val Mist = Color(0xFFEDE6F2)
-private val MistDim = Color(0xFFB7AEC2)
+private val Coral = Color(0xFFFF8A6B)
 
 private val Dark = darkColorScheme(
     primary = Amber, onPrimary = Color(0xFF2A1700),
-    primaryContainer = Color(0xFF5A3A12), onPrimaryContainer = Color(0xFFFFDDB8),
-    secondary = Coral, onSecondary = Color(0xFF2D0A00),
-    secondaryContainer = Color(0xFF5C2A1C), onSecondaryContainer = Color(0xFFFFDAD1),
-    background = Aubergine, onBackground = Mist,
-    surface = Aubergine, onSurface = Mist,
-    surfaceVariant = AubergineHigh, onSurfaceVariant = MistDim,
-    surfaceContainerLowest = Color(0xFF100D15), surfaceContainerLow = Color(0xFF1B1622),
-    surfaceContainer = AubergineHigh, surfaceContainerHigh = Color(0xFF282131), surfaceContainerHighest = AubergineHighest,
-    outline = Color(0xFF5E546B), outlineVariant = Color(0xFF3B3346),
-    error = Color(0xFFFFB4AB),
+    primaryContainer = Color(0xFF6B4511), onPrimaryContainer = Color(0xFFFFE0BF),
+    secondary = Coral, onSecondary = Color(0xFF3A0B00),
+    secondaryContainer = Color(0xFF6E3020), onSecondaryContainer = Color(0xFFFFDAD1),
+    background = Color(0xFF121015), onBackground = Color(0xFFF4F0F7),
+    surface = Color(0xFF121015), onSurface = Color(0xFFF4F0F7),
+    surfaceVariant = Color(0xFF2A2630), onSurfaceVariant = Color(0xFFD0C8D8),
+    surfaceContainerLowest = Color(0xFF0D0B10), surfaceContainerLow = Color(0xFF1A171E),
+    surfaceContainer = Color(0xFF201C25), surfaceContainerHigh = Color(0xFF29242F), surfaceContainerHighest = Color(0xFF332D3A),
+    outline = Color(0xFF948C9E), outlineVariant = Color(0xFF4A4452),
+    error = Color(0xFFFFB4AB), onError = Color(0xFF690005),
 )
 
 private val Light = lightColorScheme(

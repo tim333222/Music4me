@@ -42,8 +42,14 @@ class LocalIntentParser(
         "featuring", "feat", "radio", "artists", "artist", "album", "favorites", "favourites", "forgotten", "gems", "new", "old", "good",
         "something", "upbeat", "driving", "drive", "workout", "night", "late", "chill", "nostalgic", "deep", "cuts", "surprise", "in", "on",
         "what", "is", "it", "be", "can", "you", "please", "just", "only", "less", "much", "very", "really", "one", "two", "three", "half",
+        // German
+        "spiel", "spiele", "spielen", "mach", "mache", "mir", "mich", "ein", "eine", "einen", "einem", "einer", "der", "die", "das", "den", "dem",
+        "lieder", "lied", "titel", "musik", "von", "mit", "und", "oder", "für", "wie", "dies", "diese", "dieser", "dieses", "ähnlich", "mehr",
+        "aus", "im", "zum", "zur", "bei", "beim", "gib", "zeig", "finde", "alle", "bitte", "etwas", "was", "auto", "ohne", "nicht", "keine",
+        "gestern", "heute", "neu", "neue", "alte", "gute", "laune", "minuten", "stunde", "stunden", "hier", "jetzt", "noch", "auch", "nur",
+        "ich", "du", "habe", "hab", "hast", "gehört", "lang", "lange", "zeit", "sehr", "ganz", "so", "sowas", "radio", "künstler", "album",
     )
-    private val negators = setOf("no", "without", "except", "avoid", "not", "excluding", "minus")
+    private val negators = setOf("no", "without", "except", "avoid", "not", "excluding", "minus", "ohne", "nicht", "nichts", "kein", "keine", "keinen", "außer", "ausser", "vermeide")
 
     private data class Token(val raw: String, val lower: String, val start: Int)
 
@@ -56,11 +62,11 @@ class LocalIntentParser(
         val (artistHits, excludedArtists, genreFromNgrams) = scanEntities(tokens)
         val corrected = if (artistHits.isEmpty()) fuzzyArtist(lower) else null
         val artists = (artistHits + listOfNotNull(corrected)).distinctBy { it.id }
-        corrected?.let { notes += "Assumed you meant ${it.displayName}" }
+        corrected?.let { notes += "Ich nehme an, du meinst ${it.displayName}" }
         val current = ctx.currentTrackId?.let { catalog.byId[it] }
-        val refersToThis = Regex("\\bthis (song|track|one)\\b|\\blike this\\b|\\bthis\\b\\s*$").containsMatchIn(lower)
-        val refersToThisArtist = "this artist" in lower
-        val refersToThisAlbum = "this album" in lower
+        val refersToThis = Regex("(?U)\\bthis (song|track|one)\\b|\\blike this\\b|\\bthis\\b\\s*$|\\bdiese[mnrs]? (lied|song|titel|track|stück)\\b|\\bwie (das|dies|diese[mnrs]?)\\b|\\bdas hier\\b|\\bdavon\\b").containsMatchIn(lower)
+        val refersToThisArtist = "this artist" in lower || Regex("(?U)diese[mnrs]? (künstler|künstlerin|band|interpret)").containsMatchIn(lower)
+        val refersToThisAlbum = "this album" in lower || Regex("(?U)diese[mns]? album").containsMatchIn(lower)
 
         // ---- Quantities -------------------------------------------------------------------------
         val duration = parseDuration(lower)
@@ -76,65 +82,66 @@ class LocalIntentParser(
         var variety = 0.5
         var preferNeglected = false
         val moodWords = mutableListOf<String>()
-        fun has(vararg w: String) = w.any { Regex("\\b${Regex.escape(it)}").containsMatchIn(lower) }
-        if (has("workout", "gym", "running", "exercise", "hype", "party")) { energyPref = EnergyPreference.HIGH; familiarity = 0.6; moodWords += "high energy" }
-        if (has("upbeat", "energetic", "euphoric", "uplifting", "pump")) { energyPref = EnergyPreference.HIGH; moodWords += "upbeat" }
-        if (has("chill", "relax", "calm", "mellow", "sleep", "late-night", "late night", "focus")) { energyPref = EnergyPreference.LOW; moodWords += "calm" }
-        if (has("late-night", "late night")) curve = EnergyCurve.STEADY
-        if (has("driving", "drive", "road trip")) { familiarity = maxOf(familiarity, 0.65); moodWords += "driving" }
-        if (has("gradually", "build up", "builds up", "ramp")) curve = if (has("calm", "wind down", "slower", "softer")) EnergyCurve.DESCENDING else EnergyCurve.ASCENDING
-        if (has("wind down", "winding down", "cool down")) curve = EnergyCurve.DESCENDING
-        if (has("without abrupt", "no abrupt", "smooth", "no sudden", "seamless")) curve = EnergyCurve.STEADY
-        if (has("nostalgic", "nostalgia", "throwback")) { preferNeglected = true; familiarity = 0.8; moodWords += "nostalgic" }
-        val wantsFamiliar = has("familiar", "favorites", "favourites", "know well")
-        val wantsDiscovery = has("discover", "barely played", "rarely played", "new to me", "haven't heard much", "unheard")
+        fun has(vararg w: String) = w.any { Regex("(?U)\\b${Regex.escape(it)}").containsMatchIn(lower) }
+        if (has("workout", "gym", "running", "exercise", "hype", "party", "training", "sport", "laufen", "joggen", "fitness", "trainieren")) { energyPref = EnergyPreference.HIGH; familiarity = 0.6; moodWords += "Power" }
+        if (has("upbeat", "energetic", "euphoric", "uplifting", "pump", "gute laune", "fröhlich", "energiegeladen", "energisch", "energetisch", "euphorisch", "motivier", "power", "tanzbar")) { energyPref = EnergyPreference.HIGH; moodWords += "Gute-Laune" }
+        if (has("chill", "relax", "calm", "mellow", "sleep", "late-night", "late night", "focus", "entspann", "ruhig", "gemütlich", "einschlafen", "schlafen", "nachts", "nachtfahrt", "spät", "konzentr", "lernen", "abends")) { energyPref = EnergyPreference.LOW; moodWords += "Chill" }
+        if (has("late-night", "late night", "nachts", "nachtfahrt", "spät")) curve = EnergyCurve.STEADY
+        if (has("driving", "drive", "road trip", "autofahrt", "autofahr", "fahrt", "fahren", "im auto", "roadtrip")) { familiarity = maxOf(familiarity, 0.65); moodWords += "Fahrt" }
+        if (has("gradually", "build up", "builds up", "ramp", "allmählich", "nach und nach", "steiger", "immer energi", "immer schneller", "aufbau")) curve = if (has("calm", "wind down", "slower", "softer", "ruhiger", "langsamer", "runterkommen")) EnergyCurve.DESCENDING else EnergyCurve.ASCENDING
+        if (has("wind down", "winding down", "cool down", "runterkommen", "ausklingen", "ruhiger werden")) curve = EnergyCurve.DESCENDING
+        if (has("without abrupt", "no abrupt", "smooth", "no sudden", "seamless", "ohne abrupt", "keine abrupt", "ohne brüche", "sanft", "fließend", "ohne harte")) curve = EnergyCurve.STEADY
+        if (has("nostalgic", "nostalgia", "throwback", "nostalgisch", "nostalgie", "alte zeiten")) { preferNeglected = true; familiarity = 0.8; moodWords += "Nostalgie" }
+        val wantsFamiliar = has("familiar", "favorites", "favourites", "know well", "vertraut", "bekannte", "lieblings", "favoriten", "kenne")
+        val wantsDiscovery = has("discover", "barely played", "rarely played", "new to me", "haven't heard much", "unheard", "entdeck", "kaum gehört", "selten gehört", "wenig gehört", "neues", "unbekannt")
         when {
-            wantsFamiliar && wantsDiscovery -> { familiarity = 0.5; variety = 0.65; notes += "Mixing familiar tracks with rarely played ones" }
+            wantsFamiliar && wantsDiscovery -> { familiarity = 0.5; variety = 0.65; notes += "Mischt Vertrautes mit selten Gehörtem" }
             wantsDiscovery -> familiarity = 0.2
-            wantsFamiliar && !has("forgotten") -> familiarity = 0.8
+            wantsFamiliar && !has("forgotten", "vergessen") -> familiarity = 0.8
         }
-        if (has("variety", "varied", "diverse")) variety = 0.85
+        if (has("variety", "varied", "diverse", "abwechslung", "vielfalt", "bunt", "gemischt")) variety = 0.85
         if (energyPref != EnergyPreference.NONE || curve == EnergyCurve.ASCENDING || curve == EnergyCurve.DESCENDING)
-            notes += "Energy is judged from BPM or measured energy when your library has it; otherwise from listening history and genre"
+            notes += "Energie wird aus BPM bzw. gemessener Energie beurteilt, wenn vorhanden – sonst aus Hörverhalten und Genre"
 
         // ---- Mode ---------------------------------------------------------------------------------
         var mode = MixMode.GENERAL
         var seedTracks = emptyList<String>()
         var seedArtists = emptyList<String>()
         var artistFilter = artists.map { it.id }.toSet()
-        var excludeSeedArtists = has("different artist", "other artists", "by others")
+        var excludeSeedArtists = has("different artist", "other artists", "by others", "andere künstler", "anderen künstler", "von anderen", "andere interpreten")
         var baseTitle: String? = null
         val thisArtistIds = current?.primaryArtistIds.orEmpty()
 
-        if (has("artists") && has("might like", "recommend", "discover", "should listen", "should try")) {
-            return IntentResult(IntentKind.ARTIST_RECOMMENDATIONS, null, listOf("Artists in your library similar to the ones you play most"))
+        if (has("artists", "künstler", "bands") && has("might like", "recommend", "discover", "should listen", "should try", "gefallen könnte", "gefallen", "empfiehl", "empfehl", "entdeck", "sollte ich hören")) {
+            return IntentResult(IntentKind.ARTIST_RECOMMENDATIONS, null, listOf("Künstler in deiner Bibliothek, die denen ähneln, die du am meisten hörst"))
         }
         when {
             has("remix") && (refersToThis || current != null && artists.isEmpty()) -> {
-                if (current == null) return clarify("Which song? Start playing it or name it.")
+                if (current == null) return clarify("Welcher Titel? Spiel ihn ab oder nenn ihn.")
                 mode = MixMode.REMIXES; baseTitle = current.baseTitleKey; artistFilter = current.primaryArtistIds
             }
-            has("featuring", "feat", "collaborat", "collabs", "features") -> {
+            has("featuring", "feat", "collaborat", "collabs", "features", "kollabor", "zusammenarbeit", "gastauftritt", "gemeinsam mit", "als gast") -> {
                 val target = artists.map { it.id }.ifEmpty { if (refersToThisArtist || refersToThis) thisArtistIds.toList() else emptyList() }
-                if (target.isEmpty()) return clarify("Whose collaborations should I find?")
+                if (target.isEmpty()) return clarify("Von welchem Künstler soll ich Kollaborationen suchen?")
                 mode = MixMode.COLLABORATIONS; seedArtists = target; artistFilter = emptySet()
             }
-            has("rediscover", "used to listen", "used to play", "haven't heard", "havent heard", "haven't played", "not heard", "forgotten favorite", "forgotten favourite") -> {
+            has("rediscover", "used to listen", "used to play", "haven't heard", "havent heard", "haven't played", "not heard", "forgotten favorite", "forgotten favourite",
+                "wiederentdeck", "früher oft", "früher viel", "lange nicht gehört", "länger nicht gehört", "nicht mehr gehört", "vergessene lieblings", "vergessene favoriten") -> {
                 mode = MixMode.REDISCOVER; preferNeglected = true; familiarity = 0.8
             }
-            has("forgotten gem", "hidden gem", "gems", "forgotten") -> { mode = MixMode.FORGOTTEN_GEMS; familiarity = 0.2 }
-            has("deep cut", "less obvious", "lesser known", "lesser-known", "b-side") -> { mode = MixMode.DEEP_CUTS; familiarity = 0.2 }
-            has("surprise") -> { mode = MixMode.SURPRISE; variety = 0.95; familiarity = 0.4 }
-            refersToThisAlbum && has("like", "similar") -> {
-                val album = current?.albumId?.let { catalog.byAlbum[it] } ?: return clarify("Which album? Start playing a track from it.")
+            has("forgotten gem", "hidden gem", "gems", "forgotten", "vergessen", "perlen", "versteckte", "geheimtipp") -> { mode = MixMode.FORGOTTEN_GEMS; familiarity = 0.2 }
+            has("deep cut", "less obvious", "lesser known", "lesser-known", "b-side", "unbekanntere", "weniger bekannt", "b-seite", "abseits der hits") -> { mode = MixMode.DEEP_CUTS; familiarity = 0.2 }
+            has("surprise", "überrasch") -> { mode = MixMode.SURPRISE; variety = 0.95; familiarity = 0.4 }
+            refersToThisAlbum && has("like", "similar", "ähnlich", "wie") -> {
+                val album = current?.albumId?.let { catalog.byAlbum[it] } ?: return clarify("Welches Album? Spiel einen Titel daraus ab.")
                 mode = MixMode.TRACK_RADIO; seedTracks = album.map { it.id }
-                notes += "Based on the album of the current track"
+                notes += "Basierend auf dem Album des aktuellen Titels"
             }
-            has("like", "similar", "more of") && artists.isNotEmpty() && !has("playlist with", "mix with") -> {
+            has("like", "similar", "more of", "ähnlich", "so wie", "sowas wie", "so was wie", "mehr von", "im stil") && artists.isNotEmpty() && !has("playlist with", "mix with", "playlist mit", "mix mit") -> {
                 mode = MixMode.ARTIST_RADIO; seedArtists = artists.map { it.id }; artistFilter = emptySet()
             }
-            (refersToThis || has("more like", "similar")) && artists.isEmpty() -> {
-                if (current == null) return clarify("Which song should I base this on? Start playing it or name it.")
+            (refersToThis || has("more like", "similar", "ähnlich", "mehr davon", "mehr wie")) && artists.isEmpty() -> {
+                if (current == null) return clarify("Auf welchem Titel soll das basieren? Spiel ihn ab oder nenn ihn.")
                 mode = MixMode.TRACK_RADIO; seedTracks = listOf(current.id)
             }
             has("radio") && artists.isNotEmpty() -> { mode = MixMode.ARTIST_RADIO; seedArtists = artists.map { it.id }; artistFilter = emptySet() }
@@ -145,17 +152,17 @@ class LocalIntentParser(
         val understoodSomething = artists.isNotEmpty() || genres.isNotEmpty() || years != null || duration != null ||
             mode != MixMode.GENERAL || moodWords.isNotEmpty() || excludeWindow != null || curve != EnergyCurve.NONE || wantsFamiliar || wantsDiscovery
         if (!understoodSomething) {
-            return IntentResult(IntentKind.SEARCH, null, listOf("No playlist criteria recognised; searching your library instead"), searchQuery = text.trim())
+            return IntentResult(IntentKind.SEARCH, null, listOf("Keine Mix-Kriterien erkannt – ich durchsuche stattdessen deine Bibliothek"), searchQuery = text.trim())
         }
 
         // ---- Interpretation summary --------------------------------------------------------------
-        if (artistFilter.isNotEmpty()) notes.add(0, "Artists: ${artists.filter { it.id in artistFilter }.joinToString { it.displayName }}")
-        if (seedArtists.isNotEmpty()) notes.add(0, "Based on: ${seedArtists.joinToString { id -> artists.firstOrNull { it.id == id }?.displayName ?: "the current artist" }}")
-        if (excludedArtists.isNotEmpty()) notes += "Excluding: ${excludedArtists.joinToString { it.displayName }}"
+        if (artistFilter.isNotEmpty()) notes.add(0, "Künstler: ${artists.filter { it.id in artistFilter }.joinToString { it.displayName }}")
+        if (seedArtists.isNotEmpty()) notes.add(0, "Basierend auf: ${seedArtists.joinToString { id -> artists.firstOrNull { it.id == id }?.displayName ?: "dem aktuellen Künstler" }}")
+        if (excludedArtists.isNotEmpty()) notes += "Ohne: ${excludedArtists.joinToString { it.displayName }}"
         if (genres.isNotEmpty()) notes += "Genres: " + genres.entries.joinToString { (g, w) -> if (ratios.isNotEmpty()) "$g ${w.toInt()}%" else g }
-        years?.let { notes += "Years: ${it.first}–${it.last}" }
-        duration?.let { notes += "Length: about ${it / 60} min" }
-        excludeWindow?.let { notes += "Leaving out what you played in the last ${it / 3_600_000} h" }
+        years?.let { notes += "Jahre: ${it.first}–${it.last}" }
+        duration?.let { notes += "Länge: etwa ${it / 60} min" }
+        excludeWindow?.let { notes += "Ohne das, was du in den letzten ${it / 3_600_000} h gehört hast" }
 
         val title = buildTitle(mode, artists, genres.keys, years, duration, moodWords, current)
         val spec = PlaylistSpec(
@@ -222,11 +229,16 @@ class LocalIntentParser(
     private val numberWords = mapOf("a" to 1.0, "an" to 1.0, "one" to 1.0, "two" to 2.0, "three" to 3.0, "four" to 4.0, "half an" to 0.5, "half a" to 0.5, "an hour and a half" to 1.5)
 
     internal fun parseDuration(lower: String): Int? {
-        Regex("(\\d+(?:\\.\\d+)?)\\s*-?\\s*(minutes?|mins?|hours?|hrs?|h)\\b").find(lower)?.let { m ->
-            val v = m.groupValues[1].toDouble()
-            return (if (m.groupValues[2].startsWith("h")) v * 3600 else v * 60).toInt()
+        Regex("(?U)(\\d+(?:[.,]\\d+)?)\\s*-?\\s*(minutes?|mins?|minuten|minütig\\w*|hours?|hrs?|h|stunden?|std)\\b").find(lower)?.let { m ->
+            val v = m.groupValues[1].replace(',', '.').toDouble()
+            val unit = m.groupValues[2]
+            return (if (unit.startsWith("h") || unit.startsWith("stund") || unit == "std") v * 3600 else v * 60).toInt()
         }
-        if ("hour and a half" in lower) return 5400
+        if ("hour and a half" in lower || "anderthalb stunde" in lower || "eineinhalb stunde" in lower) return 5400
+        if ("halbe stunde" in lower) return 1800
+        Regex("(?U)\\b(eine|einer|zwei|drei|vier)\\s+stunden?\\b").find(lower)?.let { m ->
+            return (mapOf("eine" to 1, "einer" to 1, "zwei" to 2, "drei" to 3, "vier" to 4)[m.groupValues[1]]!! * 3600)
+        }
         Regex("\\b(half an|half a|an|a|one|two|three|four)\\s+hours?\\b").find(lower)?.let { m ->
             return ((numberWords[m.groupValues[1]] ?: 1.0) * 3600).toInt()
         }
@@ -235,27 +247,27 @@ class LocalIntentParser(
 
     internal fun parseYears(lower: String, nowMs: Long): IntRange? {
         val thisYear = Instant.ofEpochMilli(nowMs).atZone(ZoneOffset.UTC).year
-        Regex("\\b((?:19|20)\\d{2})\\s*(?:-|–|to|until|through|and)\\s*((?:19|20)?\\d{2})\\b").find(lower)?.let { m ->
+        Regex("\\b((?:19|20)\\d{2})\\s*(?:-|–|to|until|through|and|bis|und)\\s*((?:19|20)?\\d{2})\\b").find(lower)?.let { m ->
             val a = m.groupValues[1].toInt()
             var b = m.groupValues[2].toInt()
             if (b < 100) b += (a / 100) * 100
             return minOf(a, b)..maxOf(a, b)
         }
-        Regex("\\b(?:the\\s+)?((?:19|20)?\\d0)'?s\\b").find(lower)?.let { m ->
+        Regex("\\b(?:the\\s+)?((?:19|20)?\\d0)(?:'?s|er|ern|er-jahre\\w*)\\b").find(lower)?.let { m ->
             var d = m.groupValues[1].toInt()
             if (d < 100) d += if (d >= 30) 1900 else 2000
             return d..d + 9
         }
-        Regex("\\b(?:since|after|from)\\s+((?:19|20)\\d{2})\\b").find(lower)?.let { return it.groupValues[1].toInt()..thisYear }
-        Regex("\\b(?:before|until)\\s+((?:19|20)\\d{2})\\b").find(lower)?.let { return 1900..it.groupValues[1].toInt() }
-        Regex("\\b(?:around|circa|about|in)\\s+((?:19|20)\\d{2})\\b").find(lower)?.let { val y = it.groupValues[1].toInt(); return if ("around" in it.value || "circa" in it.value || "about" in it.value) y - 2..y + 2 else y..y }
+        Regex("(?U)\\b(?:since|after|from|seit|nach|ab)\\s+((?:19|20)\\d{2})\\b").find(lower)?.let { return it.groupValues[1].toInt()..thisYear }
+        Regex("(?U)\\b(?:before|until|vor|bis)\\s+((?:19|20)\\d{2})\\b").find(lower)?.let { return 1900..it.groupValues[1].toInt() }
+        Regex("(?U)\\b(?:around|circa|about|in|um|rund um|ca\\.?|etwa|aus)\\s+((?:19|20)\\d{2})\\b").find(lower)?.let { val y = it.groupValues[1].toInt(); val v = it.value; return if (listOf("around", "circa", "about", "um", "ca", "etwa").any { w -> v.startsWith(w) }) y - 2..y + 2 else y..y }
         return null
     }
 
     internal fun parseRatios(lower: String): Map<String, Double> {
         val out = LinkedHashMap<String, Double>()
-        Regex("(\\d{1,3})\\s*%\\s*(?:of\\s+)?([a-z][a-z&\\- ]*?)(?=\\s*(?:music|songs|tracks)?\\s*(?:,|\\band\\b|\\bwith\\b|\\.|$|\\d))").findAll(lower).forEach { m ->
-            val words = m.groupValues[2].trim().split(' ').filter { it.isNotBlank() && it !in setOf("music", "songs", "tracks") }
+        Regex("(?U)(\\d{1,3})\\s*%\\s*(?:of\\s+)?(\\p{L}[\\p{L}&\\- ]*?)(?=\\s*(?:music|songs|tracks|musik|lieder|titel)?\\s*(?:,|\\band\\b|\\bund\\b|\\bwith\\b|\\bmit\\b|\\.|$|\\d))").findAll(lower).forEach { m ->
+            val words = m.groupValues[2].trim().split(' ').filter { it.isNotBlank() && it !in setOf("music", "songs", "tracks", "musik", "lieder", "titel") }
             // Longest suffix/prefix that is a known genre.
             val g = (words.size downTo 1).asSequence().flatMap { n -> (0..words.size - n).asSequence().map { s -> words.subList(s, s + n).joinToString(" ") } }
                 .map { TextNormalizer.matchKey(it) }.firstOrNull { it in genreKeys }
@@ -265,34 +277,34 @@ class LocalIntentParser(
     }
 
     internal fun parseRecencyExclusion(lower: String): Long? {
-        val neg = Regex("\\b(avoid|without|except|not|skip|exclude|excluding|no)\\b").containsMatchIn(lower)
+        val neg = Regex("(?U)\\b(avoid|without|except|not|skip|exclude|excluding|no|ohne|nicht|nichts|kein|keine|keinen|außer|vermeide|weglassen)\\b").containsMatchIn(lower)
         if (!neg) return null
         return when {
-            "yesterday" in lower -> 48 * 3_600_000L // everything since the start of yesterday, approximately
-            "today" in lower -> 24 * 3_600_000L
-            "this week" in lower || "last week" in lower -> 7 * 86_400_000L
-            Regex("\\b(recently|lately|recent)\\b").containsMatchIn(lower) -> 3 * 86_400_000L
+            "yesterday" in lower || "gestern" in lower -> 48 * 3_600_000L // everything since the start of yesterday, approximately
+            "today" in lower || "heute" in lower -> 24 * 3_600_000L
+            "this week" in lower || "last week" in lower || "diese woche" in lower || "dieser woche" in lower || "letzte woche" in lower || "letzten woche" in lower -> 7 * 86_400_000L
+            Regex("(?U)\\b(recently|lately|recent|kürzlich|zuletzt|neulich|in letzter zeit)\\b").containsMatchIn(lower) -> 3 * 86_400_000L
             else -> null
         }
     }
 
     private fun buildTitle(mode: MixMode, artists: List<CanonicalArtist>, genres: Set<String>, years: IntRange?, duration: Int?, moods: List<String>, current: CatalogTrack?): String {
         val parts = mutableListOf<String>()
-        duration?.let { parts += "${it / 60}-minute" }
+        duration?.let { parts += "${it / 60}-Minuten" }
         parts += moods.take(1)
         years?.let { parts += if (it.last - it.first == 9 && it.first % 10 == 0) "${it.first}s" else "${it.first}–${it.last}" }
         parts += genres.take(2)
         val subject = when (mode) {
-            MixMode.REDISCOVER -> "Rediscover"
-            MixMode.FORGOTTEN_GEMS -> "Forgotten Gems"
+            MixMode.REDISCOVER -> "Wiederentdecken"
+            MixMode.FORGOTTEN_GEMS -> "Vergessene Perlen"
             MixMode.DEEP_CUTS -> "Deep Cuts"
-            MixMode.SURPRISE -> "Surprise Mix"
-            MixMode.COLLABORATIONS -> "${artists.firstOrNull()?.displayName ?: "Artist"} collaborations"
-            MixMode.REMIXES -> "Remixes of ${current?.title ?: "this song"}"
-            MixMode.ARTIST_RADIO -> "${artists.joinToString(" & ") { it.displayName }} radio"
-            MixMode.TRACK_RADIO -> "More like ${current?.title ?: "this"}"
-            MixMode.FLOW -> "Flow mix"
-            else -> if (artists.isNotEmpty()) artists.joinToString(", ") { it.displayName } + " mix" else "mix"
+            MixMode.SURPRISE -> "Überraschungs-Mix"
+            MixMode.COLLABORATIONS -> "${artists.firstOrNull()?.displayName ?: "Künstler"} – Kollaborationen"
+            MixMode.REMIXES -> "Remixe von ${current?.title ?: "diesem Titel"}"
+            MixMode.ARTIST_RADIO -> "${artists.joinToString(" & ") { it.displayName }}-Radio"
+            MixMode.TRACK_RADIO -> "Mehr wie ${current?.title ?: "das"}"
+            MixMode.FLOW -> "Flow-Mix"
+            else -> if (artists.isNotEmpty()) artists.joinToString(", ") { it.displayName } + "-Mix" else "Mix"
         }
         return (parts + subject).joinToString(" ").replaceFirstChar { it.uppercase() }
     }

@@ -1,0 +1,403 @@
+package app.mymusic.ui.smart
+
+import androidx.activity.compose.BackHandler
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyRow
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.text.KeyboardActions
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.AssistChip
+import androidx.compose.material3.Button
+import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.FilledTonalButton
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.LinearProgressIndicator
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.SuggestionChip
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.ImeAction
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import app.mymusic.data.db.AlbumEntity
+import app.mymusic.data.db.ArtistEntity
+import app.mymusic.data.db.TrackEntity
+import app.mymusic.ui.components.AppIcons
+import app.mymusic.ui.components.Cover
+import java.util.Calendar
+
+typealias Play = (List<TrackEntity>, Int, Boolean) -> Unit
+
+private fun greeting(): String = when (Calendar.getInstance().get(Calendar.HOUR_OF_DAY)) {
+    in 5..10 -> "Guten Morgen"
+    in 11..17 -> "Hallo"
+    in 18..22 -> "Guten Abend"
+    else -> "Gute Nacht"
+}
+
+@Composable
+private fun Title(text: String) {
+    Text(text, style = MaterialTheme.typography.titleLarge, modifier = Modifier.padding(start = 16.dp, end = 16.dp, top = 22.dp, bottom = 10.dp))
+}
+
+// ------------------------------------------------------------------ home
+
+private data class PresetCard(val preset: SmartViewModel.Preset, val title: String, val subtitle: String, val from: Color, val to: Color)
+
+private val presetCards = listOf(
+    PresetCard(SmartViewModel.Preset.DAILY1, "Daily Mix 1", "Deine Favoriten & Verwandtes", Color(0xFFFF8A3D), Color(0xFFB8336A)),
+    PresetCard(SmartViewModel.Preset.DAILY2, "Daily Mix 2", "Noch mehr von dir", Color(0xFF7B5CFF), Color(0xFF2E9BFF)),
+    PresetCard(SmartViewModel.Preset.DAILY3, "Daily Mix 3", "Deine dritte Seite", Color(0xFF00B894), Color(0xFF0B6E99)),
+    PresetCard(SmartViewModel.Preset.REDISCOVER, "Wiederentdecken", "Früher geliebt, lange nicht gehört", Color(0xFFFFC145), Color(0xFFFF5E62)),
+    PresetCard(SmartViewModel.Preset.GEMS, "Vergessene Perlen", "Kaum gehört – mit gutem Grund dabei", Color(0xFF43C6AC), Color(0xFF191654)),
+    PresetCard(SmartViewModel.Preset.DEEP_CUTS, "Deep Cuts", "Abseits der Hits deiner Lieblinge", Color(0xFF8E2DE2), Color(0xFF4A00E0)),
+    PresetCard(SmartViewModel.Preset.SURPRISE, "Überrasch mich", "Vertraut trifft Neues", Color(0xFFF953C6), Color(0xFFB91D73)),
+    PresetCard(SmartViewModel.Preset.FLOW, "Flow 60", "Eine Stunde ohne Brüche", Color(0xFF11998E), Color(0xFF38EF7D)),
+)
+
+private val djExamples = listOf("Überrasch mich", "Vergessene Lieblingssongs", "45 Minuten Workout", "Mehr wie das hier", "Ruhige Musik zum Einschlafen", "Euphorisches aus den 2010ern")
+
+@Composable
+fun HomeScreen(smart: SmartViewModel, currentTrackId: () -> String?, open: (String) -> Unit, onPlay: Play) {
+    val recent by smart.recent.collectAsStateWithLifecycle()
+    val newAlbums by smart.newAlbums.collectAsStateWithLifecycle()
+    val top by smart.topArtists.collectAsStateWithLifecycle()
+    val discoveries by smart.discoveries.collectAsStateWithLifecycle()
+    val busy by smart.busy.collectAsStateWithLifecycle()
+    val message by smart.djMessage.collectAsStateWithLifecycle()
+    var input by rememberSaveable { mutableStateOf("") }
+    val submit = { text: String ->
+        smart.ask(text, currentTrackId(), openMix = { open("mix") }, openSearch = { open("search") }, openDiscover = { open("discover") })
+        Unit
+    }
+
+    LazyColumn(Modifier.fillMaxSize().statusBarsPadding()) {
+        item {
+            Row(Modifier.padding(start = 16.dp, end = 8.dp, top = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+                Text(greeting(), style = MaterialTheme.typography.headlineMedium, modifier = Modifier.weight(1f))
+                IconButton(onClick = { open("search") }) { Icon(AppIcons.Search, "Suchen") }
+            }
+        }
+        item {
+            Surface(color = MaterialTheme.colorScheme.surfaceContainerHigh, shape = MaterialTheme.shapes.large, modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp)) {
+                Column(Modifier.padding(16.dp)) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Icon(AppIcons.Spark, null, tint = MaterialTheme.colorScheme.primary)
+                        Spacer(Modifier.width(8.dp))
+                        Text("Dein DJ", style = MaterialTheme.typography.titleMedium)
+                    }
+                    Text("Sag, was du hören willst – ich baue es aus deiner Bibliothek.", style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(top = 2.dp, bottom = 8.dp))
+                    OutlinedTextField(
+                        value = input, onValueChange = { input = it }, singleLine = true,
+                        placeholder = { Text("z. B. Eine Stunde Chill für die Nachtfahrt") },
+                        trailingIcon = {
+                            if (busy) CircularProgressIndicator(Modifier.size(20.dp), strokeWidth = 2.dp)
+                            else IconButton(onClick = { submit(input) }) { Icon(AppIcons.Send, "Los", tint = MaterialTheme.colorScheme.primary) }
+                        },
+                        keyboardOptions = KeyboardOptions(imeAction = ImeAction.Send),
+                        keyboardActions = KeyboardActions(onSend = { submit(input) }),
+                        shape = MaterialTheme.shapes.large,
+                        modifier = Modifier.fillMaxWidth(),
+                    )
+                    message?.let { Text(it, color = MaterialTheme.colorScheme.primary, style = MaterialTheme.typography.bodyMedium, modifier = Modifier.padding(top = 8.dp)) }
+                    LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.padding(top = 8.dp)) {
+                        items(djExamples) { ex -> SuggestionChip(onClick = { input = ex; submit(ex) }, label = { Text(ex) }) }
+                    }
+                }
+            }
+        }
+        item {
+            Title("Deine Mixe")
+            LazyRow(contentPadding = PaddingValues(horizontal = 16.dp), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                items(presetCards) { c ->
+                    Box(
+                        Modifier.size(150.dp).background(Brush.linearGradient(listOf(c.from, c.to)), MaterialTheme.shapes.large)
+                            .clickable(enabled = !busy) { smart.openPreset(c.preset) { open("mix") } }
+                            .padding(14.dp)
+                    ) {
+                        Icon(AppIcons.Spark, null, tint = Color.White.copy(alpha = 0.9f))
+                        Column(Modifier.align(Alignment.BottomStart)) {
+                            Text(c.title, color = Color.White, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.ExtraBold)
+                            Text(c.subtitle, color = Color.White.copy(alpha = 0.88f), style = MaterialTheme.typography.bodySmall, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                        }
+                    }
+                }
+            }
+            if (busy) LinearProgressIndicator(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp))
+        }
+        if (recent.isNotEmpty()) item {
+            Title("Zuletzt gehört")
+            LazyRow(contentPadding = PaddingValues(horizontal = 16.dp), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                itemsIndexed(recent, key = { _, t -> t.id }) { i, t ->
+                    Column(Modifier.width(128.dp).clickable { onPlay(recent, i, false) }) {
+                        Cover(t.coverArt, Modifier.size(128.dp), size = 300, shape = MaterialTheme.shapes.medium)
+                        Text(t.title, style = MaterialTheme.typography.titleSmall, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = 6.dp))
+                        Text(t.artistCredit ?: "", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    }
+                }
+            }
+        }
+        if (top.isNotEmpty()) item {
+            Title("Radio für dich")
+            LazyRow(contentPadding = PaddingValues(horizontal = 16.dp), horizontalArrangement = Arrangement.spacedBy(14.dp)) {
+                items(top, key = { it.id }) { a -> ArtistBubble(a, "Radio") { smart.artistRadio(a.id) { open("mix") } } }
+            }
+        }
+        if (newAlbums.isNotEmpty()) item {
+            Title("Neu in deiner Bibliothek")
+            LazyRow(contentPadding = PaddingValues(horizontal = 16.dp), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                items(newAlbums, key = { it.id }) { a -> AlbumTile(a) { open("album:${a.id}") } }
+            }
+        }
+        if (discoveries.isNotEmpty()) item {
+            Title("Könnte dir gefallen")
+            LazyRow(contentPadding = PaddingValues(horizontal = 16.dp), horizontalArrangement = Arrangement.spacedBy(14.dp)) {
+                items(discoveries, key = { it.artist.id }) { p -> ArtistBubble(p.artist, p.reason) { open("artist:${p.artist.id}") } }
+            }
+        }
+        item { Spacer(Modifier.height(24.dp)) }
+    }
+}
+
+@Composable
+private fun ArtistBubble(a: ArtistEntity, caption: String?, onClick: () -> Unit) {
+    Column(Modifier.width(104.dp).clickable(onClick = onClick), horizontalAlignment = Alignment.CenterHorizontally) {
+        Cover(a.coverArt, Modifier.size(96.dp), size = 300, shape = CircleShape)
+        Text(a.displayName, style = MaterialTheme.typography.titleSmall, maxLines = 2, overflow = TextOverflow.Ellipsis, textAlign = TextAlign.Center, modifier = Modifier.padding(top = 6.dp))
+        if (!caption.isNullOrBlank()) Text(caption, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
+            maxLines = 2, overflow = TextOverflow.Ellipsis, textAlign = TextAlign.Center)
+    }
+}
+
+@Composable
+private fun AlbumTile(a: AlbumEntity, onClick: () -> Unit) {
+    Column(Modifier.width(140.dp).clickable(onClick = onClick)) {
+        Cover(a.coverArt, Modifier.size(140.dp), size = 300, shape = MaterialTheme.shapes.medium)
+        Text(a.name, style = MaterialTheme.typography.titleSmall, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = 6.dp))
+        Text(a.artistCredit ?: "", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
+    }
+}
+
+// ------------------------------------------------------------------ mix
+
+@Composable
+fun MixScreen(smart: SmartViewModel, onBack: () -> Unit, onPlay: Play) {
+    BackHandler(onBack = onBack)
+    val m by smart.mix.collectAsStateWithLifecycle()
+    val busy by smart.busy.collectAsStateWithLifecycle()
+    val saveMessage by smart.saveMessage.collectAsStateWithLifecycle()
+    var saving by remember { mutableStateOf(false) }
+    val mix = m
+
+    if (saving && mix != null) {
+        var name by remember { mutableStateOf(mix.playlist.spec.title) }
+        AlertDialog(
+            onDismissRequest = { saving = false },
+            title = { Text("Als Playlist speichern") },
+            text = { OutlinedTextField(value = name, onValueChange = { name = it }, singleLine = true, label = { Text("Name") }) },
+            confirmButton = { TextButton(onClick = { saving = false; smart.saveMix(name.ifBlank { mix.playlist.spec.title }) }) { Text("Speichern") } },
+            dismissButton = { TextButton(onClick = { saving = false }) { Text("Abbrechen") } },
+        )
+    }
+
+    LazyColumn(Modifier.fillMaxSize()) {
+        item {
+            Box(
+                Modifier.fillMaxWidth().background(
+                    Brush.verticalGradient(listOf(MaterialTheme.colorScheme.primaryContainer, MaterialTheme.colorScheme.background))
+                ).statusBarsPadding().padding(bottom = 8.dp)
+            ) {
+                Column {
+                    IconButton(onClick = onBack, modifier = Modifier.padding(4.dp)) { Icon(AppIcons.Back, "Zurück") }
+                    Row(Modifier.padding(horizontal = 16.dp), verticalAlignment = Alignment.CenterVertically) {
+                        Icon(AppIcons.Spark, null, tint = MaterialTheme.colorScheme.primary)
+                        Spacer(Modifier.width(8.dp))
+                        Text(mix?.playlist?.spec?.title ?: "Mix", style = MaterialTheme.typography.headlineMedium, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                    }
+                    mix?.let {
+                        val min = it.playlist.totalDurationSec / 60
+                        Text("${it.tracks.size} Titel · ${if (min >= 60) "${min / 60} h ${min % 60} min" else "$min min"}",
+                            style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(horizontal = 16.dp))
+                    }
+                }
+            }
+        }
+        if (busy) item { LinearProgressIndicator(Modifier.fillMaxWidth().padding(horizontal = 16.dp)) }
+        if (mix == null) { item { Text("Kein Mix geladen.", modifier = Modifier.padding(16.dp)) }; return@LazyColumn }
+        item {
+            Column(Modifier.padding(horizontal = 16.dp, vertical = 4.dp), verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                (mix.understood + mix.playlist.explanation).distinct().forEach {
+                    Text("• $it", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                }
+                mix.playlist.warnings.forEach { Text("⚠ $it", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.secondary) }
+            }
+        }
+        if (mix.tracks.isNotEmpty()) item {
+            Row(Modifier.padding(horizontal = 16.dp, vertical = 8.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                Button(onClick = { onPlay(mix.tracks, 0, false) }) { Icon(AppIcons.Play, null, Modifier.size(18.dp)); Spacer(Modifier.width(6.dp)); Text("Abspielen") }
+                FilledTonalButton(onClick = { onPlay(mix.tracks, 0, true) }) { Icon(AppIcons.Shuffle, null, Modifier.size(18.dp)); Spacer(Modifier.width(6.dp)); Text("Zufall") }
+            }
+        }
+        item {
+            LazyRow(contentPadding = PaddingValues(horizontal = 16.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                item { AssistChip(onClick = smart::regenerate, label = { Text("Neu würfeln") }, leadingIcon = { Icon(AppIcons.Refresh, null, Modifier.size(18.dp)) }) }
+                item { AssistChip(onClick = smart::moreVariety, label = { Text("Mehr Vielfalt") }, leadingIcon = { Icon(AppIcons.Shuffle, null, Modifier.size(18.dp)) }) }
+                item { AssistChip(onClick = smart::moreFamiliar, label = { Text("Vertrauter") }) }
+                item { AssistChip(onClick = smart::moreDiscovery, label = { Text("Mehr Entdeckungen") }) }
+                item { AssistChip(onClick = { saving = true }, label = { Text("Speichern") }, leadingIcon = { Icon(AppIcons.PlaylistAdd, null, Modifier.size(18.dp)) }) }
+            }
+            saveMessage?.let { Text(it, color = MaterialTheme.colorScheme.primary, style = MaterialTheme.typography.bodyMedium, modifier = Modifier.padding(horizontal = 16.dp, vertical = 6.dp)) }
+        }
+        itemsIndexed(mix.tracks, key = { i, t -> "$i-${t.id}" }) { i, t ->
+            SmartTrackRow(t, reason = mix.playlist.trackReasons[t.id]?.take(2)?.joinToString(" · ")) { onPlay(mix.tracks, i, false) }
+        }
+        item { Spacer(Modifier.height(24.dp)) }
+    }
+}
+
+@Composable
+fun SmartTrackRow(t: TrackEntity, reason: String?, onClick: () -> Unit) {
+    Row(Modifier.fillMaxWidth().clickable(onClick = onClick).padding(horizontal = 16.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+        Cover(t.coverArt, Modifier.size(48.dp), size = 128)
+        Column(Modifier.weight(1f).padding(start = 12.dp)) {
+            Text(t.title, style = MaterialTheme.typography.bodyLarge, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            Text(t.artistCredit ?: "", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            if (!reason.isNullOrBlank()) Text(reason, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.primary, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        }
+    }
+}
+
+// ------------------------------------------------------------------ search
+
+@Composable
+fun SearchScreen(smart: SmartViewModel, onBack: () -> Unit, open: (String) -> Unit, onPlay: Play) {
+    BackHandler(onBack = onBack)
+    val query by smart.searchQuery.collectAsStateWithLifecycle()
+    val r by smart.search.collectAsStateWithLifecycle()
+    val focus = remember { FocusRequester() }
+    LaunchedEffect(Unit) { runCatching { focus.requestFocus() } }
+
+    Column(Modifier.fillMaxSize().statusBarsPadding()) {
+        Row(Modifier.padding(start = 4.dp, end = 12.dp, top = 6.dp), verticalAlignment = Alignment.CenterVertically) {
+            IconButton(onClick = onBack) { Icon(AppIcons.Back, "Zurück") }
+            OutlinedTextField(
+                value = query, onValueChange = { smart.searchQuery.value = it }, singleLine = true,
+                placeholder = { Text("Künstler, Alben, Titel …") },
+                leadingIcon = { Icon(AppIcons.Search, null) },
+                trailingIcon = { if (query.isNotEmpty()) IconButton(onClick = { smart.searchQuery.value = "" }) { Icon(AppIcons.Close, "Leeren") } },
+                shape = MaterialTheme.shapes.large,
+                modifier = Modifier.weight(1f).focusRequester(focus),
+            )
+        }
+        if (query.isBlank()) {
+            Text("Durchsucht Künstler samt Aliasen, Gastauftritte, Alben, Titel und Playlists. Tippfehler sind okay.",
+                style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(16.dp))
+            return@Column
+        }
+        LazyColumn(Modifier.fillMaxSize()) {
+            r.didYouMean?.let { dym ->
+                item {
+                    Row(Modifier.padding(horizontal = 16.dp, vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) {
+                        Text("Meintest du ", style = MaterialTheme.typography.bodyMedium)
+                        SuggestionChip(onClick = { smart.searchQuery.value = dym }, label = { Text(dym) })
+                    }
+                }
+            }
+            if (r.artists.isNotEmpty()) {
+                item { Title("Künstler") }
+                items(r.artists, key = { "a-${it.id}" }) { a ->
+                    Row(Modifier.fillMaxWidth().clickable { open("artist:${a.id}") }.padding(horizontal = 16.dp, vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) {
+                        Cover(a.coverArt, Modifier.size(48.dp), size = 128, shape = CircleShape)
+                        Text(a.displayName, style = MaterialTheme.typography.titleMedium, modifier = Modifier.padding(start = 12.dp))
+                    }
+                }
+            }
+            if (r.albums.isNotEmpty()) item {
+                Title("Alben")
+                LazyRow(contentPadding = PaddingValues(horizontal = 16.dp), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                    items(r.albums, key = { it.id }) { a -> AlbumTile(a) { open("album:${a.id}") } }
+                }
+            }
+            if (r.tracks.isNotEmpty()) {
+                item { Title("Titel") }
+                itemsIndexed(r.tracks, key = { _, t -> "t-${t.id}" }) { i, t ->
+                    SmartTrackRow(t, reason = r.trackWhy[t.id]?.takeIf { it.isNotBlank() }) { onPlay(r.tracks, i, false) }
+                }
+            }
+            if (r.playlists.isNotEmpty()) {
+                item { Title("Playlists") }
+                items(r.playlists, key = { "p-${it.first}" }) { (id, name) ->
+                    Text(name, style = MaterialTheme.typography.titleMedium, modifier = Modifier.fillMaxWidth().clickable { open("playlist:$id") }.padding(horizontal = 16.dp, vertical = 10.dp))
+                }
+            }
+            if (!r.busy && r.artists.isEmpty() && r.albums.isEmpty() && r.tracks.isEmpty() && r.playlists.isEmpty() && r.didYouMean == null) {
+                item { Text("Nichts gefunden für „$query“.", modifier = Modifier.padding(16.dp)) }
+            }
+            item { Spacer(Modifier.height(24.dp)) }
+        }
+    }
+}
+
+// ------------------------------------------------------------------ discover
+
+@Composable
+fun DiscoverScreen(smart: SmartViewModel, onBack: () -> Unit, open: (String) -> Unit) {
+    BackHandler(onBack = onBack)
+    val picks by smart.discoveries.collectAsStateWithLifecycle()
+    LazyColumn(Modifier.fillMaxSize().statusBarsPadding()) {
+        item {
+            IconButton(onClick = onBack, modifier = Modifier.padding(4.dp)) { Icon(AppIcons.Back, "Zurück") }
+            Text("Könnte dir gefallen", style = MaterialTheme.typography.headlineMedium, modifier = Modifier.padding(horizontal = 16.dp))
+            Text("Künstler aus deiner Bibliothek, die du kaum hörst, die aber zu deinen Lieblingen passen.",
+                style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(16.dp))
+        }
+        if (picks.isEmpty()) item { Text("Noch zu wenig Hörverlauf – hör ein bisschen, dann wird es hier spannend.", modifier = Modifier.padding(16.dp)) }
+        items(picks, key = { it.artist.id }) { p ->
+            Row(Modifier.fillMaxWidth().clickable { open("artist:${p.artist.id}") }.padding(horizontal = 16.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+                Cover(p.artist.coverArt, Modifier.size(56.dp), size = 128, shape = CircleShape)
+                Column(Modifier.padding(start = 12.dp)) {
+                    Text(p.artist.displayName, style = MaterialTheme.typography.titleMedium)
+                    Text(p.reason, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                }
+            }
+        }
+    }
+}

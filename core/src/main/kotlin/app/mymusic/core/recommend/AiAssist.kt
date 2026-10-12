@@ -61,7 +61,7 @@ class AssistedIntentInterpreter(
 
         val envelope = buildEnvelope(text, localResult, ctx)
         val draft = try { provider.draftSpec(envelope) } catch (e: Exception) {
-            return localResult.copy(interpretation = localResult.interpretation + "AI unavailable (${e.javaClass.simpleName}); used on-device interpretation")
+            return localResult.copy(interpretation = localResult.interpretation + "KI nicht erreichbar (${e.javaClass.simpleName}); auf dem Gerät interpretiert")
         }
         return validate(draft, localResult, ctx)
     }
@@ -78,13 +78,13 @@ class AssistedIntentInterpreter(
         val byKey = HashMap<String, CanonicalArtist>()
         artists.forEach { a -> a.names.forEach { byKey.putIfAbsent(TextNormalizer.matchKey(it), a) } }
         fun resolve(names: List<String>): List<CanonicalArtist> = names.mapNotNull { n ->
-            byKey[TextNormalizer.matchKey(n)] ?: run { notes += "\"$n\" is not in your library, so it was left out"; null }
+            byKey[TextNormalizer.matchKey(n)] ?: run { notes += "\"$n\" ist nicht in deiner Bibliothek und wurde weggelassen"; null }
         }
         val inc = resolve(d.artists)
         val exc = resolve(d.excludeArtists)
         val genres = d.genres.mapKeys { GenreVocabulary.key(it.key) }.filter { (g, _) ->
             val ok = catalog.genreKeys.any { GenreVocabulary.matches(g, it) }
-            if (!ok) notes += "No \"$g\" music found in your library"
+            if (!ok) notes += "Keine Musik im Genre \"$g\" in deiner Bibliothek"
             ok
         }
         val base = localResult.spec ?: PlaylistSpec(title = d.title ?: "Mix")
@@ -104,6 +104,6 @@ class AssistedIntentInterpreter(
             energyPreference = d.energy?.let { e -> EnergyPreference.entries.firstOrNull { it.name.equals(e, true) } } ?: base.energyPreference,
             energyCurve = d.curve?.let { e -> EnergyCurve.entries.firstOrNull { it.name.equals(e, true) } } ?: base.energyCurve,
         )
-        return IntentResult(IntentKind.PLAYLIST, spec, listOf("Interpreted with ${provider?.displayName}") + notes)
+        return IntentResult(IntentKind.PLAYLIST, spec, listOf("Interpretiert mit ${provider?.displayName}") + notes)
     }
 }
