@@ -20,6 +20,7 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.stateIn
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import java.io.File
@@ -69,6 +70,29 @@ class SettingsViewModel(private val app: Application) : AndroidViewModel(app) {
         val clean = url.trim().trimEnd('/').let { if (it.isNotEmpty() && !it.contains("://")) "https://$it" else it }.ifEmpty { "https://lrclib.net" }
         settings.updatePrefs { it.copy(lyricsServer = clean) }
         testLyricsServer()
+    }
+
+    val aiKeySet: StateFlow<Boolean> = settings.aiKey.map { !it.isNullOrBlank() }.stateIn(viewModelScope, SharingStarted.Eagerly, false)
+
+    fun setAiKey(key: String) = viewModelScope.launch { settings.saveAiKey(key); message.value = if (key.isBlank()) "API-Schlüssel entfernt" else "API-Schlüssel gespeichert (verschlüsselt)" }
+
+    fun setAiKind(kind: String) = update {
+        if (kind == it.aiKind) it
+        else if (kind == "anthropic") it.copy(aiKind = kind, aiBaseUrl = "https://api.anthropic.com", aiModel = "claude-haiku-5-5")
+        else it.copy(aiKind = kind, aiBaseUrl = "http://nas.local:11434", aiModel = "llama3.1")
+    }
+
+    /** Sends one sample request ("Oldies") to check address, key and model. */
+    fun testAi() = work("KI-DJ wird getestet …") {
+        kotlinx.coroutines.delay(300) // let a just-saved key reach the container
+        val provider = container.aiProvider() ?: return@work "KI-DJ ist aus oder unvollständig eingerichtet (Schlüssel/Modell fehlt)."
+        try {
+            val draft = withContext(Dispatchers.IO) {
+                provider.draftSpec(app.mymusic.core.recommend.AiRequestEnvelope("Oldies für eine Autofahrt", listOf("pop", "rock"), emptyList(),
+                    "Titel gesamt: 100. Jahrzehnte (Titel): 1970er: 30, 1980er: 40, 2010er: 30.", java.time.LocalDate.now().toString()))
+            }
+            "Funktioniert ✓ ${provider.displayName}: „${draft.title ?: "Mix"}“" + (draft.explanation?.let { " – $it" } ?: "")
+        } catch (e: Exception) { "KI-DJ-Test fehlgeschlagen: ${e.message ?: e.javaClass.simpleName}" }
     }
 
     fun syncNow() { SyncWorker.start(app); message.value = "Bibliothek wird aktualisiert …" }

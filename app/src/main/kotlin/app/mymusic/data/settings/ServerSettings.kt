@@ -52,6 +52,11 @@ data class AppPrefs(
     val onlineLyrics: Boolean = true,
     /** LRCLIB server: the public one, or your own instance (LRCLIB is open source, e.g. via Docker on a NAS). */
     val lyricsServer: String = "https://lrclib.net",
+    /** Optional language model for the DJ (off by default; only used after the user enables it). */
+    val aiEnabled: Boolean = false,
+    val aiKind: String = "anthropic",            // anthropic | openai
+    val aiBaseUrl: String = "https://api.anthropic.com",
+    val aiModel: String = "claude-haiku-5-5",
 )
 
 data class SyncSummary(
@@ -103,6 +108,11 @@ class ServerSettings(private val context: Context) {
         val pendingUser = stringPreferencesKey("p_pending_user")
         val onlineLyrics = booleanPreferencesKey("p_online_lyrics")
         val lyricsServer = stringPreferencesKey("p_lyrics_server")
+        val aiEnabled = booleanPreferencesKey("p_ai_enabled")
+        val aiKind = stringPreferencesKey("p_ai_kind")
+        val aiBaseUrl = stringPreferencesKey("p_ai_base")
+        val aiModel = stringPreferencesKey("p_ai_model")
+        val aiSecret = stringPreferencesKey("p_ai_secret")
     }
 
     val prefs: Flow<AppPrefs> = context.settings.data.map { p ->
@@ -118,6 +128,8 @@ class ServerSettings(private val context: Context) {
             pendingServerUrl = p[K.pendingUrl], pendingServerUser = p[K.pendingUser],
             onlineLyrics = p[K.onlineLyrics] ?: d.onlineLyrics,
             lyricsServer = p[K.lyricsServer] ?: d.lyricsServer,
+            aiEnabled = p[K.aiEnabled] ?: d.aiEnabled, aiKind = p[K.aiKind] ?: d.aiKind,
+            aiBaseUrl = p[K.aiBaseUrl] ?: d.aiBaseUrl, aiModel = p[K.aiModel] ?: d.aiModel,
         )
     }
 
@@ -132,6 +144,7 @@ class ServerSettings(private val context: Context) {
                 p[K.lyricsLarge] ?: d.lyricsLarge, p[K.showReasons] ?: d.showReasons, p[K.autoBackup] ?: d.autoBackup, p[K.autoBackupFolder],
                 p[K.lastBackup] ?: 0, p[K.lastBackupError], p[K.pendingUrl], p[K.pendingUser],
                 p[K.onlineLyrics] ?: d.onlineLyrics, p[K.lyricsServer] ?: d.lyricsServer,
+                p[K.aiEnabled] ?: d.aiEnabled, p[K.aiKind] ?: d.aiKind, p[K.aiBaseUrl] ?: d.aiBaseUrl, p[K.aiModel] ?: d.aiModel,
             )
             val n = change(cur)
             p[K.theme] = n.themeMode; p[K.dynamic] = n.dynamicColor; p[K.qWifi] = n.streamQualityWifi; p[K.qMobile] = n.streamQualityMobile
@@ -144,7 +157,16 @@ class ServerSettings(private val context: Context) {
             if (n.pendingServerUser != null) p[K.pendingUser] = n.pendingServerUser else p.remove(K.pendingUser)
             p[K.onlineLyrics] = n.onlineLyrics
             p[K.lyricsServer] = n.lyricsServer
+            p[K.aiEnabled] = n.aiEnabled; p[K.aiKind] = n.aiKind; p[K.aiBaseUrl] = n.aiBaseUrl; p[K.aiModel] = n.aiModel
         }
+    }
+
+    /** API key for the optional language model — encrypted with the Android Keystore like the server password. */
+    val aiKey: Flow<String?> = context.settings.data.map { p -> p[K.aiSecret]?.let { runCatching { Crypto.decrypt(it) }.getOrNull() } }
+
+    suspend fun saveAiKey(key: String?) {
+        val secret = key?.trim()?.takeIf { it.isNotEmpty() }?.let { Crypto.encrypt(it) }
+        context.settings.edit { p -> if (secret != null) p[K.aiSecret] = secret else p.remove(K.aiSecret) }
     }
 
     /** Clears the last sync summary (used when the server is removed). */

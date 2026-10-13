@@ -5,6 +5,7 @@ import kotlin.math.ceil
 import kotlin.math.max
 import kotlin.math.min
 import kotlin.math.roundToInt
+import app.mymusic.core.text.TextNormalizer
 import kotlin.random.Random
 
 data class Similarity(val score: Double, val reasons: List<String>)
@@ -128,6 +129,10 @@ class PlaylistEngine(
             if (spec.excludeSeedArtists && t.artistIds.any { it in seedArtistIds }) return@filter false
             if (spec.requireVersionTags.isNotEmpty() && t.versionTags.none { it in spec.requireVersionTags } && t.remixerArtistIds.isEmpty()) return@filter false
             if (spec.baseTitleKey != null && t.baseTitleKey != spec.baseTitleKey) return@filter false
+            if (spec.keywords.isNotEmpty()) {
+                val hay = TextNormalizer.matchKey(t.title + " " + (t.albumTitle ?: "")) + " " + t.genres.joinToString(" ")
+                if (spec.keywords.none { k -> hay.contains(TextNormalizer.matchKey(k)) }) return@filter false
+            }
             // A mood request filters, it doesn't just nudge: no hard techno in a sleep mix, however loved it is.
             catalog.energy(t)?.let { e ->
                 if (spec.energyPreference == EnergyPreference.LOW && e.value > 0.62) return@filter false
@@ -333,6 +338,12 @@ class PlaylistEngine(
         t.artistIds.mapNotNull { spec.artistBoosts[it] }.maxOrNull()?.let { s *= it }
         t.genres.mapNotNull { spec.genreBoosts[it] }.maxOrNull()?.let { s *= it }
         if (taste.playedWithin(t.id, day)) s -= 0.3
+        if (spec.preferPopular) {
+            val plays = (t.serverPlayCount ?: 0) + taste.statsOf(t.id).plays * 2
+            val pop = if (catalog.maxServerPlays > 0 || plays > 0) kotlin.math.ln(1.0 + plays) / kotlin.math.ln(2.0 + maxOf(catalog.maxServerPlays, plays)) else 0.0
+            s += 0.7 * pop + if (t.favorite) 0.25 else 0.0
+            if (pop > 0.6) reasons += "oft gehört"
+        }
         if (spec.preferNeglected) {
             val st = taste.statsOf(t.id)
             if (st.historicPlays >= 3 && (taste.daysSincePlayed(t.id) ?: 0.0) > 60) { s += 0.5; reasons += "früher ${st.historicPlays}× gehört, seit ${taste.daysSincePlayed(t.id)!!.roundToInt()} Tagen nicht mehr" }
@@ -454,6 +465,10 @@ class PlaylistEngine(
         spec.excludePlayedWithinMs?.let { add("Ohne Musik aus den letzten ${(it / 3_600_000.0).roundToInt()} h" + if (recent > 0) " ($recent Titel)" else "") }
         if (spec.excludeArtistIds.isNotEmpty()) add("Ausgeschlossen: ${spec.excludeArtistIds.joinToString { artistName(it) }}")
         if (spec.excludeSeedArtists) add("Andere Künstler als die Vorlage")
+        if (spec.keywords.isNotEmpty()) add("Stichworte in Titel, Album oder Genre: ${spec.keywords.joinToString()}")
+        if (spec.preferPopular) add("Bevorzugt, was in deiner Bibliothek beliebt ist")
+        val boosted = spec.artistBoosts.filterValues { it > 1.0 }.keys
+        if (boosted.isNotEmpty()) add("Bevorzugt: ${boosted.joinToString { artistName(it) }}")
         if (spec.pinnedTrackIds.isNotEmpty()) add("${spec.pinnedTrackIds.size} angepinnte(r) Titel behalten")
         when {
             spec.familiarity >= 0.7 -> add("Eher Musik, die du gut kennst")

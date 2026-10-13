@@ -46,6 +46,10 @@ data class PlaylistSpec(
     val baseTitleKey: String? = null,
     /** Per-artist weight adjustments from "more X / less Y" (multiplier, 0 excludes). */
     val artistBoosts: Map<String, Double> = emptyMap(),
+    /** Words that must appear in title, album or genre (e.g. "christmas", "weihnacht"). */
+    val keywords: Set<String> = emptySet(),
+    /** Favour what is popular in *your* library (server plays, your listens, favourites). */
+    val preferPopular: Boolean = false,
     val genreBoosts: Map<String, Double> = emptyMap(),
     val randomSeed: Long = 0,
 )

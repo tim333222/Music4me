@@ -34,6 +34,7 @@ data class CatalogTrack(
     val serverPlayCount: Int? = null,
     val addedAtMs: Long? = null,
     val available: Boolean = true,
+    val albumTitle: String? = null,
 ) {
     /** Computed once at construction (hot path in similarity scoring). */
     val artistIds: Set<String> = primaryArtistIds + featuredArtistIds
@@ -120,6 +121,17 @@ class Catalog(tracks: List<CatalogTrack>) {
 
     val genreKeys: Set<String> = tracks.flatMap { it.genres }.toSet()
 
+    /** Sorted release years of the library (for "oldies", "new music", … relative to what you actually own). */
+    val sortedYears: IntArray = tracks.mapNotNull { it.year }.sorted().toIntArray()
+
+    fun countInYears(range: IntRange): Int = sortedYears.count { it in range }
+
+    /** Year at a quantile (0..1) of the library, or null if no track has a year. */
+    fun yearQuantile(q: Double): Int? = if (sortedYears.isEmpty()) null else sortedYears[((sortedYears.size - 1) * q.coerceIn(0.0, 1.0)).toInt()]
+
+    /** Highest server play count in the library, for "popular" scoring. */
+    val maxServerPlays: Int = tracks.maxOfOrNull { it.serverPlayCount ?: 0 } ?: 0
+
     /**
      * Genres with weights. Tagged genres weigh 1.0. An untagged track inherits its artists' genres
      * at reduced weight, flagged as inferred — so a missing tag never hides a song entirely.
@@ -171,6 +183,7 @@ class Catalog(tracks: List<CatalogTrack>) {
                 year = r.year?.takeIf { it in 1900..2100 }, durationSec = r.durationSec ?: 0, bpm = r.bpm?.takeIf { it in 30..300 },
                 versionTags = ti.versionTags, favorite = r.starred, rating = r.userRating, serverPlayCount = r.serverPlayCount,
                 addedAtMs = r.createdAtEpochMs, available = availableIds?.contains(r.serverId) ?: true,
+                albumTitle = r.albumTitle,
             )
         })
     }

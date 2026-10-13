@@ -158,7 +158,16 @@ class SmartViewModel(app: Application) : AndroidViewModel(app) {
         djMessage.value = null
         try {
             val b = brain.get()
-            val r = withContext(Dispatchers.Default) { b.library.parser.parse(text, IntentContext(System.currentTimeMillis(), currentTrackId)) }
+            val context = IntentContext(System.currentTimeMillis(), currentTrackId)
+            val provider = container.aiProvider()
+            val r = if (provider != null) {
+                // Language model interprets, the local DJ is the fallback; everything is checked against the library.
+                withContext(Dispatchers.IO) {
+                    app.mymusic.core.recommend.AssistedIntentInterpreter(b.library.parser, b.catalog, b.library.resolution.artists.values, provider) {
+                        app.mymusic.core.recommend.AiConsent(true, provider.displayName)
+                    }.interpret(text, context)
+                }
+            } else withContext(Dispatchers.Default) { b.library.parser.parse(text, context) }
             when (r.kind) {
                 IntentKind.PLAYLIST -> {
                     val result = withContext(Dispatchers.Default) { b.engine.generate(r.spec!!) }

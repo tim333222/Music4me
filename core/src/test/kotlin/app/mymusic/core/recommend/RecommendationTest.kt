@@ -272,6 +272,40 @@ class IntentParserTest {
     }
 
     @Test
+    fun conceptsErasPeopleAndOccasions() {
+        val engine = Fixtures.engine
+        // The fixture library only has music from 2009–2020: "Oldies" must adapt instead of returning nothing.
+        val oldies = parser.parse("Oldies", ctx)
+        val o = oldies.spec!!
+        assertEquals("Oldies", o.title)
+        assertTrue(o.preferPopular)
+        assertTrue(oldies.interpretation.any { it.contains("kaum etwas") }, "explains the adaptation")
+        val op = engine.generate(o)
+        assertTrue(op.trackIds.isNotEmpty())
+        assertTrue(op.trackIds.all { catalog.byId[it]!!.year!! in o.yearRange!! })
+
+        val papa = parser.parse("Playlist für mit Papa im Auto", ctx)
+        papa.spec!!.let {
+            assertEquals("Mit Papa unterwegs", it.title)
+            assertTrue(it.yearRange != null && it.preferPopular && it.familiarity >= 0.65)
+            assertEquals(EnergyCurve.STEADY, it.energyCurve)
+        }
+        assertTrue(engine.generate(papa.spec!!).trackIds.isNotEmpty())
+        assertEquals("Für Oma & Opa", spec("Musik für Oma").title)
+
+        val xmas = spec("Weihnachtslieder")
+        assertTrue("weihnacht" in xmas.keywords)
+        assertTrue(engine.generate(xmas).warnings.isNotEmpty(), "no Christmas music in the fixture: says so, no crash")
+
+        assertEquals(EnergyPreference.HIGH, spec("Party heute Abend").energyPreference)
+        assertEquals(EnergyPreference.LOW, spec("Musik zum Lernen").energyPreference)
+        assertEquals(EnergyPreference.HIGH, spec("Workout").energyPreference, "'work' must not turn a workout into focus music")
+        assertTrue(spec("Meine Hits").preferPopular)
+        val news = spec("Neuheiten")
+        assertEquals(catalog.sortedYears.last(), news.yearRange!!.last, "newest part of the library")
+    }
+
+    @Test
     fun smarterFreeTextAndComparisons() {
         spec("Etwas wie Kite Runner, aber ruhiger").let {
             assertEquals(MixMode.ARTIST_RADIO, it.mode); assertEquals(listOf(id("Kite Runner")), it.seedArtistIds); assertEquals(EnergyPreference.LOW, it.energyPreference)
@@ -332,6 +366,31 @@ class AiAssistTest {
         assertTrue(r.interpretation.any { it.contains("polka") })
         assertTrue(sent.genreVocabulary.size <= 200 && sent.mentionedArtists == listOf("Nova Pulse"), "minimal payload, no history or library dump")
         assertTrue(Fixtures.engine.generate(r.spec).trackIds.all { it in catalog.byId })
+    }
+
+    @Test
+    fun aiGetsAnAnonymousSummaryAndOnlyRealArtistsAreUsed() {
+        lateinit var sent: AiRequestEnvelope
+        val provider = object : AiProvider {
+            override val displayName = "Test AI"
+            override fun draftSpec(envelope: AiRequestEnvelope): AiSpecDraft {
+                sent = envelope
+                return AiSpecDraft("Mit Papa unterwegs", suggestedArtists = listOf("Kite Runner", "The Beatles"), yearFrom = 2010,
+                    preferPopular = true, explanation = "Papa → bekannte, ältere Musik für die Fahrt.")
+            }
+        }
+        val i = AssistedIntentInterpreter(local, catalog, resolution.artists.values, provider) { AiConsent(true, "Test AI") }
+        val r = i.interpret("Playlist für mit Papa im Auto", ctx)
+        val spec = r.spec!!
+        assertEquals(1.6, spec.artistBoosts[id("Kite Runner")], "suggested artist that exists is preferred")
+        assertTrue(spec.artistBoosts.size == 1, "an artist that isn't in the library is ignored")
+        assertEquals(2010..2026, spec.yearRange, "open-ended year range ends this year")
+        assertTrue(spec.preferPopular)
+        assertTrue(r.interpretation.any { it.startsWith("Papa →") }, "the model's explanation is shown")
+        assertTrue(sent.librarySummary.contains("Jahrzehnte") && sent.librarySummary.contains("electronic"))
+        assertTrue(catalog.tracks.none { t -> sent.librarySummary.contains(t.title) }, "no track titles leave the device")
+        assertEquals(null, sent.currentTrack, "current track is only sent when the request refers to it")
+        assertTrue(Fixtures.engine.generate(spec).trackIds.isNotEmpty())
     }
 
     @Test

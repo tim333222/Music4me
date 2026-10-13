@@ -85,6 +85,27 @@ fun SettingsScreen(onBack: () -> Unit, onEditServer: () -> Unit, vm: SettingsVie
     var confirm by remember { mutableStateOf<ConfirmDialog?>(null) }
     var showCrash by remember { mutableStateOf(false) }
     var showLicenses by remember { mutableStateOf(false) }
+    var textDialog by remember { mutableStateOf<TextDialog?>(null) }
+    val aiKeySet by vm.aiKeySet.collectAsStateWithLifecycle()
+    textDialog?.let { d ->
+        var value by remember(d) { mutableStateOf(d.initial) }
+        AlertDialog(
+            onDismissRequest = { textDialog = null },
+            title = { Text(d.title) },
+            text = {
+                Column {
+                    d.hint?.let { Text(it, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant) }
+                    androidx.compose.material3.OutlinedTextField(
+                        value = value, onValueChange = { value = it }, singleLine = true,
+                        visualTransformation = if (d.secret) androidx.compose.ui.text.input.PasswordVisualTransformation() else androidx.compose.ui.text.input.VisualTransformation.None,
+                        modifier = Modifier.fillMaxWidth().padding(top = 8.dp),
+                    )
+                }
+            },
+            confirmButton = { TextButton(onClick = { textDialog = null; d.onSave(value) }) { Text("Speichern") } },
+            dismissButton = { TextButton(onClick = { textDialog = null }) { Text("Abbrechen") } },
+        )
+    }
     var lyricsServerDialog by remember { mutableStateOf(false) }
     if (lyricsServerDialog) {
         var url by remember { mutableStateOf(prefs.lyricsServer) }
@@ -248,6 +269,30 @@ fun SettingsScreen(onBack: () -> Unit, onEditServer: () -> Unit, vm: SettingsVie
             }
             item { Toggle("Begründungen in Mixen zeigen", "Warum ist ein Titel im Mix? z. B. „früher 8× gehört“", prefs.showReasons) { v -> vm.update { it.copy(showReasons = v) } } }
 
+            // ------------------------------------------------ AI DJ
+            item { Header("KI-DJ (optional)") }
+            item {
+                Toggle("Sprachmodell für den DJ nutzen",
+                    "Versteht freie Wünsche wie „Playlist für mit Papa im Auto“. Gesendet werden nur dein Wunsch und eine Zusammenfassung deiner Bibliothek (Anzahl Titel je Jahrzehnt und Genre) – keine Titel, kein Hörverlauf. Ohne Verbindung übernimmt der eingebaute DJ.",
+                    prefs.aiEnabled) { v -> vm.update { it.copy(aiEnabled = v) } }
+            }
+            if (prefs.aiEnabled) {
+                item {
+                    Action("Anbieter", if (prefs.aiKind == "anthropic") "Claude (Anthropic)" else "OpenAI-kompatibel (OpenAI, OpenRouter, Ollama, LM Studio …)") {
+                        choice = ChoiceDialog("Anbieter", prefs.aiKind, listOf("anthropic" to "Claude (Anthropic)", "openai" to "OpenAI-kompatibel – auch Ollama auf deinem NAS"),
+                            hint = "Mit Ollama auf deinem NAS bleibt alles in deinem Zuhause.") { v -> vm.setAiKind(v) }
+                    }
+                }
+                item { Action("Adresse", prefs.aiBaseUrl) { textDialog = TextDialog("Adresse", prefs.aiBaseUrl, "z. B. https://api.openai.com oder http://nas.local:11434") { v -> vm.update { it.copy(aiBaseUrl = v.trim().trimEnd('/')) } } } }
+                item { Action("Modell", prefs.aiModel) { textDialog = TextDialog("Modell", prefs.aiModel, if (prefs.aiKind == "anthropic") "z. B. claude-haiku-5-5 (schnell) oder claude-sonnet-5-5" else "z. B. gpt-4o-mini oder llama3.1") { v -> vm.update { it.copy(aiModel = v.trim()) } } } }
+                item {
+                    Action("API-Schlüssel", if (aiKeySet) "Gesetzt · verschlüsselt gespeichert, nie in Sicherungen" else if (prefs.aiKind == "anthropic") "Nicht gesetzt – erforderlich" else "Nicht gesetzt (für Ollama meist nicht nötig)") {
+                        textDialog = TextDialog("API-Schlüssel", "", "Leer lassen und speichern entfernt den Schlüssel", secret = true) { v -> vm.setAiKey(v) }
+                    }
+                }
+                item { Action("KI-DJ testen", "Schickt eine Beispielanfrage und zeigt die Antwort") { vm.testAi() } }
+            }
+
             // ------------------------------------------------ intelligence & privacy
             item { Header("Intelligenz & Privatsphäre") }
             item { Info("Alles bleibt auf deinem Gerät", "Empfehlungen, DJ und Suche laufen offline. Einzige Ausnahme, abschaltbar: Songtext-Anfragen an LRCLIB (nur Künstler, Titel, Album, Länge). Keine Werbung, kein Tracking.") }
@@ -307,6 +352,7 @@ private const val transcodeHint = "Gilt nur, wenn dein Server umwandeln kann (Na
 private fun Uri_decode(s: String) = runCatching { java.net.URLDecoder.decode(s.substringAfterLast("/"), "UTF-8") }.getOrDefault(s)
 
 private class ChoiceDialog(val title: String, val current: String, val options: List<Pair<String, String>>, val hint: String? = null, val onSelect: (String) -> Unit)
+private class TextDialog(val title: String, val initial: String, val hint: String? = null, val secret: Boolean = false, val onSave: (String) -> Unit)
 private class ConfirmDialog(val title: String, val text: String, val action: String, val onConfirm: () -> Unit)
 
 @Composable

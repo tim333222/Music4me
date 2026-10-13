@@ -14,6 +14,12 @@ data class AiRequestEnvelope(
     val genreVocabulary: List<String>,
     /** Only artist names the user typed that matched the library, plus the current track's artists. */
     val mentionedArtists: List<String>,
+    /** Compact, anonymous summary: number of tracks per decade and per genre. No titles, no history. */
+    val librarySummary: String = "",
+    /** Today's date (ISO), so "aktuell" or "letztes Jahr" can be interpreted. */
+    val today: String = "",
+    /** "Artist – Title" of the current track, only when the request refers to it ("wie das hier"). */
+    val currentTrack: String? = null,
 )
 
 /** What the provider must return (decoded from JSON by the provider adapter in the app layer). */
@@ -31,6 +37,12 @@ data class AiSpecDraft(
     val energy: String? = null,
     val curve: String? = null,
     val mode: String? = null,
+    /** Artists the model thinks fit; only those that exist in the library are used (as a preference). */
+    val suggestedArtists: List<String> = emptyList(),
+    val keywords: List<String> = emptyList(),
+    val preferPopular: Boolean? = null,
+    /** One short sentence for the user: how the request was understood. */
+    val explanation: String? = null,
 )
 
 interface AiProvider {
@@ -61,7 +73,7 @@ class AssistedIntentInterpreter(
 
         val envelope = buildEnvelope(text, localResult, ctx)
         val draft = try { provider.draftSpec(envelope) } catch (e: Exception) {
-            return localResult.copy(interpretation = localResult.interpretation + "KI nicht erreichbar (${e.javaClass.simpleName}); auf dem Gerät interpretiert")
+            return localResult.copy(interpretation = localResult.interpretation + "KI nicht erreichbar (${e.message?.take(140) ?: e.javaClass.simpleName}); auf dem Gerät interpretiert")
         }
         return validate(draft, localResult, ctx)
     }
@@ -70,7 +82,16 @@ class AssistedIntentInterpreter(
         val mentioned = (localResult.spec?.artistIds.orEmpty() + localResult.spec?.seedArtistIds.orEmpty() +
             ctx.currentTrackId?.let { catalog.byId[it]?.primaryArtistIds }.orEmpty())
             .mapNotNull { id -> artists.firstOrNull { it.id == id }?.displayName }.distinct()
-        return AiRequestEnvelope(text.take(500), catalog.genreKeys.sorted().take(200), mentioned)
+        val decades = catalog.sortedYears.groupBy { it / 10 * 10 }.toSortedMap().entries.joinToString { (d, ys) -> "${d}er: ${ys.size}" }
+        val genres = catalog.tracks.flatMap { it.genres }.groupingBy { it }.eachCount().entries.sortedByDescending { it.value }.take(60)
+            .joinToString { "${it.key}: ${it.value}" }
+        val summary = "Titel gesamt: ${catalog.tracks.size}. Jahrzehnte (Titel): $decades. Genres (Titel): $genres."
+        val today = java.time.Instant.ofEpochMilli(ctx.nowMs).atZone(java.time.ZoneOffset.UTC).toLocalDate().toString()
+        val refersToCurrent = Regex("this|that|dies|das hier|wie das|davon|aktuellen", RegexOption.IGNORE_CASE).containsMatchIn(text)
+        val current = if (!refersToCurrent) null else ctx.currentTrackId?.let { catalog.byId[it] }?.let { t ->
+            (t.primaryArtistIds.mapNotNull { id -> artists.firstOrNull { it.id == id }?.displayName }.joinToString(", ") + " – " + t.title)
+        }
+        return AiRequestEnvelope(text.take(500), catalog.genreKeys.sorted().take(200), mentioned, summary, today, current)
     }
 
     private fun validate(d: AiSpecDraft, localResult: IntentResult, ctx: IntentContext): IntentResult {
@@ -87,7 +108,17 @@ class AssistedIntentInterpreter(
             if (!ok) notes += "Keine Musik im Genre \"$g\" in deiner Bibliothek"
             ok
         }
+        val suggested = d.suggestedArtists.mapNotNull { n -> byKey[TextNormalizer.matchKey(n)] }.distinctBy { it.id }
+        if (d.suggestedArtists.isNotEmpty()) notes += "Vorgeschlagene Künstler aus deiner Bibliothek: " +
+            (suggested.joinToString { it.displayName }.ifEmpty { "keine davon vorhanden" })
         val base = localResult.spec ?: PlaylistSpec(title = d.title ?: "Mix")
+        val thisYear = java.time.Instant.ofEpochMilli(ctx.nowMs).atZone(java.time.ZoneOffset.UTC).year
+        val years = when {
+            d.yearFrom != null && d.yearTo != null && d.yearFrom <= d.yearTo -> d.yearFrom..d.yearTo
+            d.yearFrom != null -> d.yearFrom..thisYear
+            d.yearTo != null -> 1900..d.yearTo
+            else -> base.yearRange
+        }
         val mode = d.mode?.let { m -> MixMode.entries.firstOrNull { it.name.equals(m, true) } } ?: base.mode
         val spec = base.copy(
             title = d.title?.take(80) ?: base.title,
@@ -97,13 +128,16 @@ class AssistedIntentInterpreter(
             excludeArtistIds = base.excludeArtistIds + exc.map { it.id },
             genreWeights = genres.ifEmpty { base.genreWeights },
             genreQuotas = if (genres.isNotEmpty()) d.genreQuotas else base.genreQuotas,
-            yearRange = if (d.yearFrom != null && d.yearTo != null && d.yearFrom <= d.yearTo) d.yearFrom..d.yearTo else base.yearRange,
+            yearRange = years,
+            artistBoosts = base.artistBoosts + suggested.associate { it.id to 1.6 },
+            keywords = (base.keywords + d.keywords.map { it.trim() }.filter { it.length >= 3 }).toSet(),
+            preferPopular = d.preferPopular ?: base.preferPopular,
             targetDurationSec = d.durationMinutes?.takeIf { it in 1..1440 }?.times(60) ?: base.targetDurationSec,
             familiarity = d.familiarity?.coerceIn(0.0, 1.0) ?: base.familiarity,
             variety = d.variety?.coerceIn(0.0, 1.0) ?: base.variety,
             energyPreference = d.energy?.let { e -> EnergyPreference.entries.firstOrNull { it.name.equals(e, true) } } ?: base.energyPreference,
             energyCurve = d.curve?.let { e -> EnergyCurve.entries.firstOrNull { it.name.equals(e, true) } } ?: base.energyCurve,
         )
-        return IntentResult(IntentKind.PLAYLIST, spec, listOf("Interpretiert mit ${provider?.displayName}") + notes)
+        return IntentResult(IntentKind.PLAYLIST, spec, listOfNotNull("Interpretiert mit ${provider?.displayName}", d.explanation?.take(300)) + notes)
     }
 }

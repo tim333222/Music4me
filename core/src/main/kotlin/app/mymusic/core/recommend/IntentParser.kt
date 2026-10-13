@@ -78,7 +78,7 @@ class LocalIntentParser(
 
         // ---- Quantities -------------------------------------------------------------------------
         val duration = parseDuration(lower)
-        val years = parseYears(lower, ctx.nowMs)
+        var years = parseYears(lower, ctx.nowMs)
         val ratios = parseRatios(lower)
         val genres: Map<String, Double> = if (ratios.isNotEmpty()) ratios else genreFromNgrams.associateWith { 1.0 }
         val excludeWindow = parseRecencyExclusion(lower)
@@ -110,6 +110,89 @@ class LocalIntentParser(
             wantsFamiliar && !has("forgotten", "vergessen") -> familiarity = 0.8
         }
         if (has("variety", "varied", "diverse", "abwechslung", "vielfalt", "bunt", "gemischt")) variety = 0.85
+
+        // ---- Concepts: eras, people, occasions. Mapped to constraints, adapted to *your* library. ------
+        var keywords = emptySet<String>()
+        var preferPopular = false
+        var titleOverride: String? = null
+        val thisYear = java.time.Instant.ofEpochMilli(ctx.nowMs).atZone(java.time.ZoneOffset.UTC).year
+        fun era(from: Int, to: Int, label: String, oldEnd: Boolean = true): IntRange? {
+            if (catalog.sortedYears.isEmpty()) { notes += "$label: in deiner Bibliothek fehlen Erscheinungsjahre – ich wähle ohne Zeitfilter"; return null }
+            if (catalog.countInYears(from..to) >= 15) { notes += "$label: Musik von $from bis $to"; return from..to }
+            // Too little music from that time: take the oldest (or newest) part of what you own instead of returning nothing.
+            val range = if (oldEnd) catalog.yearQuantile(0.0)!!..catalog.yearQuantile(0.3)!! else catalog.yearQuantile(0.7)!!..catalog.yearQuantile(1.0)!!
+            notes += "$label: von $from–$to hast du kaum etwas, darum deine ${if (oldEnd) "ältesten" else "neuesten"} Titel (${range.first}–${range.last})"
+            return range
+        }
+        val parents = has("papa", "vater", "vati", "dad", "mama", "mutter", "mutti", "mum", "mom", "eltern", "parents", "schwiegerelt")
+        val grandparents = has("opa", "oma", "großeltern", "grosseltern", "großvater", "großmutter", "grandpa", "grandma", "grandparents")
+        when {
+            years != null -> {}
+            grandparents -> {
+                years = era(1950, 1979, "Für die Großeltern"); preferPopular = true; familiarity = maxOf(familiarity, 0.7)
+                if (curve == EnergyCurve.NONE) curve = EnergyCurve.STEADY
+                titleOverride = "Für Oma & Opa"
+            }
+            parents -> {
+                years = era(1965, 1995, "Musik aus der Jugend deiner Eltern"); preferPopular = true; familiarity = maxOf(familiarity, 0.7)
+                if (curve == EnergyCurve.NONE) curve = EnergyCurve.STEADY
+                val who = when { has("papa", "vater", "vati", "dad") -> "Papa"; has("mama", "mutter", "mutti", "mum", "mom") -> "Mama"; else -> "die Eltern" }
+                titleOverride = if (has("auto", "fahrt", "fahren", "unterwegs", "roadtrip", "drive")) "Mit $who unterwegs" else "Für $who"
+            }
+            has("oldie", "golden oldie", "evergreen", "alte musik", "alte lieder", "alte songs", "alte hits", "alten hits", "alten songs", "von früher",
+                "retro", "klassiker", "classic hits", "classics", "throwback", "nostalgie-hits") -> {
+                years = era(1950, 1989, "Oldies"); preferPopular = true; familiarity = maxOf(familiarity, 0.65)
+                titleOverride = "Oldies"
+            }
+            has("neuheiten", "neue musik", "neue songs", "neue lieder", "neueste", "neuste", "aktuelle musik", "aktuelle hits", "aktuelles", "latest", "new music", "frisch") -> {
+                years = era(thisYear - 2, thisYear, "Neuheiten", oldEnd = false); familiarity = minOf(familiarity, 0.4)
+                titleOverride = "Neu & frisch"
+            }
+        }
+        if (has("hits", "beliebteste", "bekannteste", "charts", "greatest", "best of", "meistgehört", "lieblingslieder", "top songs")) {
+            preferPopular = true; familiarity = maxOf(familiarity, 0.8)
+            if (titleOverride == null) titleOverride = "Deine Hits"
+        }
+        when {
+            has("weihnacht", "christmas", "xmas", "advent", "nikolaus", "heiligabend") -> {
+                keywords = setOf("christmas", "weihnacht", "xmas", "santa", "jingle", "advent", "noel", "navidad", "snow")
+                titleOverride = "Weihnachten"
+            }
+            has("party", "feiern", "geburtstag", "hochzeit", "festival", "club", "vorglühen", "abriss") -> {
+                energyPref = EnergyPreference.HIGH; preferPopular = true; familiarity = maxOf(familiarity, 0.65); variety = maxOf(variety, 0.6)
+                if (titleOverride == null) titleOverride = "Party"
+            }
+            has("grill", "sommer", "strand", "pool", "sonne", "urlaub", "beach", "summer") -> {
+                if (energyPref == EnergyPreference.NONE) energyPref = EnergyPreference.HIGH; familiarity = maxOf(familiarity, 0.6)
+                if (titleOverride == null) titleOverride = "Sommer"
+            }
+            has("date", "romantisch", "romantik", "kuschel", "candlelight", "verliebt", "romantic") -> {
+                energyPref = EnergyPreference.LOW; curve = EnergyCurve.STEADY
+                if (titleOverride == null) titleOverride = "Romantisch"
+            }
+            has("traurig", "melanchol", "herzschmerz", "liebeskummer", "sad", "heartbreak") -> {
+                energyPref = EnergyPreference.LOW
+                if (titleOverride == null) titleOverride = "Für schwere Tage"
+            }
+            has("arbeit", "büro", "buero", "homeoffice", "lernen", "fokus", "konzentr", "study") || hasWord("work", "working") -> {
+                energyPref = EnergyPreference.LOW; curve = EnergyCurve.STEADY; variety = minOf(variety, 0.4)
+                if (titleOverride == null) titleOverride = "Fokus"
+            }
+            has("putzen", "aufräumen", "aufraeumen", "haushalt", "cleaning") -> {
+                energyPref = EnergyPreference.HIGH; familiarity = maxOf(familiarity, 0.7)
+                if (titleOverride == null) titleOverride = "Putz-Power"
+            }
+            has("kochen", "abendessen", "dinner", "cooking") -> {
+                curve = EnergyCurve.STEADY; familiarity = maxOf(familiarity, 0.6)
+                if (titleOverride == null) titleOverride = "Zum Kochen"
+            }
+            has("kinder", "kids", "familie", "family", "kindergeburtstag") -> {
+                preferPopular = true; familiarity = maxOf(familiarity, 0.7); if (energyPref == EnergyPreference.NONE) energyPref = EnergyPreference.HIGH
+                notes += "Ob Texte kindgerecht sind, kann ich nicht prüfen – dazu gibt es in deiner Bibliothek keine Angaben"
+                if (titleOverride == null) titleOverride = "Für die ganze Familie"
+            }
+        }
+        if (preferPopular) notes += "Bevorzugt, was in deiner Bibliothek beliebt ist"
         if (energyPref != EnergyPreference.NONE || curve == EnergyCurve.ASCENDING || curve == EnergyCurve.DESCENDING)
             notes += "Energie wird aus BPM bzw. gemessener Energie beurteilt, wenn vorhanden – sonst aus Hörverhalten und Genre"
 
@@ -161,7 +244,8 @@ class LocalIntentParser(
         if (mode == MixMode.ARTIST_RADIO || mode == MixMode.TRACK_RADIO) artistFilter = emptySet()
 
         val understoodSomething = artists.isNotEmpty() || genres.isNotEmpty() || years != null || duration != null ||
-            mode != MixMode.GENERAL || moodWords.isNotEmpty() || excludeWindow != null || curve != EnergyCurve.NONE || wantsFamiliar || wantsDiscovery
+            mode != MixMode.GENERAL || moodWords.isNotEmpty() || excludeWindow != null || curve != EnergyCurve.NONE || wantsFamiliar || wantsDiscovery ||
+            keywords.isNotEmpty() || preferPopular || titleOverride != null || energyPref != EnergyPreference.NONE
         if (!understoodSomething) {
             // Free text: maybe it's a song title ("Wake Me Up") → radio from that song.
             titleMatch(text)?.let { hit ->
@@ -184,7 +268,8 @@ class LocalIntentParser(
         duration?.let { notes += "Länge: etwa ${it / 60} min" }
         excludeWindow?.let { notes += "Ohne das, was du in den letzten ${it / 3_600_000} h gehört hast" }
 
-        val title = buildTitle(mode, artists, genres.keys, years, duration, moodWords, current)
+        val title = titleOverride?.let { t -> listOfNotNull(duration?.let { "${it / 60} Min." }, t).joinToString(" · ") }
+            ?: buildTitle(mode, artists, genres.keys, years, duration, moodWords, current)
         val spec = PlaylistSpec(
             title = title, mode = mode, seedTrackIds = seedTracks, seedArtistIds = seedArtists, artistIds = artistFilter,
             genreWeights = genres, genreQuotas = ratios.isNotEmpty(), yearRange = years, targetDurationSec = duration,
@@ -195,8 +280,9 @@ class LocalIntentParser(
             requireVersionTags = if (mode == MixMode.REMIXES) setOf(app.mymusic.core.catalog.VersionTag.REMIX) else emptySet(),
             excludeTrackIds = if (mode == MixMode.REMIXES && current != null) setOf(current.id) else emptySet(),
             randomSeed = ctx.nowMs / 60_000,
+            keywords = keywords, preferPopular = preferPopular,
         )
-        return IntentResult(IntentKind.PLAYLIST, spec, notes)
+        return IntentResult(IntentKind.PLAYLIST, spec, notes.distinct())
     }
 
     private fun clarify(q: String) = IntentResult(IntentKind.CLARIFY, null, emptyList(), clarification = q)

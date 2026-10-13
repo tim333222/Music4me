@@ -55,7 +55,7 @@ class BackupManager(private val context: Context, private val container: AppCont
                 .put("streamQualityWifi", prefs.streamQualityWifi).put("streamQualityMobile", prefs.streamQualityMobile)
                 .put("downloadQuality", prefs.downloadQuality).put("autoSyncHours", prefs.autoSyncHours)
                 .put("scrobble", prefs.scrobble).put("useHistory", prefs.useHistory).put("lyricsLarge", prefs.lyricsLarge)
-                .put("showReasons", prefs.showReasons).put("onlineLyrics", prefs.onlineLyrics).put("lyricsServer", prefs.lyricsServer).put("wifiOnlyDownloads", wifiOnly))
+                .put("showReasons", prefs.showReasons).put("onlineLyrics", prefs.onlineLyrics).put("lyricsServer", prefs.lyricsServer).put("aiEnabled", prefs.aiEnabled).put("aiKind", prefs.aiKind).put("aiBaseUrl", prefs.aiBaseUrl).put("aiModel", prefs.aiModel).put("wifiOnlyDownloads", wifiOnly))
             .put("listeningEvents", JSONArray().apply {
                 events.forEach { e -> put(JSONArray().put(e.trackId).put(e.startedAtMs).put(e.listenedMs).put(e.durationMs).put(if (e.skippedByUser) 1 else 0)) }
             })
@@ -112,6 +112,8 @@ class BackupManager(private val context: Context, private val container: AppCont
                     lyricsLarge = p.optBoolean("lyricsLarge", cur.lyricsLarge), showReasons = p.optBoolean("showReasons", cur.showReasons),
                     onlineLyrics = p.optBoolean("onlineLyrics", cur.onlineLyrics),
                     lyricsServer = p.optString("lyricsServer", cur.lyricsServer).ifBlank { cur.lyricsServer },
+                    aiEnabled = p.optBoolean("aiEnabled", cur.aiEnabled), aiKind = p.optString("aiKind", cur.aiKind),
+                    aiBaseUrl = p.optString("aiBaseUrl", cur.aiBaseUrl), aiModel = p.optString("aiModel", cur.aiModel),
                 )
             }
             if (p.has("wifiOnlyDownloads")) container.settings.setWifiOnlyDownloads(p.optBoolean("wifiOnlyDownloads"))

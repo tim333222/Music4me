@@ -56,11 +56,21 @@ class AppContainer(private val context: Context) {
     @Volatile private var cachedConfig: ServerConfig? = null
     @Volatile var prefs: app.mymusic.data.settings.AppPrefs = app.mymusic.data.settings.AppPrefs()
         private set
+    @Volatile private var aiKey: String? = null
+
+    /** The language model for the DJ, if the user enabled and configured one. */
+    fun aiProvider(): app.mymusic.ai.LlmProvider? {
+        val p = prefs
+        if (!p.aiEnabled || p.aiModel.isBlank() || p.aiBaseUrl.isBlank()) return null
+        if (p.aiKind == "anthropic" && aiKey.isNullOrBlank()) return null
+        return app.mymusic.ai.LlmProvider(p.aiKind, p.aiBaseUrl, p.aiModel, aiKey, SubsonicClient.defaultHttp)
+    }
     @Volatile private var cachedHttp: Pair<String?, OkHttpClient>? = null
 
     init {
         appScope.launch { settings.config.collect { cachedConfig = it } }
         appScope.launch { settings.prefs.collect { prefs = it } }
+        appScope.launch { settings.aiKey.collect { aiKey = it } }
     }
 
     /** Current server config; usable from player loader threads (blocks only on the very first call). */
