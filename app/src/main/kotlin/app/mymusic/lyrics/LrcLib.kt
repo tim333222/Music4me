@@ -23,8 +23,9 @@ class LrcLib(base: OkHttpClient) {
         val out = LinkedHashMap<Long, LyricsCandidate>()
         val artist = LyricsMatcher.mainArtist(q.artist)
         val title = LyricsMatcher.cleanTitle(q.title)
-        if (q.durationSec != null && q.durationSec > 0) {
-            val exact = get(artist, title, q.album, q.durationSec) ?: if (q.album != null) get(artist, title, null, q.durationSec) else null
+        val duration = q.durationSec // local copy: smart casts don't work across modules
+        if (duration != null && duration > 0) {
+            val exact = get(artist, title, q.album, duration) ?: if (q.album != null) get(artist, title, null, duration) else null
             exact?.let { out[it.id] = it }
             trace += "LRCLIB exakt: " + if (exact != null) "Treffer" else "kein Treffer"
         }
