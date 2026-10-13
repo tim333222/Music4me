@@ -151,9 +151,32 @@ private fun SearchField(value: String, onChange: (String) -> Unit, label: String
 private fun ArtistsList(vm: LibraryViewModel, open: (String) -> Unit) {
     val artists by vm.artists.collectAsStateWithLifecycle()
     val query by vm.query.collectAsStateWithLifecycle()
+    val sort by vm.artistSort.collectAsStateWithLifecycle()
+    val mainOnly by vm.mainArtistsOnly.collectAsStateWithLifecycle()
+    val rebuilding by vm.rebuilding.collectAsStateWithLifecycle()
+    LazyRow(contentPadding = PaddingValues(horizontal = 16.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        item { FilterChip(selected = sort == LibraryViewModel.ArtistSort.AZ, onClick = { vm.artistSort.value = LibraryViewModel.ArtistSort.AZ }, label = { Text("A–Z") }) }
+        item { FilterChip(selected = sort == LibraryViewModel.ArtistSort.POPULAR, onClick = { vm.artistSort.value = LibraryViewModel.ArtistSort.POPULAR }, label = { Text("Meistgehört") }) }
+        item { FilterChip(selected = sort == LibraryViewModel.ArtistSort.TRACKS, onClick = { vm.artistSort.value = LibraryViewModel.ArtistSort.TRACKS }, label = { Text("Meiste Titel") }) }
+        item { FilterChip(selected = mainOnly, onClick = { vm.mainArtistsOnly.value = !mainOnly }, label = { Text("Nur Hauptkünstler") }) }
+    }
     SearchField(query, { vm.query.value = it }, "Künstler suchen")
+    if (rebuilding) Text("Künstler werden neu sortiert …", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.primary, modifier = Modifier.padding(horizontal = 16.dp))
     LazyColumn(Modifier.fillMaxSize()) {
-        items(artists, key = { it.id }) { a ->
+        var lastLetter: Char? = null
+        var headers = 0 // header keys must be unique even if a letter group appears twice
+        for (a in artists) {
+            if (sort == LibraryViewModel.ArtistSort.AZ && query.isBlank()) {
+                val letter = a.sortKey.firstOrNull()?.takeIf { it in 'a'..'z' }?.uppercaseChar() ?: '#'
+                if (letter != lastLetter) {
+                    lastLetter = letter
+                    item(key = "letter-$letter-${headers++}") {
+                        Text(letter.toString(), style = MaterialTheme.typography.titleLarge, color = MaterialTheme.colorScheme.primary,
+                            modifier = Modifier.padding(start = 16.dp, top = 14.dp, bottom = 2.dp))
+                    }
+                }
+            }
+            item(key = a.id) {
             val parts = buildList {
                 if (a.primaryCount > 0) add("${a.primaryCount} Titel")
                 if (a.featuredCount > 0) add("${a.featuredCount}× als Gast")
@@ -167,6 +190,7 @@ private fun ArtistsList(vm: LibraryViewModel, open: (String) -> Unit) {
                 colors = ListItemDefaults.colors(containerColor = Color.Transparent),
                 modifier = Modifier.clickable { open("artist:${a.id}") },
             )
+            }
         }
     }
 }
@@ -333,6 +357,7 @@ private fun ArtistDetail(vm: LibraryViewModel, smart: SmartViewModel, artistId: 
     val artist by remember(artistId) { vm.artist(artistId) }.collectAsStateWithLifecycle(initialValue = null)
     val rows by remember(artistId) { vm.tracks(artistId) }.collectAsStateWithLifecycle(initialValue = emptyList())
     val albums by remember(artistId) { vm.albumsForArtist(artistId) }.collectAsStateWithLifecycle(initialValue = emptyList())
+    val top by remember(artistId) { vm.topTracks(artistId) }.collectAsStateWithLifecycle(initialValue = emptyList())
     val rules by vm.rules.collectAsStateWithLifecycle()
     val snap by vm.downloads.collectAsStateWithLifecycle()
     val offline = rules.any { it.key == OfflineManager.key(OfflineManager.ARTIST, artistId) || it.kind == OfflineManager.LIBRARY }
@@ -361,6 +386,12 @@ private fun ArtistDetail(vm: LibraryViewModel, smart: SmartViewModel, artistId: 
                             leadingIcon = { Icon(AppIcons.Person, null, Modifier.size(18.dp)) })
                     }
                 }
+            }
+        }
+        if (top.size >= 3 && all.size > 5) {
+            item(key = "h-top") { SectionTitle("Beliebt") }
+            itemsIndexed(top, key = { _, t -> "top-${t.id}" }) { i, t ->
+                TrackRow(t, cover = true, number = null, showCredit = false, offlineState = snap.states[t.id]) { onPlay(top, i, false) }
             }
         }
         if (albums.isNotEmpty()) item {

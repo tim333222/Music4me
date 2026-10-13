@@ -79,6 +79,8 @@ data class ArtistEntity(
     val albumCount: Int,
     /** Server artist image if Navidrome has one, else the most used cover of the artist's own tracks (v3). */
     val coverArt: String? = null,
+    /** Server plays + your own listens + favourites, for "Meistgehört" (v4). */
+    @androidx.room.ColumnInfo(defaultValue = "0") val popularity: Int = 0,
 )
 
 @Entity(tableName = "artist_name", primaryKeys = ["artistId", "nameKey"], indices = [Index("nameKey")])

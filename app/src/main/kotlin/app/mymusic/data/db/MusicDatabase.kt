@@ -14,7 +14,7 @@ import androidx.sqlite.db.SupportSQLiteDatabase
         OverrideEntity::class, ListeningEventEntity::class,
         PlaylistEntity::class, PlaylistEntryEntity::class, OfflineRuleEntity::class,
     ],
-    version = 3,
+    version = 4,
     exportSchema = true,
 )
 abstract class MusicDatabase : RoomDatabase() {
@@ -53,9 +53,16 @@ abstract class MusicDatabase : RoomDatabase() {
             }
         }
 
+        /** v3 → v4: artist popularity for smarter sorting. */
+        val MIGRATION_3_4 = object : Migration(3, 4) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL("ALTER TABLE `artist` ADD COLUMN `popularity` INTEGER NOT NULL DEFAULT 0")
+            }
+        }
+
         fun create(context: Context): MusicDatabase =
             Room.databaseBuilder(context, MusicDatabase::class.java, "mymusic.db")
-                .addMigrations(MIGRATION_1_2, MIGRATION_2_3)
+                .addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4)
                 .build()
     }
 }

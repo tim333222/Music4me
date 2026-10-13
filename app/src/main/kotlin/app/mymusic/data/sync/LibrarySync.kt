@@ -23,12 +23,13 @@ data class SyncProgress(val phase: String, val done: Int, val total: Int?)
  * Brings the local catalogue up to date. Incremental by design: unchanged tracks are only "touched",
  * changed ones rewritten, vanished ones marked missing. User data (corrections, history) is never touched.
  */
-class LibrarySync(private val db: MusicDatabase, private val client: SubsonicClient) {
+class LibrarySync(private val db: MusicDatabase, private val client: SubsonicClient?) {
     /** Tracks that already existed and whose file/metadata changed — offline copies of these are refreshed. */
     var changedExistingTrackIds: List<String> = emptyList()
         private set
 
     suspend fun run(progress: suspend (SyncProgress) -> Unit): SyncSummary {
+        val client = client ?: error("Kein Server")
         val generation = System.currentTimeMillis()
         val lib = db.library()
 
@@ -132,6 +133,12 @@ class LibrarySync(private val db: MusicDatabase, private val client: SubsonicCli
         val present = lib.presentTracks()
         val coverByTrack = present.associate { it.id to it.coverArt }
         val serverCover = lib.serverArtists().associate { it.id to it.coverArt }
+        val localPlays = db.user().playsPerTrack().associate { it.trackId to it.plays }
+        val trackById = present.associateBy { it.id }
+        fun trackScore(id: String): Int {
+            val t = trackById[id] ?: return 0
+            return (t.playCount ?: 0) + (localPlays[id] ?: 0) * 3 + (if (t.starred) 10 else 0) + (t.userRating ?: 0) * 3
+        }
         val raw = present.map { SubsonicMapping.toRaw(it, it.albumId?.let { id -> albums[id]?.artistCredit }) }
         val artists = serverArtists ?: lib.serverArtists().map { ServerArtistRef(it.id, it.name, it.musicBrainzId) }
         val overrides = db.user().overrides().mapNotNull { OverrideCodec.decode(it.payload) }
@@ -143,7 +150,7 @@ class LibrarySync(private val db: MusicDatabase, private val client: SubsonicCli
         val artistRows = r.artists.values.map { a ->
             val links = byArtist[a.id].orEmpty()
             ArtistEntity(
-                id = a.id, displayName = a.displayName, sortKey = TextNormalizer.looseKey(a.displayName), musicBrainzId = a.musicBrainzId,
+                id = a.id, displayName = a.displayName, sortKey = sortKey(a.displayName), musicBrainzId = a.musicBrainzId,
                 primaryCount = links.count { it.role == CreditRole.PRIMARY },
                 featuredCount = links.count { it.role == CreditRole.FEATURED },
                 remixCount = links.count { it.role == CreditRole.REMIXER },
@@ -151,6 +158,7 @@ class LibrarySync(private val db: MusicDatabase, private val client: SubsonicCli
                 coverArt = a.serverArtistIds.firstNotNullOfOrNull { serverCover[it] }
                     ?: (links.filter { it.role == CreditRole.PRIMARY }.ifEmpty { links })
                         .mapNotNull { coverByTrack[it.trackId] }.groupingBy { it }.eachCount().maxByOrNull { it.value }?.key,
+                popularity = links.sumOf { l -> if (l.role == CreditRole.FEATURED) trackScore(l.trackId) / 2 else if (l.role == CreditRole.PRIMARY) trackScore(l.trackId) else 0 },
             )
         }
         val names = r.artists.values.flatMap { a -> a.names.map { n -> ArtistNameEntity(a.id, TextNormalizer.matchKey(n), n) } }.distinctBy { it.artistId to it.nameKey }
@@ -161,5 +169,20 @@ class LibrarySync(private val db: MusicDatabase, private val client: SubsonicCli
         artistRows.count { it.primaryCount + it.featuredCount + it.remixCount + it.albumCount > 0 } to suggestionRows.size
     }
 
-    companion object { const val PAGE = 500 }
+    companion object {
+        const val PAGE = 500
+        /** Bump when derived data must be recomputed after an app update (no network needed). */
+        const val DERIVED_VERSION = 2
+
+        private val articles = listOf("the ", "die ", "der ", "das ", "les ", "los ", "las ", "el ", "la ", "le ")
+
+        /** Record-shop order: leading articles ignored, accents folded, numbers and symbols after Z. */
+        fun sortKey(name: String): String {
+            val cleaned = TextNormalizer.clean(name)
+            val lower = cleaned.lowercase()
+            val base = articles.firstOrNull { lower.startsWith(it) && lower.length > it.length + 1 }?.let { cleaned.substring(it.length) } ?: cleaned
+            val key = TextNormalizer.matchKey(base)
+            return if (key.firstOrNull()?.let { it in 'a'..'z' } == true) key else "~$key"
+        }
+    }
 }

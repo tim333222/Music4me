@@ -10,6 +10,8 @@ import kotlinx.coroutines.flow.Flow
 
 data class IdHash(val id: String, val contentHash: String)
 
+data class TrackPlays(val trackId: String, val plays: Int)
+
 data class ArtistTrackRow(
     @Embedded val track: TrackEntity,
     val role: String,
@@ -202,6 +204,28 @@ abstract class DerivedDao {
     @Query("SELECT * FROM artist WHERE primaryCount + featuredCount + remixCount + albumCount > 0 ORDER BY sortKey")
     abstract fun artists(): Flow<List<ArtistEntity>>
 
+    @Query("""SELECT * FROM artist WHERE primaryCount + featuredCount + remixCount + albumCount > 0
+              AND (:mainOnly = 0 OR primaryCount > 0 OR albumCount > 0) ORDER BY sortKey""")
+    abstract fun artistsByName(mainOnly: Boolean): Flow<List<ArtistEntity>>
+
+    @Query("""SELECT * FROM artist WHERE primaryCount + featuredCount + remixCount + albumCount > 0
+              AND (:mainOnly = 0 OR primaryCount > 0 OR albumCount > 0) ORDER BY popularity DESC, sortKey""")
+    abstract fun artistsByPopularity(mainOnly: Boolean): Flow<List<ArtistEntity>>
+
+    @Query("""SELECT * FROM artist WHERE primaryCount + featuredCount + remixCount + albumCount > 0
+              AND (:mainOnly = 0 OR primaryCount > 0 OR albumCount > 0) ORDER BY primaryCount + featuredCount DESC, sortKey""")
+    abstract fun artistsByTrackCount(mainOnly: Boolean): Flow<List<ArtistEntity>>
+
+    /** "Beliebt": your listens weigh most, then server plays, favourites and ratings. */
+    @Query("""SELECT t.* FROM track t
+              JOIN track_artist ta ON ta.trackId = t.id
+              LEFT JOIN (SELECT trackId, COUNT(*) AS plays FROM listening_event WHERE skippedByUser = 0 GROUP BY trackId) e ON e.trackId = t.id
+              WHERE ta.artistId = :artistId AND ta.status != 'SUGGESTED' AND t.missing = 0 AND ta.role IN ('PRIMARY', 'FEATURED')
+              GROUP BY t.id
+              ORDER BY (COALESCE(e.plays, 0) * 3 + COALESCE(t.playCount, 0) + t.starred * 10 + COALESCE(t.userRating, 0) * 3) DESC, t.year DESC
+              LIMIT :limit""")
+    abstract fun topTracksForArtist(artistId: String, limit: Int): Flow<List<TrackEntity>>
+
     @Query("SELECT * FROM artist WHERE id = :id")
     abstract fun artist(id: String): Flow<ArtistEntity?>
 
@@ -255,6 +279,9 @@ interface UserDao {
 
     @Query("SELECT * FROM listening_event")
     suspend fun allListeningEvents(): List<ListeningEventEntity>
+
+    @Query("SELECT trackId, COUNT(*) AS plays FROM listening_event WHERE skippedByUser = 0 GROUP BY trackId")
+    suspend fun playsPerTrack(): List<TrackPlays>
 
     /** "Zuletzt gehört": distinct tracks by most recent listen. */
     @Query("""SELECT t.* FROM track t

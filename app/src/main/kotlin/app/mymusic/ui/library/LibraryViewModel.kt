@@ -16,6 +16,7 @@ import app.mymusic.data.db.TrackEntity
 import app.mymusic.data.settings.SyncSummary
 import app.mymusic.download.DownloadSnapshot
 import app.mymusic.download.OfflineManager
+import app.mymusic.data.sync.LibrarySync
 import app.mymusic.data.sync.SyncWorker
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -35,10 +36,27 @@ class LibraryViewModel(private val app: Application) : AndroidViewModel(app) {
 
     val query = MutableStateFlow("")
 
-    val artists: StateFlow<List<ArtistEntity>> = combine(container.db.derived().artists(), query) { list, q ->
+    enum class ArtistSort { AZ, POPULAR, TRACKS }
+    val artistSort = MutableStateFlow(ArtistSort.AZ)
+    val mainArtistsOnly = MutableStateFlow(true)
+    val rebuilding = MutableStateFlow(false)
+
+    @OptIn(kotlinx.coroutines.ExperimentalCoroutinesApi::class)
+    val artists: StateFlow<List<ArtistEntity>> = combine(
+        combine(artistSort, mainArtistsOnly) { sort, main -> sort to main }.flatMapLatest { (sort, main) ->
+            when (sort) {
+                ArtistSort.AZ -> container.db.derived().artistsByName(main)
+                ArtistSort.POPULAR -> container.db.derived().artistsByPopularity(main)
+                ArtistSort.TRACKS -> container.db.derived().artistsByTrackCount(main)
+            }
+        },
+        query,
+    ) { list, q ->
         val key = TextNormalizer.matchKey(q)
         if (q.isBlank()) list else list.filter { TextNormalizer.matchKey(it.displayName).contains(key) }
     }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
+
+    fun topTracks(artistId: String): Flow<List<TrackEntity>> = container.db.derived().topTracksForArtist(artistId, 5)
 
     val lastSync: StateFlow<SyncSummary?> = container.settings.lastSync.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), null)
 
@@ -55,6 +73,19 @@ class LibraryViewModel(private val app: Application) : AndroidViewModel(app) {
     init {
         // First start after setup: make sure there is a library.
         viewModelScope.launch { if (container.settings.lastSync.first() == null) SyncWorker.start(app) }
+        // After an app update that changed how artists are computed: rebuild locally, no network needed.
+        viewModelScope.launch {
+            if (container.settings.lastSync.first() != null && container.settings.derivedVersion() < LibrarySync.DERIVED_VERSION) {
+                rebuilding.value = true
+                try {
+                    LibrarySync(container.db, null).resolveArtists()
+                    container.settings.setDerivedVersion(LibrarySync.DERIVED_VERSION)
+                    container.brain.catalogChanged()
+                } catch (e: kotlinx.coroutines.CancellationException) { throw e } catch (e: Throwable) {
+                    // A failed rebuild keeps the previous data; the next sync recomputes it.
+                } finally { rebuilding.value = false }
+            }
+        }
         // Bring up the download manager (resumes unfinished downloads) with the saved network rule.
         viewModelScope.launch {
             container.downloads.setWifiOnly(container.settings.wifiOnlyDownloads.first())

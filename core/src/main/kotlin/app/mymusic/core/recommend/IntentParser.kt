@@ -26,6 +26,14 @@ data class IntentResult(
  * aliases, genres present in the library, numbers, dates and a small vocabulary of moods and
  * activities. Nothing is hard-coded per request; every phrase maps to a reusable constraint.
  */
+/**
+ * Unicode word boundary that behaves identically on the JVM and on Android. Android's regex engine (ICU)
+ * rejects the `(?U)` flag, and a plain `\b` is ASCII-only on the JVM ("überrasch" would never match).
+ * Never use `(?U)` in this codebase — a test enforces it.
+ */
+internal const val WB = "(?:(?<![\\p{L}\\p{N}_])(?=[\\p{L}\\p{N}_])|(?<=[\\p{L}\\p{N}_])(?![\\p{L}\\p{N}_]))"
+internal const val WC = "[\\p{L}\\p{N}_]"
+
 class LocalIntentParser(
     private val catalog: Catalog,
     artists: Collection<CanonicalArtist>,
@@ -64,9 +72,9 @@ class LocalIntentParser(
         val artists = (artistHits + listOfNotNull(corrected)).distinctBy { it.id }
         corrected?.let { notes += "Ich nehme an, du meinst ${it.displayName}" }
         val current = ctx.currentTrackId?.let { catalog.byId[it] }
-        val refersToThis = Regex("(?U)\\bthis (song|track|one)\\b|\\blike this\\b|\\bthis\\b\\s*$|\\bdiese[mnrs]? (lied|song|titel|track|stück)\\b|\\bwie (das|dies|diese[mnrs]?)\\b|\\bdas hier\\b|\\bdavon\\b").containsMatchIn(lower)
-        val refersToThisArtist = "this artist" in lower || Regex("(?U)diese[mnrs]? (künstler|künstlerin|band|interpret)").containsMatchIn(lower)
-        val refersToThisAlbum = "this album" in lower || Regex("(?U)diese[mns]? album").containsMatchIn(lower)
+        val refersToThis = Regex("${WB}this (song|track|one)${WB}|${WB}like this${WB}|${WB}this${WB}\\s*$|${WB}diese[mnrs]? (lied|song|titel|track|stück)${WB}|${WB}wie (das|dies|diese[mnrs]?)${WB}|${WB}das hier${WB}|${WB}davon${WB}").containsMatchIn(lower)
+        val refersToThisArtist = "this artist" in lower || Regex("diese[mnrs]? (künstler|künstlerin|band|interpret)").containsMatchIn(lower)
+        val refersToThisAlbum = "this album" in lower || Regex("diese[mns]? album").containsMatchIn(lower)
 
         // ---- Quantities -------------------------------------------------------------------------
         val duration = parseDuration(lower)
@@ -82,9 +90,9 @@ class LocalIntentParser(
         var variety = 0.5
         var preferNeglected = false
         val moodWords = mutableListOf<String>()
-        fun has(vararg w: String) = w.any { Regex("(?U)\\b${Regex.escape(it)}").containsMatchIn(lower) }
+        fun has(vararg w: String) = w.any { Regex("${WB}${Regex.escape(it)}").containsMatchIn(lower) }
         /** Whole word only ("wie" must not match "wieder"). */
-        fun hasWord(vararg w: String) = w.any { Regex("(?U)\\b${Regex.escape(it)}\\b").containsMatchIn(lower) }
+        fun hasWord(vararg w: String) = w.any { Regex("${WB}${Regex.escape(it)}${WB}").containsMatchIn(lower) }
         if (has("workout", "gym", "running", "exercise", "hype", "party", "training", "sport", "laufen", "joggen", "fitness", "trainieren")) { energyPref = EnergyPreference.HIGH; familiarity = 0.6; moodWords += "Power" }
         if (has("upbeat", "energetic", "euphoric", "uplifting", "pump", "gute laune", "fröhlich", "energiegeladen", "energisch", "energetisch", "euphorisch", "motivier", "power", "tanzbar", "schnell", "härter", "hart", "energischer", "wilder", "lauter", "feiern")) { energyPref = EnergyPreference.HIGH; moodWords += "Gute-Laune" }
         if (has("chill", "relax", "calm", "mellow", "sleep", "late-night", "late night", "focus", "entspann", "ruhig", "gemütlich", "einschlafen", "schlafen", "nachts", "nachtfahrt", "spät", "konzentr", "lernen", "abends")) { energyPref = EnergyPreference.LOW; moodWords += "Chill" }
@@ -250,14 +258,14 @@ class LocalIntentParser(
     private val numberWords = mapOf("a" to 1.0, "an" to 1.0, "one" to 1.0, "two" to 2.0, "three" to 3.0, "four" to 4.0, "half an" to 0.5, "half a" to 0.5, "an hour and a half" to 1.5)
 
     internal fun parseDuration(lower: String): Int? {
-        Regex("(?U)(\\d+(?:[.,]\\d+)?)\\s*-?\\s*(minutes?|mins?|minuten|minütig\\w*|hours?|hrs?|h|stunden?|std)\\b").find(lower)?.let { m ->
+        Regex("(\\d+(?:[.,]\\d+)?)\\s*-?\\s*(minutes?|mins?|minuten|minütig${WC}*|hours?|hrs?|h|stunden?|std)${WB}").find(lower)?.let { m ->
             val v = m.groupValues[1].replace(',', '.').toDouble()
             val unit = m.groupValues[2]
             return (if (unit.startsWith("h") || unit.startsWith("stund") || unit == "std") v * 3600 else v * 60).toInt()
         }
         if ("hour and a half" in lower || "anderthalb stunde" in lower || "eineinhalb stunde" in lower) return 5400
         if ("halbe stunde" in lower) return 1800
-        Regex("(?U)\\b(eine|einer|zwei|drei|vier)\\s+stunden?\\b").find(lower)?.let { m ->
+        Regex("${WB}(eine|einer|zwei|drei|vier)\\s+stunden?${WB}").find(lower)?.let { m ->
             return (mapOf("eine" to 1, "einer" to 1, "zwei" to 2, "drei" to 3, "vier" to 4)[m.groupValues[1]]!! * 3600)
         }
         Regex("\\b(half an|half a|an|a|one|two|three|four)\\s+hours?\\b").find(lower)?.let { m ->
@@ -279,15 +287,15 @@ class LocalIntentParser(
             if (d < 100) d += if (d >= 30) 1900 else 2000
             return d..d + 9
         }
-        Regex("(?U)\\b(?:since|after|from|seit|nach|ab)\\s+((?:19|20)\\d{2})\\b").find(lower)?.let { return it.groupValues[1].toInt()..thisYear }
-        Regex("(?U)\\b(?:before|until|vor|bis)\\s+((?:19|20)\\d{2})\\b").find(lower)?.let { return 1900..it.groupValues[1].toInt() }
-        Regex("(?U)\\b(?:around|circa|about|in|um|rund um|ca\\.?|etwa|aus)\\s+((?:19|20)\\d{2})\\b").find(lower)?.let { val y = it.groupValues[1].toInt(); val v = it.value; return if (listOf("around", "circa", "about", "um", "ca", "etwa").any { w -> v.startsWith(w) }) y - 2..y + 2 else y..y }
+        Regex("${WB}(?:since|after|from|seit|nach|ab)\\s+((?:19|20)\\d{2})${WB}").find(lower)?.let { return it.groupValues[1].toInt()..thisYear }
+        Regex("${WB}(?:before|until|vor|bis)\\s+((?:19|20)\\d{2})${WB}").find(lower)?.let { return 1900..it.groupValues[1].toInt() }
+        Regex("${WB}(?:around|circa|about|in|um|rund um|ca\\.?|etwa|aus)\\s+((?:19|20)\\d{2})${WB}").find(lower)?.let { val y = it.groupValues[1].toInt(); val v = it.value; return if (listOf("around", "circa", "about", "um", "ca", "etwa").any { w -> v.startsWith(w) }) y - 2..y + 2 else y..y }
         return null
     }
 
     internal fun parseRatios(lower: String): Map<String, Double> {
         val out = LinkedHashMap<String, Double>()
-        Regex("(?U)(\\d{1,3})\\s*%\\s*(?:of\\s+)?(\\p{L}[\\p{L}&\\- ]*?)(?=\\s*(?:music|songs|tracks|musik|lieder|titel)?\\s*(?:,|\\band\\b|\\bund\\b|\\bwith\\b|\\bmit\\b|\\.|$|\\d))").findAll(lower).forEach { m ->
+        Regex("(\\d{1,3})\\s*%\\s*(?:of\\s+)?(\\p{L}[\\p{L}&\\- ]*?)(?=\\s*(?:music|songs|tracks|musik|lieder|titel)?\\s*(?:,|${WB}and${WB}|${WB}und${WB}|${WB}with${WB}|${WB}mit${WB}|\\.|$|\\d))").findAll(lower).forEach { m ->
             val words = m.groupValues[2].trim().split(' ').filter { it.isNotBlank() && it !in setOf("music", "songs", "tracks", "musik", "lieder", "titel") }
             // Longest suffix/prefix that is a known genre.
             val g = (words.size downTo 1).asSequence().flatMap { n -> (0..words.size - n).asSequence().map { s -> words.subList(s, s + n).joinToString(" ") } }
@@ -299,13 +307,13 @@ class LocalIntentParser(
     }
 
     internal fun parseRecencyExclusion(lower: String): Long? {
-        val neg = Regex("(?U)\\b(avoid|without|except|not|skip|exclude|excluding|no|ohne|nicht|nichts|kein|keine|keinen|außer|vermeide|weglassen)\\b").containsMatchIn(lower)
+        val neg = Regex("${WB}(avoid|without|except|not|skip|exclude|excluding|no|ohne|nicht|nichts|kein|keine|keinen|außer|vermeide|weglassen)${WB}").containsMatchIn(lower)
         if (!neg) return null
         return when {
             "yesterday" in lower || "gestern" in lower -> 48 * 3_600_000L // everything since the start of yesterday, approximately
             "today" in lower || "heute" in lower -> 24 * 3_600_000L
             "this week" in lower || "last week" in lower || "diese woche" in lower || "dieser woche" in lower || "letzte woche" in lower || "letzten woche" in lower -> 7 * 86_400_000L
-            Regex("(?U)\\b(recently|lately|recent|kürzlich|zuletzt|neulich|in letzter zeit)\\b").containsMatchIn(lower) -> 3 * 86_400_000L
+            Regex("${WB}(recently|lately|recent|kürzlich|zuletzt|neulich|in letzter zeit)${WB}").containsMatchIn(lower) -> 3 * 86_400_000L
             else -> null
         }
     }
