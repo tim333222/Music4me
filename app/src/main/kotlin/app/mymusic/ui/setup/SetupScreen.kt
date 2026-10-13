@@ -35,8 +35,9 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 
 @Composable
-fun SetupScreen(vm: SetupViewModel = viewModel()) {
+fun SetupScreen(onBack: (() -> Unit)? = null, vm: SetupViewModel = viewModel()) {
     val s by vm.state.collectAsStateWithLifecycle()
+    onBack?.let { androidx.activity.compose.BackHandler(onBack = it) }
 
     if (s.askHttpConsent) {
         AlertDialog(
@@ -65,7 +66,9 @@ fun SetupScreen(vm: SetupViewModel = viewModel()) {
         ) {
             // Readable width on tablets; full width on compact screens such as the Titan 2 Elite.
             Column(Modifier.widthIn(max = 560.dp).fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                Text("Mit deinem Musikserver verbinden", style = MaterialTheme.typography.headlineSmall)
+                if (onBack != null) androidx.compose.material3.TextButton(onClick = onBack) { Text("← Zurück") }
+                Text(if (onBack != null) "Zugangsdaten ändern" else "Mit deinem Musikserver verbinden", style = MaterialTheme.typography.headlineSmall)
+                s.notice?.takeIf { s.prefilledFromBackup }?.let { Text(it, color = MaterialTheme.colorScheme.primary, style = MaterialTheme.typography.bodyMedium) }
                 Text("Navidrome, OpenSubsonic, Airsonic oder Subsonic. Beispiel: http://192.168.178.20:4533", style = MaterialTheme.typography.bodyMedium)
                 OutlinedTextField(
                     value = s.url, onValueChange = vm::onUrl, singleLine = true,
@@ -121,7 +124,7 @@ fun SetupScreen(vm: SetupViewModel = viewModel()) {
                     }
                 }
                 if (s.canSave) {
-                    Button(onClick = vm::save, modifier = Modifier.fillMaxWidth()) { Text("Speichern & Bibliothek laden") }
+                    Button(onClick = { vm.save { onBack?.invoke() } }, modifier = Modifier.fillMaxWidth()) { Text(if (onBack != null) "Speichern" else "Speichern & Bibliothek laden") }
                 }
             }
         }

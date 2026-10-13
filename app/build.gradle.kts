@@ -12,8 +12,8 @@ android {
         applicationId = "app.mymusic"
         minSdk = 26
         targetSdk = 36
-        versionCode = 1
-        versionName = "0.1.0"
+        versionCode = 2
+        versionName = "1.0.0"
     }
 
     // A fixed debug key: CI otherwise generates a new one per run, and Android refuses to update an

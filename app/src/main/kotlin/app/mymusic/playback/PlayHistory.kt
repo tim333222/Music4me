@@ -63,7 +63,7 @@ class PlayHistory(private val container: AppContainer, private val player: Playe
         container.appScope.launch {
             container.db.user().insertListeningEvent(event)
             container.brain.tasteChanged()
-            if (fullListen) {
+            if (fullListen && container.prefs.scrobble) {
                 val config = container.config() ?: return@launch
                 runCatching {
                     container.client(config).call("scrobble", listOf("id" to id, "submission" to "true", "time" to "$started"))

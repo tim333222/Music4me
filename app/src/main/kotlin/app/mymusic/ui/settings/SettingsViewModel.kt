@@ -1,0 +1,162 @@
+package app.mymusic.ui.settings
+
+import android.app.Application
+import android.content.Intent
+import android.net.Uri
+import androidx.lifecycle.AndroidViewModel
+import androidx.lifecycle.viewModelScope
+import app.mymusic.MyMusicApp
+import app.mymusic.backup.AutoBackupWorker
+import app.mymusic.data.settings.AppPrefs
+import app.mymusic.data.settings.ServerConfig
+import app.mymusic.data.settings.SyncSummary
+import app.mymusic.data.sync.LibrarySync
+import app.mymusic.data.sync.SyncWorker
+import app.mymusic.diagnostics.CrashReporter
+import app.mymusic.subsonic.SubsonicException
+import coil3.SingletonImageLoader
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.SharingStarted
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.stateIn
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+import java.io.File
+
+class SettingsViewModel(private val app: Application) : AndroidViewModel(app) {
+    private val container = (app as MyMusicApp).container
+    private val settings = container.settings
+
+    val prefs: StateFlow<AppPrefs> = settings.prefs.stateIn(viewModelScope, SharingStarted.Eagerly, AppPrefs())
+    val config: StateFlow<ServerConfig?> = settings.config.stateIn(viewModelScope, SharingStarted.Eagerly, null)
+    val lastSync: StateFlow<SyncSummary?> = settings.lastSync.stateIn(viewModelScope, SharingStarted.Eagerly, null)
+    val wifiOnly: StateFlow<Boolean> = settings.wifiOnlyDownloads.stateIn(viewModelScope, SharingStarted.Eagerly, true)
+    val historyCount: StateFlow<Int> = container.db.user().listeningEventCount().stateIn(viewModelScope, SharingStarted.Eagerly, 0)
+    val downloads = container.downloads.snapshot
+
+    val busy = MutableStateFlow(false)
+    val message = MutableStateFlow<String?>(null)
+    val cacheBytes = MutableStateFlow(0L)
+    val crashReport = MutableStateFlow(CrashReporter.read(app))
+
+    val version: String = runCatching { app.packageManager.getPackageInfo(app.packageName, 0).versionName }.getOrNull() ?: "?"
+
+    init { refreshCacheSize() }
+
+    fun update(change: (AppPrefs) -> AppPrefs) = viewModelScope.launch {
+        val before = settings.currentPrefs()
+        settings.updatePrefs(change)
+        val after = settings.currentPrefs()
+        if (after.autoSyncHours != before.autoSyncHours) SyncWorker.schedule(app, after.autoSyncHours)
+        if (after.autoBackup != before.autoBackup) AutoBackupWorker.schedule(app, if (after.autoBackupFolder == null) "off" else after.autoBackup)
+        if (after.useHistory != before.useHistory) container.brain.tasteChanged()
+    }
+
+    fun setWifiOnly(v: Boolean) = viewModelScope.launch { settings.setWifiOnlyDownloads(v); container.downloads.setWifiOnly(v) }
+
+    fun testConnection() = work("Verbindung wird getestet …") {
+        val c = settings.current() ?: return@work "Kein Server eingerichtet"
+        try {
+            val caps = container.client(c).probe()
+            "Verbunden ✓ ${caps.serverType ?: "Server"} · API ${caps.apiVersion}"
+        } catch (e: SubsonicException) { "Keine Verbindung: ${e.message}" }
+    }
+
+    fun syncNow() { SyncWorker.start(app); message.value = "Bibliothek wird aktualisiert …" }
+
+    fun rebuildArtists() = work("Künstler werden neu berechnet …") {
+        LibrarySync(container.db, null).resolveArtists()
+        settings.setDerivedVersion(LibrarySync.DERIVED_VERSION)
+        container.brain.catalogChanged()
+        "Künstler neu berechnet ✓"
+    }
+
+    fun clearHistory() = work("Hörverlauf wird gelöscht …") {
+        container.db.user().deleteListeningEvents()
+        container.brain.tasteChanged()
+        "Hörverlauf gelöscht"
+    }
+
+    fun clearCaches() = work("Zwischenspeicher wird geleert …") {
+        withContext(Dispatchers.IO) {
+            File(app.filesDir, "lyrics").deleteRecursively()
+            File(app.cacheDir, "covers").deleteRecursively()
+            SingletonImageLoader.get(app).let { it.diskCache?.clear(); it.memoryCache?.clear() }
+        }
+        refreshCacheSize()
+        "Zwischenspeicher geleert (Songtexte und Cover werden bei Bedarf neu geladen)"
+    }
+
+    fun refreshCacheSize() = viewModelScope.launch {
+        cacheBytes.value = withContext(Dispatchers.IO) {
+            listOf(File(app.filesDir, "lyrics"), File(app.cacheDir, "covers"), File(app.cacheDir, "image_cache"))
+                .sumOf { d -> d.walkTopDown().filter { it.isFile }.sumOf { it.length() } }
+        }
+    }
+
+    /** Removes the server, its credentials and every local copy of the library. */
+    fun removeServerAndData() = work("Alle Daten werden gelöscht …") {
+        runCatching { container.offline.removeAll() }
+        withContext(Dispatchers.IO) {
+            container.db.clearAllTables()
+            File(app.filesDir, "lyrics").deleteRecursively()
+            File(app.cacheDir, "covers").deleteRecursively()
+        }
+        SyncWorker.schedule(app, 0)
+        AutoBackupWorker.schedule(app, "off")
+        settings.clearSyncState()
+        settings.forgetServer()
+        container.brain.catalogChanged()
+        "Server entfernt"
+    }
+
+    // ---------------------------------------------------------------- backup
+
+    fun exportTo(uri: Uri) = work("Sicherung wird erstellt …") {
+        val s = app.contentResolver.openOutputStream(uri)?.use { container.backup.export(it) } ?: return@work "Datei konnte nicht geschrieben werden"
+        settings.updatePrefs { it.copy(lastBackupAtMs = System.currentTimeMillis(), lastBackupError = null) }
+        "Gesichert ✓ ${s.events} Hörereignisse, ${s.overrides} Korrekturen, ${s.rules} Offline-Regeln"
+    }
+
+    fun restoreFrom(uri: Uri) = work("Sicherung wird eingespielt …") {
+        try {
+            val r = app.contentResolver.openInputStream(uri)?.use { container.backup.restore(it) } ?: return@work "Datei konnte nicht gelesen werden"
+            "Wiederhergestellt ✓ ${r.addedEvents} neue Hörereignisse, ${r.addedOverrides} Korrekturen, ${r.rules} Offline-Regeln" +
+                if (r.serverPrefilled) " – Server-Adresse übernommen, bitte nur das Passwort eingeben." else ""
+        } catch (e: Exception) {
+            "Wiederherstellen fehlgeschlagen: ${e.message ?: e.javaClass.simpleName}"
+        }
+    }
+
+    fun setAutoBackupFolder(uri: Uri) = viewModelScope.launch {
+        runCatching {
+            app.contentResolver.takePersistableUriPermission(uri, Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_GRANT_WRITE_URI_PERMISSION)
+        }
+        settings.updatePrefs { it.copy(autoBackupFolder = uri.toString(), autoBackup = if (it.autoBackup == "off") "weekly" else it.autoBackup) }
+        AutoBackupWorker.schedule(app, settings.currentPrefs().autoBackup)
+        backupToFolderNow()
+    }
+
+    fun backupToFolderNow() = work("Sicherung wird in den Ordner geschrieben …") {
+        val folder = settings.currentPrefs().autoBackupFolder ?: return@work "Kein Ordner gewählt"
+        try {
+            val s = container.backup.exportToFolder(Uri.parse(folder))
+            settings.updatePrefs { it.copy(lastBackupAtMs = System.currentTimeMillis(), lastBackupError = null) }
+            "Gesichert ✓ (${s.events} Hörereignisse) – die letzten 7 Sicherungen bleiben erhalten"
+        } catch (e: Exception) {
+            settings.updatePrefs { it.copy(lastBackupError = e.message) }
+            "Sicherung fehlgeschlagen: ${e.message ?: e.javaClass.simpleName}"
+        }
+    }
+
+    fun clearCrashReport() { CrashReporter.clear(app); crashReport.value = null }
+
+    private fun work(progress: String, block: suspend () -> String) = viewModelScope.launch {
+        busy.value = true
+        message.value = progress
+        message.value = try { block() } catch (e: kotlinx.coroutines.CancellationException) { throw e } catch (e: Throwable) {
+            "Fehler: ${e.message ?: e.javaClass.simpleName}"
+        } finally { busy.value = false }
+    }
+}

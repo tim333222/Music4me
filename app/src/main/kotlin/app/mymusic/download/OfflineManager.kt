@@ -66,7 +66,7 @@ class OfflineManager(private val context: Context, private val container: AppCon
         withContext(Dispatchers.Main) {
             (toRemove + refresh).forEach { m.removeDownload(it) }
             (toAdd + refresh).forEachIndexed { i, id ->
-                m.addDownload(DownloadRequest.Builder(id, AppContainer.trackUri(id)).build())
+                m.addDownload(DownloadRequest.Builder(id, AppContainer.downloadUri(id)).setCustomCacheKey(AppContainer.trackUri(id).toString()).build())
                 if (i % 500 == 499) yield() // keep the UI responsive while queuing a whole library
             }
         }

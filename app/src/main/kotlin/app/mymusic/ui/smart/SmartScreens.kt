@@ -113,6 +113,7 @@ fun HomeScreen(smart: SmartViewModel, currentTrackId: () -> String?, open: (Stri
             Row(Modifier.padding(start = 16.dp, end = 8.dp, top = 8.dp), verticalAlignment = Alignment.CenterVertically) {
                 Text(greeting(), style = MaterialTheme.typography.headlineMedium, modifier = Modifier.weight(1f))
                 IconButton(onClick = { open("search") }) { Icon(AppIcons.Search, "Suchen") }
+                IconButton(onClick = { open("settings") }) { Icon(AppIcons.Settings, "Einstellungen") }
             }
         }
         item {
@@ -224,6 +225,7 @@ fun MixScreen(smart: SmartViewModel, onBack: () -> Unit, onPlay: Play) {
     val m by smart.mix.collectAsStateWithLifecycle()
     val busy by smart.busy.collectAsStateWithLifecycle()
     val failure by smart.djMessage.collectAsStateWithLifecycle()
+    val showReasons = app.mymusic.ui.theme.LocalAppPrefs.current.showReasons
     val saveMessage by smart.saveMessage.collectAsStateWithLifecycle()
     var saving by remember { mutableStateOf(false) }
     val mix = m
@@ -289,7 +291,7 @@ fun MixScreen(smart: SmartViewModel, onBack: () -> Unit, onPlay: Play) {
             saveMessage?.let { Text(it, color = MaterialTheme.colorScheme.primary, style = MaterialTheme.typography.bodyMedium, modifier = Modifier.padding(horizontal = 16.dp, vertical = 6.dp)) }
         }
         itemsIndexed(mix.tracks, key = { i, t -> "$i-${t.id}" }) { i, t ->
-            SmartTrackRow(t, reason = mix.playlist.trackReasons[t.id]?.take(2)?.joinToString(" · ")) { onPlay(mix.tracks, i, false) }
+            SmartTrackRow(t, reason = if (showReasons) mix.playlist.trackReasons[t.id]?.take(2)?.joinToString(" · ") else null) { onPlay(mix.tracks, i, false) }
         }
         item { Spacer(Modifier.height(24.dp)) }
     }

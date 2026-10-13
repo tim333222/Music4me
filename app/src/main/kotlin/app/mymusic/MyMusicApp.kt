@@ -42,7 +42,7 @@ class MyMusicApp : Application(), SingletonImageLoader.Factory {
 }
 
 /** Simple manual dependency container: one database, one settings store, clients built from settings. */
-class AppContainer(context: Context) {
+class AppContainer(private val context: Context) {
     val db: MusicDatabase = MusicDatabase.create(context)
     val settings = ServerSettings(context)
     val appScope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
@@ -50,12 +50,16 @@ class AppContainer(context: Context) {
     val offline: app.mymusic.download.OfflineManager by lazy { app.mymusic.download.OfflineManager(context, this) }
     val brain: app.mymusic.brain.Brain by lazy { app.mymusic.brain.Brain(this) }
     val lyrics: app.mymusic.lyrics.LyricsRepository by lazy { app.mymusic.lyrics.LyricsRepository(context, this) }
+    val backup: app.mymusic.backup.BackupManager by lazy { app.mymusic.backup.BackupManager(context, this) }
 
     @Volatile private var cachedConfig: ServerConfig? = null
+    @Volatile var prefs: app.mymusic.data.settings.AppPrefs = app.mymusic.data.settings.AppPrefs()
+        private set
     @Volatile private var cachedHttp: Pair<String?, OkHttpClient>? = null
 
     init {
         appScope.launch { settings.config.collect { cachedConfig = it } }
+        appScope.launch { settings.prefs.collect { prefs = it } }
     }
 
     /** Current server config; usable from player loader threads (blocks only on the very first call). */
@@ -83,14 +87,25 @@ class AppContainer(context: Context) {
         val c = config() ?: return null
         val id = uri.lastPathSegment ?: return null
         return when (uri.host) {
-            "track" -> requests(c).url("stream", listOf("id" to id))
+            "track" -> {
+                // Downloads (?dl=1) use the download quality; streaming depends on Wi-Fi vs. mobile data.
+                val quality = if (uri.getQueryParameter("dl") == "1") prefs.downloadQuality
+                else if (isMetered()) prefs.streamQualityMobile else prefs.streamQualityWifi
+                val q = if (quality == "original") emptyList() else listOf("format" to "mp3", "maxBitRate" to quality)
+                requests(c).url("stream", listOf("id" to id) + q)
+            }
             "cover" -> requests(c).url("getCoverArt", listOf("id" to id, "size" to (uri.getQueryParameter("size") ?: "600")))
             else -> null
         }
     }
 
+    private fun isMetered(): Boolean =
+        runCatching { context.getSystemService(android.net.ConnectivityManager::class.java)?.isActiveNetworkMetered }.getOrNull() ?: false
+
     companion object {
         const val SCHEME = "mymusic"
+        /** Download source URI; the cache key stays [trackUri] so playback finds the offline copy. */
+        fun downloadUri(id: String): Uri = Uri.parse("$SCHEME://track/${Uri.encode(id)}?dl=1")
         fun trackUri(id: String): Uri = Uri.parse("$SCHEME://track/${Uri.encode(id)}")
         fun coverUri(id: String, size: Int = 600): Uri = Uri.parse("$SCHEME://cover/${Uri.encode(id)}?size=$size")
         const val COVER_AUTHORITY = "app.mymusic.covers"

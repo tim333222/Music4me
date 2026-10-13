@@ -63,7 +63,9 @@ class MainActivity : ComponentActivity() {
         enableEdgeToEdge()
         val container = (application as MyMusicApp).container
         setContent {
-            MyMusicTheme {
+            val prefs by container.settings.prefs.collectAsStateWithLifecycle(initialValue = app.mymusic.data.settings.AppPrefs())
+            MyMusicTheme(mode = prefs.themeMode, dynamic = prefs.dynamicColor) {
+              androidx.compose.runtime.CompositionLocalProvider(app.mymusic.ui.theme.LocalAppPrefs provides prefs) {
                 // One surface under everything: guarantees readable default text/icon colours in light AND dark mode.
                 Surface(Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
                     CrashNotice()
@@ -75,6 +77,7 @@ class MainActivity : ComponentActivity() {
                         true -> MainUi()
                     }
                 }
+              }
             }
         }
     }
@@ -134,12 +137,19 @@ private fun MainUi() {
                         Section.entries.forEach { s ->
                             NavigationRailItem(selected = s == section, onClick = { select(s) }, icon = { Icon(s.icon, null) }, label = { Text(s.label) })
                         }
+                        Spacer(Modifier.weight(1f))
+                        NavigationRailItem(selected = stack.lastOrNull() == "settings", onClick = { open("settings") },
+                            icon = { Icon(app.mymusic.ui.components.AppIcons.Settings, null) }, label = { Text("Einstellungen") })
                     }
                 }
                 Column(Modifier.weight(1f).fillMaxSize()) {
                     Box(Modifier.weight(1f).fillMaxWidth()) {
                         val top = stack.lastOrNull()
-                        if (twoPane) {
+                        if (top == "settings") {
+                            app.mymusic.ui.settings.SettingsScreen(onBack = back, onEditServer = { open("setup") })
+                        } else if (top == "setup") {
+                            SetupScreen(onBack = back)
+                        } else if (twoPane) {
                             Row(Modifier.fillMaxSize()) {
                                 Box(Modifier.weight(0.42f).fillMaxSize()) { SectionScreen(section, library, smart, currentTrackId, open = { stackRaw = it }, onPlay = play) }
                                 VerticalDivider()

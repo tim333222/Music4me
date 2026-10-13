@@ -44,6 +44,18 @@ class SyncWorker(context: Context, params: WorkerParameters) : CoroutineWorker(c
         const val KEY_ERROR = "error"
         const val KEY_DETAILS = "details"
 
+        private const val PERIODIC = "library-sync-periodic"
+
+        /** Background refresh every [hours] (0 = off). Runs only on unmetered networks while not low on battery. */
+        fun schedule(context: Context, hours: Int) {
+            val wm = WorkManager.getInstance(context)
+            if (hours <= 0) { wm.cancelUniqueWork(PERIODIC); return }
+            val req = androidx.work.PeriodicWorkRequestBuilder<SyncWorker>(hours.toLong(), java.util.concurrent.TimeUnit.HOURS)
+                .setConstraints(Constraints.Builder().setRequiredNetworkType(NetworkType.UNMETERED).setRequiresBatteryNotLow(true).build())
+                .build()
+            wm.enqueueUniquePeriodicWork(PERIODIC, androidx.work.ExistingPeriodicWorkPolicy.UPDATE, req)
+        }
+
         fun start(context: Context) {
             val req = OneTimeWorkRequestBuilder<SyncWorker>()
                 .setConstraints(Constraints.Builder().setRequiredNetworkType(NetworkType.CONNECTED).build())

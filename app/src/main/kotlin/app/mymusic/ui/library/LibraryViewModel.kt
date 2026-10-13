@@ -86,6 +86,12 @@ class LibraryViewModel(private val app: Application) : AndroidViewModel(app) {
                 } finally { rebuilding.value = false }
             }
         }
+        // Keep background jobs in line with the settings (idempotent).
+        viewModelScope.launch {
+            val p = container.settings.currentPrefs()
+            SyncWorker.schedule(app, p.autoSyncHours)
+            app.mymusic.backup.AutoBackupWorker.schedule(app, if (p.autoBackupFolder == null) "off" else p.autoBackup)
+        }
         // Bring up the download manager (resumes unfinished downloads) with the saved network rule.
         viewModelScope.launch {
             container.downloads.setWifiOnly(container.settings.wifiOnlyDownloads.first())

@@ -1,0 +1,322 @@
+package app.mymusic.ui.settings
+
+import androidx.activity.compose.BackHandler
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.selection.selectable
+import androidx.compose.foundation.text.selection.SelectionContainer
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.LinearProgressIndicator
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.RadioButton
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Switch
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.text.font.FontFamily
+import androidx.compose.ui.unit.dp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.lifecycle.viewmodel.compose.viewModel
+import app.mymusic.backup.BackupManager
+import app.mymusic.ui.components.AppIcons
+import java.text.DateFormat
+import java.util.Date
+
+private val qualities = listOf(
+    "original" to "Original (unverändert, beste Qualität)",
+    "320" to "Sehr hoch – 320 kbit/s",
+    "256" to "Hoch – 256 kbit/s",
+    "192" to "Mittel – 192 kbit/s",
+    "128" to "Sparsam – 128 kbit/s",
+    "96" to "Sehr sparsam – 96 kbit/s",
+)
+private fun qualityLabel(q: String) = qualities.firstOrNull { it.first == q }?.second ?: q
+
+private fun bytes(b: Long): String = when {
+    b >= 1L shl 30 -> "%.1f GB".format(b / (1L shl 30).toDouble())
+    b >= 1L shl 20 -> "%.0f MB".format(b / (1L shl 20).toDouble())
+    else -> "${b / 1024} KB"
+}
+
+private fun date(ms: Long) = DateFormat.getDateTimeInstance(DateFormat.MEDIUM, DateFormat.SHORT).format(Date(ms))
+
+@Composable
+fun SettingsScreen(onBack: () -> Unit, onEditServer: () -> Unit, vm: SettingsViewModel = viewModel()) {
+    BackHandler(onBack = onBack)
+    val prefs by vm.prefs.collectAsStateWithLifecycle()
+    val config by vm.config.collectAsStateWithLifecycle()
+    val lastSync by vm.lastSync.collectAsStateWithLifecycle()
+    val wifiOnly by vm.wifiOnly.collectAsStateWithLifecycle()
+    val history by vm.historyCount.collectAsStateWithLifecycle()
+    val downloads by vm.downloads.collectAsStateWithLifecycle()
+    val busy by vm.busy.collectAsStateWithLifecycle()
+    val message by vm.message.collectAsStateWithLifecycle()
+    val cache by vm.cacheBytes.collectAsStateWithLifecycle()
+    val crash by vm.crashReport.collectAsStateWithLifecycle()
+
+    var choice by remember { mutableStateOf<ChoiceDialog?>(null) }
+    var confirm by remember { mutableStateOf<ConfirmDialog?>(null) }
+    var showCrash by remember { mutableStateOf(false) }
+    var showLicenses by remember { mutableStateOf(false) }
+
+    val exportLauncher = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("application/gzip")) { uri -> uri?.let(vm::exportTo) }
+    val restoreLauncher = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri -> uri?.let(vm::restoreFrom) }
+    val folderLauncher = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocumentTree()) { uri -> uri?.let(vm::setAutoBackupFolder) }
+
+    LaunchedEffect(message, busy) { if (message != null && !busy) { kotlinx.coroutines.delay(5000); vm.message.value = null } }
+
+    choice?.let { c ->
+        AlertDialog(
+            onDismissRequest = { choice = null },
+            title = { Text(c.title) },
+            text = {
+                Column(Modifier.verticalScroll(rememberScrollState())) {
+                    c.hint?.let { Text(it, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(bottom = 8.dp)) }
+                    c.options.forEach { (value, label) ->
+                        Row(
+                            Modifier.fillMaxWidth().selectable(selected = value == c.current, onClick = { c.onSelect(value); choice = null }).padding(vertical = 6.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            RadioButton(selected = value == c.current, onClick = null)
+                            Text(label, modifier = Modifier.padding(start = 12.dp))
+                        }
+                    }
+                }
+            },
+            confirmButton = { TextButton(onClick = { choice = null }) { Text("Schließen") } },
+        )
+    }
+    confirm?.let { c ->
+        AlertDialog(
+            onDismissRequest = { confirm = null },
+            title = { Text(c.title) },
+            text = { Text(c.text) },
+            confirmButton = { TextButton(onClick = { confirm = null; c.onConfirm() }) { Text(c.action, color = MaterialTheme.colorScheme.error) } },
+            dismissButton = { TextButton(onClick = { confirm = null }) { Text("Abbrechen") } },
+        )
+    }
+    if (showCrash && crash != null) {
+        AlertDialog(
+            onDismissRequest = { showCrash = false },
+            title = { Text("Letzter Absturzbericht") },
+            text = { Column(Modifier.heightIn(max = 360.dp).verticalScroll(rememberScrollState())) { SelectionContainer { Text(crash!!, fontFamily = FontFamily.Monospace, style = MaterialTheme.typography.bodySmall) } } },
+            confirmButton = { TextButton(onClick = { vm.clearCrashReport(); showCrash = false }) { Text("Löschen") } },
+            dismissButton = { TextButton(onClick = { showCrash = false }) { Text("Schließen") } },
+        )
+    }
+    if (showLicenses) {
+        AlertDialog(
+            onDismissRequest = { showLicenses = false },
+            title = { Text("Verwendete Open-Source-Software") },
+            text = {
+                Text(
+                    "Kotlin, Kotlin Coroutines · AndroidX (Jetpack Compose, Material 3, Room, WorkManager, DataStore, Lifecycle, Activity) · " +
+                        "AndroidX Media3 (ExoPlayer, Session, OkHttp) · OkHttp · Coil – alle unter der Apache-Lizenz 2.0.\n\n" +
+                        "Die Symbole folgen den Material-Icons (Apache 2.0). Logo und Design sind eigene Werke.",
+                    style = MaterialTheme.typography.bodyMedium,
+                )
+            },
+            confirmButton = { TextButton(onClick = { showLicenses = false }) { Text("OK") } },
+        )
+    }
+
+    Column(Modifier.fillMaxSize().statusBarsPadding()) {
+        Row(Modifier.padding(start = 4.dp, end = 16.dp, top = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+            IconButton(onClick = onBack) { Icon(AppIcons.Back, "Zurück") }
+            Text("Einstellungen", style = MaterialTheme.typography.headlineMedium)
+        }
+        if (busy) LinearProgressIndicator(Modifier.fillMaxWidth())
+        message?.let {
+            Surface(color = MaterialTheme.colorScheme.secondaryContainer, shape = MaterialTheme.shapes.medium, modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 6.dp)) {
+                Text(it, color = MaterialTheme.colorScheme.onSecondaryContainer, modifier = Modifier.padding(12.dp))
+            }
+        }
+        LazyColumn(Modifier.fillMaxSize().widthIn(max = 720.dp)) {
+            // ------------------------------------------------ server
+            item { Header("Server") }
+            item {
+                Info("Verbunden mit", config?.let { "${it.baseUrl} · ${it.username}" + (if (it.insecureHttp) " · unverschlüsselt (HTTP)" else "") + (if (it.trustedFingerprint != null) " · eigenes Zertifikat" else "") } ?: "–")
+            }
+            item { Action("Verbindung testen", "Prüft Erreichbarkeit und Fähigkeiten des Servers", onClick = { vm.testConnection() }) }
+            item { Action("Zugangsdaten ändern", "Adresse, Benutzername oder Passwort", onClick = onEditServer) }
+
+            // ------------------------------------------------ library
+            item { Header("Bibliothek") }
+            item {
+                Action("Jetzt aktualisieren", lastSync?.let { "Zuletzt: ${date(it.lastSyncAtMs)} · ${it.tracks} Titel · ${it.artists} Künstler" } ?: "Noch nie synchronisiert", onClick = { vm.syncNow() })
+            }
+            item {
+                val label = when (prefs.autoSyncHours) { 0 -> "Aus"; 6 -> "Alle 6 Stunden"; 12 -> "Alle 12 Stunden"; 24 -> "Täglich"; 168 -> "Wöchentlich"; else -> "Alle ${prefs.autoSyncHours} h" }
+                Action("Automatisch aktualisieren", "$label · nur im WLAN und bei ausreichend Akku") {
+                    choice = ChoiceDialog("Automatisch aktualisieren", prefs.autoSyncHours.toString(),
+                        listOf("0" to "Aus", "6" to "Alle 6 Stunden", "12" to "Alle 12 Stunden", "24" to "Täglich", "168" to "Wöchentlich"),
+                        hint = "Neue Titel und Änderungen auf dem Server werden im Hintergrund übernommen; Offline-Musik wird dabei mit abgeglichen.") { v -> vm.update { it.copy(autoSyncHours = v.toInt()) } }
+                }
+            }
+            item { Action("Künstler neu berechnen", "Erkennung und Sortierung lokal neu aufbauen (ohne Netz)", onClick = { vm.rebuildArtists() }) }
+
+            // ------------------------------------------------ playback
+            item { Header("Wiedergabe") }
+            item {
+                Action("Streaming-Qualität im WLAN", qualityLabel(prefs.streamQualityWifi)) {
+                    choice = ChoiceDialog("Streaming-Qualität im WLAN", prefs.streamQualityWifi, qualities, hint = transcodeHint) { v -> vm.update { it.copy(streamQualityWifi = v) } }
+                }
+            }
+            item {
+                Action("Streaming-Qualität über Mobilfunk", qualityLabel(prefs.streamQualityMobile)) {
+                    choice = ChoiceDialog("Streaming-Qualität über Mobilfunk", prefs.streamQualityMobile, qualities, hint = transcodeHint) { v -> vm.update { it.copy(streamQualityMobile = v) } }
+                }
+            }
+            item { Toggle("Wiedergaben an den Server melden", "Hält die Wiedergabezähler in Navidrome aktuell (Scrobbeln)", prefs.scrobble) { v -> vm.update { it.copy(scrobble = v) } } }
+            item { Info("Lückenlose Wiedergabe", "Immer aktiv – Alben wie Live-Mitschnitte laufen ohne Pause durch") }
+
+            // ------------------------------------------------ downloads
+            item { Header("Offline & Downloads") }
+            item { Info("Auf dem Gerät", "${downloads.completed} Titel · ${bytes(downloads.bytesOnDevice)}" + if (downloads.pending > 0) " · ${downloads.pending} werden geladen" else "") }
+            item { Toggle("Nur über WLAN laden", "Schont dein Datenvolumen", wifiOnly) { vm.setWifiOnly(it) } }
+            item {
+                Action("Download-Qualität", qualityLabel(prefs.downloadQuality)) {
+                    choice = ChoiceDialog("Download-Qualität", prefs.downloadQuality, qualities,
+                        hint = "Gilt für neue Downloads. Kleinere Qualität spart viel Speicher. $transcodeHint") { v -> vm.update { it.copy(downloadQuality = v) } }
+                }
+            }
+
+            // ------------------------------------------------ appearance
+            item { Header("Darstellung") }
+            item {
+                val label = when (prefs.themeMode) { "light" -> "Hell"; "dark" -> "Dunkel"; else -> "Wie das System" }
+                Action("Design", label) {
+                    choice = ChoiceDialog("Design", prefs.themeMode, listOf("system" to "Wie das System", "light" to "Hell", "dark" to "Dunkel")) { v -> vm.update { it.copy(themeMode = v) } }
+                }
+            }
+            if (android.os.Build.VERSION.SDK_INT >= 31) item {
+                Toggle("Farben vom Hintergrundbild", "Material You statt der MyMusic-Farben", prefs.dynamicColor) { v -> vm.update { it.copy(dynamicColor = v) } }
+            }
+            item { Toggle("Große Songtexte", "Bessere Lesbarkeit, z. B. im Auto-Halter", prefs.lyricsLarge) { v -> vm.update { it.copy(lyricsLarge = v) } } }
+            item { Toggle("Begründungen in Mixen zeigen", "Warum ist ein Titel im Mix? z. B. „früher 8× gehört“", prefs.showReasons) { v -> vm.update { it.copy(showReasons = v) } } }
+
+            // ------------------------------------------------ intelligence & privacy
+            item { Header("Intelligenz & Privatsphäre") }
+            item { Info("Alles bleibt auf deinem Gerät", "Empfehlungen, DJ und Suche laufen offline. Es werden keine Daten an Dritte gesendet; es gibt keine Werbung und kein Tracking.") }
+            item { Toggle("Hörverlauf für Empfehlungen nutzen", "$history Hörereignisse gespeichert", prefs.useHistory) { v -> vm.update { it.copy(useHistory = v) } } }
+            item {
+                Danger("Hörverlauf löschen", "Empfehlungen starten danach wieder bei null") {
+                    confirm = ConfirmDialog("Hörverlauf löschen?", "Alle $history Hörereignisse werden gelöscht. Tipp: Vorher eine Sicherung erstellen.", "Löschen") { vm.clearHistory() }
+                }
+            }
+            item { Action("Zwischenspeicher leeren", "Songtexte & Cover · ${bytes(cache)} · Offline-Musik bleibt erhalten", onClick = { vm.clearCaches() }) }
+
+            // ------------------------------------------------ backup
+            item { Header("Datensicherung") }
+            item {
+                Info("Was gesichert wird", "Hörverlauf, Künstler-Korrekturen, Offline-Auswahl und alle Einstellungen – ohne Passwort. " +
+                    (if (prefs.lastBackupAtMs > 0) "Letzte Sicherung: ${date(prefs.lastBackupAtMs)}." else "Noch keine Sicherung.") +
+                    (prefs.lastBackupError?.let { " Letzter Fehler: $it" } ?: ""))
+            }
+            item { Action("Jetzt sichern …", "Datei speichern, z. B. in Downloads, Google Drive oder auf deinem NAS") { exportLauncher.launch(BackupManager.suggestedName()) } }
+            item { Action("Sicherung wiederherstellen …", "Führt zusammen – nichts Bestehendes wird gelöscht") { restoreLauncher.launch(arrayOf("*/*")) } }
+            item {
+                val mode = when (prefs.autoBackup) { "daily" -> "Täglich"; "weekly" -> "Wöchentlich"; else -> "Aus" }
+                Action("Automatische Sicherung", if (prefs.autoBackupFolder == null) "Aus – tippe, um einen Ordner zu wählen" else "$mode · die letzten 7 bleiben erhalten") {
+                    if (prefs.autoBackupFolder == null) folderLauncher.launch(null)
+                    else choice = ChoiceDialog("Automatische Sicherung", prefs.autoBackup, listOf("off" to "Aus", "daily" to "Täglich", "weekly" to "Wöchentlich")) { v -> vm.update { it.copy(autoBackup = v) } }
+                }
+            }
+            if (prefs.autoBackupFolder != null) {
+                item { Action("Sicherungsordner ändern", prefs.autoBackupFolder?.let { Uri_decode(it) } ?: "") { folderLauncher.launch(null) } }
+                item { Action("Jetzt in den Ordner sichern", null, onClick = { vm.backupToFolderNow() }) }
+            }
+
+            // ------------------------------------------------ about
+            item { Header("Über MyMusic") }
+            item { Info("Version", "${vm.version} · Kotlin · Jetpack Compose · Media3") }
+            if (crash != null) item { Action("Letzten Absturzbericht anzeigen", "Zum Kopieren und Weiterleiten") { showCrash = true } }
+            item { Action("Open-Source-Lizenzen", null) { showLicenses = true } }
+
+            // ------------------------------------------------ danger zone
+            item { Header("Gefahrenzone") }
+            item {
+                Danger("Server entfernen & alle Daten löschen", "Zugangsdaten, Bibliothek, Hörverlauf, Offline-Musik") {
+                    confirm = ConfirmDialog(
+                        "Wirklich alles löschen?",
+                        "Zugangsdaten, Bibliothek, Hörverlauf, Korrekturen und alle Offline-Titel werden von diesem Gerät gelöscht. Auf deinem Server bleibt alles erhalten. Tipp: Vorher „Jetzt sichern“.",
+                        "Alles löschen",
+                    ) { vm.removeServerAndData() }
+                }
+            }
+            item { Spacer(Modifier.height(32.dp)) }
+        }
+    }
+}
+
+private const val transcodeHint = "Gilt nur, wenn dein Server umwandeln kann (Navidrome mit ffmpeg). Bei umgewandelten Streams kann Vorspulen eingeschränkt sein."
+
+private fun Uri_decode(s: String) = runCatching { java.net.URLDecoder.decode(s.substringAfterLast("/"), "UTF-8") }.getOrDefault(s)
+
+private class ChoiceDialog(val title: String, val current: String, val options: List<Pair<String, String>>, val hint: String? = null, val onSelect: (String) -> Unit)
+private class ConfirmDialog(val title: String, val text: String, val action: String, val onConfirm: () -> Unit)
+
+@Composable
+private fun Header(text: String) {
+    Column {
+        HorizontalDivider(Modifier.padding(top = 12.dp), color = MaterialTheme.colorScheme.outlineVariant)
+        Text(text, style = MaterialTheme.typography.titleSmall, color = MaterialTheme.colorScheme.primary, modifier = Modifier.padding(start = 16.dp, top = 14.dp, bottom = 4.dp))
+    }
+}
+
+@Composable
+private fun Action(title: String, subtitle: String?, color: Color = Color.Unspecified, onClick: () -> Unit) {
+    Column(Modifier.fillMaxWidth().clickable(onClick = onClick).padding(horizontal = 16.dp, vertical = 12.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+        Text(title, style = MaterialTheme.typography.bodyLarge, color = if (color == Color.Unspecified) MaterialTheme.colorScheme.onSurface else color)
+        subtitle?.let { Text(it, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant) }
+    }
+}
+
+@Composable
+private fun Danger(title: String, subtitle: String?, onClick: () -> Unit) = Action(title, subtitle, MaterialTheme.colorScheme.error, onClick)
+
+@Composable
+private fun Info(title: String, text: String) {
+    Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 10.dp)) {
+        Text(title, style = MaterialTheme.typography.bodyLarge)
+        Text(text, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+    }
+}
+
+@Composable
+private fun Toggle(title: String, subtitle: String?, checked: Boolean, onChange: (Boolean) -> Unit) {
+    Row(Modifier.fillMaxWidth().clickable { onChange(!checked) }.padding(horizontal = 16.dp, vertical = 10.dp), verticalAlignment = Alignment.CenterVertically) {
+        Column(Modifier.weight(1f)) {
+            Text(title, style = MaterialTheme.typography.bodyLarge)
+            subtitle?.let { Text(it, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant) }
+        }
+        Switch(checked = checked, onCheckedChange = onChange)
+    }
+}

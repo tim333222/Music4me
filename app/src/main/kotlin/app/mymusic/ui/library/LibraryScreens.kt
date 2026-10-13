@@ -99,7 +99,7 @@ private fun minutes(sec: Int?): String? = sec?.let { if (it >= 3600) "%d h %02d 
 fun SectionScreen(section: Section, vm: LibraryViewModel, smart: SmartViewModel, currentTrackId: () -> String?, open: (String) -> Unit, onPlay: PlayAction) {
     if (section == Section.HOME) { HomeScreen(smart, currentTrackId, open, onPlay); return }
     Column(Modifier.fillMaxSize().statusBarsPadding()) {
-        LibraryHeader(vm, section.label)
+        LibraryHeader(vm, section.label, open)
         when (section) {
             Section.HOME -> {}
             Section.ARTISTS -> ArtistsList(vm, open)
@@ -111,7 +111,7 @@ fun SectionScreen(section: Section, vm: LibraryViewModel, smart: SmartViewModel,
 }
 
 @Composable
-private fun LibraryHeader(vm: LibraryViewModel, title: String) {
+private fun LibraryHeader(vm: LibraryViewModel, title: String, open: (String) -> Unit) {
     val sync by vm.sync.collectAsStateWithLifecycle()
     val summary by vm.lastSync.collectAsStateWithLifecycle()
     Column(Modifier.padding(start = 16.dp, end = 8.dp, top = 8.dp)) {
@@ -119,6 +119,7 @@ private fun LibraryHeader(vm: LibraryViewModel, title: String) {
             Text(title, style = MaterialTheme.typography.headlineMedium, modifier = Modifier.weight(1f))
             if (sync.running) CircularProgressIndicator(Modifier.size(22.dp).padding(end = 4.dp), strokeWidth = 2.dp)
             else IconButton(onClick = vm::startSync) { Icon(AppIcons.Refresh, "Bibliothek aktualisieren") }
+            IconButton(onClick = { open("settings") }) { Icon(AppIcons.Settings, "Einstellungen") }
         }
         val line = when {
             sync.running -> "${sync.phase}${sync.done?.let { " · $it" } ?: ""}"

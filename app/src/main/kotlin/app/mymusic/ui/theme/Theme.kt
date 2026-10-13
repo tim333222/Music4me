@@ -8,6 +8,7 @@ import androidx.compose.material3.Typography
 import androidx.compose.material3.darkColorScheme
 import androidx.compose.material3.lightColorScheme
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
@@ -57,10 +58,21 @@ private val AppShapes = Shapes(
     small = RoundedCornerShape(8.dp), medium = RoundedCornerShape(14.dp), large = RoundedCornerShape(22.dp),
 )
 
+/** User settings available everywhere in the UI (lyrics size, mix reasons, …). */
+val LocalAppPrefs = compositionLocalOf { app.mymusic.data.settings.AppPrefs() }
+
 @Composable
-fun MyMusicTheme(content: @Composable () -> Unit) {
+fun MyMusicTheme(mode: String = "system", dynamic: Boolean = false, content: @Composable () -> Unit) {
+    val dark = when (mode) { "light" -> false; "dark" -> true; else -> isSystemInDarkTheme() }
+    val context = androidx.compose.ui.platform.LocalContext.current
+    val scheme = when {
+        dynamic && android.os.Build.VERSION.SDK_INT >= 31 ->
+            if (dark) androidx.compose.material3.dynamicDarkColorScheme(context) else androidx.compose.material3.dynamicLightColorScheme(context)
+        dark -> Dark
+        else -> Light
+    }
     MaterialTheme(
-        colorScheme = if (isSystemInDarkTheme()) Dark else Light,
+        colorScheme = scheme,
         typography = AppTypography,
         shapes = AppShapes,
         content = content,

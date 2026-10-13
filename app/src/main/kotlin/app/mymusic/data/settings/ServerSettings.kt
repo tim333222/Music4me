@@ -29,6 +29,27 @@ data class ServerConfig(
     val legacyPasswordAuth: Boolean,
 )
 
+/** Everything the user can configure (besides the server). Defaults are the sensible choice for most people. */
+data class AppPrefs(
+    val themeMode: String = "system",          // system | light | dark
+    val dynamicColor: Boolean = false,          // Material You colours from the wallpaper (Android 12+)
+    val streamQualityWifi: String = "original", // original | 320 | 256 | 192 | 128 | 96
+    val streamQualityMobile: String = "original",
+    val downloadQuality: String = "original",
+    val autoSyncHours: Int = 24,                // 0 = off
+    val scrobble: Boolean = true,
+    val useHistory: Boolean = true,
+    val lyricsLarge: Boolean = false,
+    val showReasons: Boolean = true,
+    val autoBackup: String = "off",             // off | daily | weekly
+    val autoBackupFolder: String? = null,       // persisted SAF tree URI
+    val lastBackupAtMs: Long = 0,
+    val lastBackupError: String? = null,
+    /** Server address/user from a restored backup, offered on the setup screen. */
+    val pendingServerUrl: String? = null,
+    val pendingServerUser: String? = null,
+)
+
 data class SyncSummary(
     val lastSyncAtMs: Long,
     val tracks: Int,
@@ -60,6 +81,64 @@ class ServerSettings(private val context: Context) {
         val syncSuggestions = intPreferencesKey("sync_suggestions")
         val wifiOnly = booleanPreferencesKey("downloads_wifi_only")
         val derivedVersion = intPreferencesKey("derived_version")
+        val theme = stringPreferencesKey("p_theme")
+        val dynamic = booleanPreferencesKey("p_dynamic")
+        val qWifi = stringPreferencesKey("p_q_wifi")
+        val qMobile = stringPreferencesKey("p_q_mobile")
+        val qDownload = stringPreferencesKey("p_q_download")
+        val autoSync = intPreferencesKey("p_auto_sync_h")
+        val scrobble = booleanPreferencesKey("p_scrobble")
+        val useHistory = booleanPreferencesKey("p_use_history")
+        val lyricsLarge = booleanPreferencesKey("p_lyrics_large")
+        val showReasons = booleanPreferencesKey("p_show_reasons")
+        val autoBackup = stringPreferencesKey("p_auto_backup")
+        val autoBackupFolder = stringPreferencesKey("p_auto_backup_folder")
+        val lastBackup = longPreferencesKey("p_last_backup")
+        val lastBackupError = stringPreferencesKey("p_last_backup_error")
+        val pendingUrl = stringPreferencesKey("p_pending_url")
+        val pendingUser = stringPreferencesKey("p_pending_user")
+    }
+
+    val prefs: Flow<AppPrefs> = context.settings.data.map { p ->
+        val d = AppPrefs()
+        AppPrefs(
+            themeMode = p[K.theme] ?: d.themeMode, dynamicColor = p[K.dynamic] ?: d.dynamicColor,
+            streamQualityWifi = p[K.qWifi] ?: d.streamQualityWifi, streamQualityMobile = p[K.qMobile] ?: d.streamQualityMobile,
+            downloadQuality = p[K.qDownload] ?: d.downloadQuality, autoSyncHours = p[K.autoSync] ?: d.autoSyncHours,
+            scrobble = p[K.scrobble] ?: d.scrobble, useHistory = p[K.useHistory] ?: d.useHistory,
+            lyricsLarge = p[K.lyricsLarge] ?: d.lyricsLarge, showReasons = p[K.showReasons] ?: d.showReasons,
+            autoBackup = p[K.autoBackup] ?: d.autoBackup, autoBackupFolder = p[K.autoBackupFolder],
+            lastBackupAtMs = p[K.lastBackup] ?: 0, lastBackupError = p[K.lastBackupError],
+            pendingServerUrl = p[K.pendingUrl], pendingServerUser = p[K.pendingUser],
+        )
+    }
+
+    suspend fun currentPrefs(): AppPrefs = prefs.first()
+
+    suspend fun updatePrefs(change: (AppPrefs) -> AppPrefs) {
+        context.settings.edit { p ->
+            val d = AppPrefs()
+            val cur = AppPrefs(
+                p[K.theme] ?: d.themeMode, p[K.dynamic] ?: d.dynamicColor, p[K.qWifi] ?: d.streamQualityWifi, p[K.qMobile] ?: d.streamQualityMobile,
+                p[K.qDownload] ?: d.downloadQuality, p[K.autoSync] ?: d.autoSyncHours, p[K.scrobble] ?: d.scrobble, p[K.useHistory] ?: d.useHistory,
+                p[K.lyricsLarge] ?: d.lyricsLarge, p[K.showReasons] ?: d.showReasons, p[K.autoBackup] ?: d.autoBackup, p[K.autoBackupFolder],
+                p[K.lastBackup] ?: 0, p[K.lastBackupError], p[K.pendingUrl], p[K.pendingUser],
+            )
+            val n = change(cur)
+            p[K.theme] = n.themeMode; p[K.dynamic] = n.dynamicColor; p[K.qWifi] = n.streamQualityWifi; p[K.qMobile] = n.streamQualityMobile
+            p[K.qDownload] = n.downloadQuality; p[K.autoSync] = n.autoSyncHours; p[K.scrobble] = n.scrobble; p[K.useHistory] = n.useHistory
+            p[K.lyricsLarge] = n.lyricsLarge; p[K.showReasons] = n.showReasons; p[K.autoBackup] = n.autoBackup
+            if (n.autoBackupFolder != null) p[K.autoBackupFolder] = n.autoBackupFolder else p.remove(K.autoBackupFolder)
+            p[K.lastBackup] = n.lastBackupAtMs
+            if (n.lastBackupError != null) p[K.lastBackupError] = n.lastBackupError else p.remove(K.lastBackupError)
+            if (n.pendingServerUrl != null) p[K.pendingUrl] = n.pendingServerUrl else p.remove(K.pendingUrl)
+            if (n.pendingServerUser != null) p[K.pendingUser] = n.pendingServerUser else p.remove(K.pendingUser)
+        }
+    }
+
+    /** Clears the last sync summary (used when the server is removed). */
+    suspend fun clearSyncState() {
+        context.settings.edit { p -> listOf(K.syncAt, K.syncTracks, K.syncChanged, K.syncMissing, K.syncArtists, K.syncSuggestions).forEach { p.remove(it) }; p.remove(K.derivedVersion) }
     }
 
     suspend fun derivedVersion(): Int = context.settings.data.first()[K.derivedVersion] ?: 0

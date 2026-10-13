@@ -39,6 +39,7 @@ data class SetupUiState(
     val error: String? = null,
     val errorDetails: String? = null,
     val canSave: Boolean = false,
+    val prefilledFromBackup: Boolean = false,
 ) {
     val canTest: Boolean get() = !busy && url.isNotBlank() && username.isNotBlank() && password.isNotEmpty()
 }
@@ -50,11 +51,43 @@ class SetupViewModel(private val app: Application) : AndroidViewModel(app) {
     private val _state = MutableStateFlow(SetupUiState())
     val state: StateFlow<SetupUiState> = _state.asStateFlow()
 
-    fun save() {
+    init {
+        // Editing: start from the saved server. After restoring a backup: offer its address and user name.
+        viewModelScope.launch {
+            val settings = (app as MyMusicApp).container.settings
+            val current = settings.current()
+            val prefs = settings.currentPrefs()
+            if (current != null) {
+                _state.update { it.copy(url = current.baseUrl, username = current.username, password = current.password,
+                    allowHttp = current.insecureHttp, trustedFingerprint = current.trustedFingerprint) }
+            } else if (prefs.pendingServerUrl != null) {
+                _state.update { it.copy(url = prefs.pendingServerUrl, username = prefs.pendingServerUser ?: "", prefilledFromBackup = true,
+                    notice = "Aus deiner Sicherung übernommen – bitte nur noch das Passwort eingeben.") }
+            }
+        }
+    }
+
+    fun save(onDone: () -> Unit = {}) {
         val config = lastGood ?: return
         viewModelScope.launch {
-            (app as MyMusicApp).container.settings.save(config)
+            val container = (app as MyMusicApp).container
+            val previous = container.settings.current()
+            // A different server means a different library: drop the old catalogue (your history and settings stay).
+            if (previous != null && previous.baseUrl != config.baseUrl) {
+                kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+                    val db = container.db.openHelper.writableDatabase
+                    listOf("track", "album", "server_artist", "artist", "artist_name", "track_artist", "album_artist", "artist_suggestion", "playlist", "playlist_entry")
+                        .forEach { db.execSQL("DELETE FROM `$it`") }
+                }
+                runCatching { container.offline.removeAll() }
+                container.settings.clearSyncState()
+                container.brain.catalogChanged()
+            }
+            container.settings.save(config)
+            container.settings.updatePrefs { it.copy(pendingServerUrl = null, pendingServerUser = null) }
             SyncWorker.start(app)
+            _state.update { it.copy(canSave = false) }
+            onDone()
         }
     }
 

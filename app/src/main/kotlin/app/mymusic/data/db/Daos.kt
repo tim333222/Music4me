@@ -286,6 +286,15 @@ interface UserDao {
     @Query("SELECT * FROM listening_event")
     suspend fun allListeningEvents(): List<ListeningEventEntity>
 
+    @Insert
+    suspend fun insertListeningEvents(events: List<ListeningEventEntity>)
+
+    @Query("DELETE FROM listening_event")
+    suspend fun deleteListeningEvents()
+
+    @Query("SELECT COUNT(*) FROM listening_event")
+    fun listeningEventCount(): Flow<Int>
+
     @Query("SELECT trackId, COUNT(*) AS plays FROM listening_event WHERE skippedByUser = 0 GROUP BY trackId")
     suspend fun playsPerTrack(): List<TrackPlays>
 

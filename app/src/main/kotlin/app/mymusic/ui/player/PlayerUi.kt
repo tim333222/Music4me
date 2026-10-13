@@ -254,6 +254,7 @@ private fun LazyListScope.upNext(s: NowPlaying, vm: PlayerViewModel) {
 private fun LyricsPanel(vm: PlayerViewModel, s: NowPlaying) {
     val ui by vm.lyrics.collectAsStateWithLifecycle()
     val offset by vm.lyricsOffsetMs.collectAsStateWithLifecycle()
+    val large = app.mymusic.ui.theme.LocalAppPrefs.current.lyricsLarge
     when (val l = ui) {
         LyricsUi.Hidden, LyricsUi.Loading -> Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) { CircularProgressIndicator() }
         LyricsUi.None -> Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
@@ -287,7 +288,8 @@ private fun LyricsPanel(vm: PlayerViewModel, s: NowPlaying) {
                         }
                         Text(
                             line.text.ifBlank { "♪" },
-                            style = if (lyrics.synced) MaterialTheme.typography.headlineSmall else MaterialTheme.typography.titleMedium,
+                            style = if (lyrics.synced) (if (large) MaterialTheme.typography.headlineMedium else MaterialTheme.typography.headlineSmall)
+                                else (if (large) MaterialTheme.typography.titleLarge else MaterialTheme.typography.titleMedium),
                             fontWeight = if (i == active) FontWeight.ExtraBold else FontWeight.SemiBold,
                             color = color,
                             modifier = Modifier.fillMaxWidth().clickable(enabled = lyrics.synced && line.startMs != null) {

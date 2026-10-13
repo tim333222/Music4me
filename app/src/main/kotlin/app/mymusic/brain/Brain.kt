@@ -68,7 +68,7 @@ class Brain(private val container: AppContainer) {
         snapshot?.takeIf { now - tasteBuiltAtMs < 30 * 60_000 }?.let { return it }
         withContext(Dispatchers.Default) {
             val lib = library ?: buildLibrary().also { library = it }
-            val events = container.db.user().allListeningEvents().map {
+            val events = if (!container.prefs.useHistory) emptyList() else container.db.user().allListeningEvents().map {
                 ListeningEvent(it.trackId, it.startedAtMs, it.listenedMs, it.durationMs, it.skippedByUser)
             }
             val taste = TasteProfile(lib.catalog, events, now)
