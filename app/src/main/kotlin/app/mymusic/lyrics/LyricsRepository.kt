@@ -25,7 +25,10 @@ import java.util.Locale
  */
 class LyricsRepository(context: Context, private val container: AppContainer) {
     private val dir = File(context.filesDir, "lyrics").apply { mkdirs() }
-    private val lrcLib by lazy { LrcLib(app.mymusic.subsonic.SubsonicClient.defaultHttp) }
+    private val lrcLib by lazy { LrcLib(app.mymusic.subsonic.SubsonicClient.defaultHttp) { container.prefs.lyricsServer } }
+
+    /** Settings: check the configured lyrics server. */
+    suspend fun ping(): String = withContext(Dispatchers.IO) { try { lrcLib.ping() } catch (e: Exception) { e.message ?: e.javaClass.simpleName } }
 
     sealed interface Result {
         val trace: List<String>
@@ -82,14 +85,14 @@ class LyricsRepository(context: Context, private val container: AppContainer) {
                 }
             } catch (e: Exception) {
                 hadError = true
-                trace += "LRCLIB: ${e.message ?: e.javaClass.simpleName}"
+                trace += (e.message ?: e.javaClass.simpleName)
             }
         }
 
         val result = when {
             chosen != null -> Result.Found(chosen, trace)
             instrumental -> Result.Instrumental(trace)
-            hadError -> Result.Failed("Songtext konnte gerade nicht geladen werden.", trace)
+            hadError -> Result.Failed("Songtext konnte gerade nicht geladen werden – der Songtext-Dienst ist nicht erreichbar.", trace)
             else -> Result.None(trace)
         }
         if (result !is Result.Failed) writeCache(file, result)

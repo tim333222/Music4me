@@ -417,7 +417,10 @@ private fun LyricsSearchDialog(vm: PlayerViewModel) {
                     modifier = Modifier.fillMaxWidth(),
                 )
                 if (st.busy) LinearProgressIndicator(Modifier.fillMaxWidth().padding(top = 8.dp))
-                st.error?.let { Text(it, color = MaterialTheme.colorScheme.error, modifier = Modifier.padding(top = 8.dp)) }
+                st.error?.let {
+                    Text(it, color = MaterialTheme.colorScheme.error, modifier = Modifier.padding(top = 8.dp))
+                    TextButton(onClick = { vm.searchLyrics(query) }) { Text("Erneut versuchen") }
+                }
                 if (!st.busy && st.error == null && st.results.isEmpty()) Text("Keine Ergebnisse. Versuch es mit weniger Wörtern.", style = MaterialTheme.typography.bodySmall, modifier = Modifier.padding(top = 8.dp))
                 LazyColumn(Modifier.heightIn(max = 360.dp).padding(top = 8.dp)) {
                     items(st.results, key = { it.id }) { c ->

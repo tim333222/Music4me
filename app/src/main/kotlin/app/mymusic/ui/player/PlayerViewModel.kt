@@ -194,7 +194,7 @@ class PlayerViewModel(app: Application) : AndroidViewModel(app) {
             lyricsSearch.value = try {
                 lyricsSearch.value.copy(busy = false, results = container.lyrics.search(query))
             } catch (e: Exception) {
-                lyricsSearch.value.copy(busy = false, error = "Suche fehlgeschlagen: ${e.message ?: e.javaClass.simpleName}")
+                lyricsSearch.value.copy(busy = false, error = e.message ?: "Suche fehlgeschlagen (${e.javaClass.simpleName})")
             }
         }
     }

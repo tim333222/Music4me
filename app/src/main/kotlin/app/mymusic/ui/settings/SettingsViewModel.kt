@@ -63,6 +63,14 @@ class SettingsViewModel(private val app: Application) : AndroidViewModel(app) {
         } catch (e: SubsonicException) { "Keine Verbindung: ${e.message}" }
     }
 
+    fun testLyricsServer() = work("Songtext-Server wird geprüft …") { container.lyrics.ping() }
+
+    fun setLyricsServer(url: String) = viewModelScope.launch {
+        val clean = url.trim().trimEnd('/').let { if (it.isNotEmpty() && !it.contains("://")) "https://$it" else it }.ifEmpty { "https://lrclib.net" }
+        settings.updatePrefs { it.copy(lyricsServer = clean) }
+        testLyricsServer()
+    }
+
     fun syncNow() { SyncWorker.start(app); message.value = "Bibliothek wird aktualisiert …" }
 
     fun rebuildArtists() = work("Künstler werden neu berechnet …") {

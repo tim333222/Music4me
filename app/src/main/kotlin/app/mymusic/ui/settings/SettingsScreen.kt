@@ -85,6 +85,24 @@ fun SettingsScreen(onBack: () -> Unit, onEditServer: () -> Unit, vm: SettingsVie
     var confirm by remember { mutableStateOf<ConfirmDialog?>(null) }
     var showCrash by remember { mutableStateOf(false) }
     var showLicenses by remember { mutableStateOf(false) }
+    var lyricsServerDialog by remember { mutableStateOf(false) }
+    if (lyricsServerDialog) {
+        var url by remember { mutableStateOf(prefs.lyricsServer) }
+        AlertDialog(
+            onDismissRequest = { lyricsServerDialog = false },
+            title = { Text("Songtext-Server") },
+            text = {
+                Column {
+                    Text("Standard ist das öffentliche LRCLIB. LRCLIB ist Open Source – du kannst es auch selbst betreiben, z. B. per Docker auf deinem NAS, und hier dessen Adresse eintragen.",
+                        style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    androidx.compose.material3.OutlinedTextField(value = url, onValueChange = { url = it }, singleLine = true, label = { Text("Adresse") },
+                        modifier = Modifier.fillMaxWidth().padding(top = 8.dp))
+                }
+            },
+            confirmButton = { TextButton(onClick = { lyricsServerDialog = false; vm.setLyricsServer(url) }) { Text("Speichern & testen") } },
+            dismissButton = { TextButton(onClick = { lyricsServerDialog = false; vm.setLyricsServer("https://lrclib.net") }) { Text("Standard") } },
+        )
+    }
 
     val exportLauncher = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("application/gzip")) { uri -> uri?.let(vm::exportTo) }
     val restoreLauncher = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri -> uri?.let(vm::restoreFrom) }
@@ -223,6 +241,10 @@ fun SettingsScreen(onBack: () -> Unit, onEditServer: () -> Unit, vm: SettingsVie
             item {
                 Toggle("Songtexte aus dem Internet (LRCLIB)", "Wenn dein Server keine hat. Gesendet werden nur Künstler, Titel, Album und Länge an lrclib.net.",
                     prefs.onlineLyrics) { v -> vm.update { it.copy(onlineLyrics = v) } }
+            }
+            if (prefs.onlineLyrics) {
+                item { Action("Songtext-Server", prefs.lyricsServer + " · tippen zum Ändern") { lyricsServerDialog = true } }
+                item { Action("Songtext-Server testen", "Prüft, ob der Dienst gerade antwortet") { vm.testLyricsServer() } }
             }
             item { Toggle("Begründungen in Mixen zeigen", "Warum ist ein Titel im Mix? z. B. „früher 8× gehört“", prefs.showReasons) { v -> vm.update { it.copy(showReasons = v) } } }
 
