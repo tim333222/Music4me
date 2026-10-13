@@ -16,6 +16,7 @@ import app.mymusic.data.db.TrackEntity
 import app.mymusic.data.settings.SyncSummary
 import app.mymusic.download.DownloadSnapshot
 import app.mymusic.download.OfflineManager
+import app.mymusic.backup.AutoBackupWorker
 import app.mymusic.data.sync.LibrarySync
 import app.mymusic.data.sync.SyncWorker
 import kotlinx.coroutines.flow.Flow
@@ -90,7 +91,7 @@ class LibraryViewModel(private val app: Application) : AndroidViewModel(app) {
         viewModelScope.launch {
             val p = container.settings.currentPrefs()
             SyncWorker.schedule(app, p.autoSyncHours)
-            app.mymusic.backup.AutoBackupWorker.schedule(app, if (p.autoBackupFolder == null) "off" else p.autoBackup)
+            AutoBackupWorker.schedule(app, if (p.autoBackupFolder == null) "off" else p.autoBackup)
         }
         // Bring up the download manager (resumes unfinished downloads) with the saved network rule.
         viewModelScope.launch {
