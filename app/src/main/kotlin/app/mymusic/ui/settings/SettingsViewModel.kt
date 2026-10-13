@@ -6,6 +6,7 @@ import android.net.Uri
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import app.mymusic.MyMusicApp
+import app.mymusic.core.recommend.AiRequestEnvelope
 import app.mymusic.backup.AutoBackupWorker
 import app.mymusic.data.settings.AppPrefs
 import app.mymusic.data.settings.ServerConfig
@@ -88,7 +89,7 @@ class SettingsViewModel(private val app: Application) : AndroidViewModel(app) {
         val provider = container.aiProvider() ?: return@work "KI-DJ ist aus oder unvollständig eingerichtet (Schlüssel/Modell fehlt)."
         try {
             val draft = withContext(Dispatchers.IO) {
-                provider.draftSpec(app.mymusic.core.recommend.AiRequestEnvelope("Oldies für eine Autofahrt", listOf("pop", "rock"), emptyList(),
+                provider.draftSpec(AiRequestEnvelope("Oldies für eine Autofahrt", listOf("pop", "rock"), emptyList(),
                     "Titel gesamt: 100. Jahrzehnte (Titel): 1970er: 30, 1980er: 40, 2010er: 30.", java.time.LocalDate.now().toString()))
             }
             "Funktioniert ✓ ${provider.displayName}: „${draft.title ?: "Mix"}“" + (draft.explanation?.let { " – $it" } ?: "")
