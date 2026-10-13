@@ -1,70 +1,78 @@
 package app.mymusic.lyrics
 
-import app.mymusic.core.catalog.TitleParser
-import app.mymusic.core.lyrics.LrcParser
-import app.mymusic.core.lyrics.Lyrics
-import app.mymusic.core.lyrics.LyricsSourceKind
+import app.mymusic.core.lyrics.LyricsCandidate
+import app.mymusic.core.lyrics.LyricsMatcher
 import okhttp3.HttpUrl.Companion.toHttpUrl
 import okhttp3.OkHttpClient
 import okhttp3.Request
 import org.json.JSONArray
 import org.json.JSONObject
-import kotlin.math.abs
+import java.io.IOException
+import java.util.concurrent.TimeUnit
 
 /**
- * LRCLIB (https://lrclib.net) – a free, open lyrics database with an official public API intended for
- * music players. Only artist, title, album and duration are sent; no account, no key, no personal data.
+ * LRCLIB (https://lrclib.net): a free, open lyrics database with an official public API for music players.
+ * Only artist, title, album and duration are sent; no account, key or personal data.
+ * Network errors are thrown (never mistaken for "no lyrics"), so they are not cached.
  */
-class LrcLib(private val http: OkHttpClient) {
-    data class Hit(val lyrics: Lyrics?, val instrumental: Boolean)
+class LrcLib(base: OkHttpClient) {
+    private val http = base.newBuilder().connectTimeout(8, TimeUnit.SECONDS).readTimeout(15, TimeUnit.SECONDS).build()
 
-    fun find(artist: String, title: String, album: String?, durationSec: Int?): Hit? {
-        val cleanTitle = TitleParser.parse(title).baseTitle
-        val mainArtist = artist.split(Regex("\\s+(?:feat\\.?|ft\\.?|featuring)\\s+|\\s*[(\\[]feat", RegexOption.IGNORE_CASE)).first().trim()
-        // 1. Exact lookup (fast, precise when tags are good)
-        if (durationSec != null && durationSec > 0) {
-            for ((a, t) in listOf(artist to title, mainArtist to cleanTitle).distinct()) {
-                get(a, t, album, durationSec)?.let { return it }
-            }
+    /** Collects candidates three ways (exact, structured search, free-text search) and returns them all. */
+    fun candidates(q: LyricsMatcher.Query, trace: MutableList<String>): List<LyricsCandidate> {
+        val out = LinkedHashMap<Long, LyricsCandidate>()
+        val artist = LyricsMatcher.mainArtist(q.artist)
+        val title = LyricsMatcher.cleanTitle(q.title)
+        if (q.durationSec != null && q.durationSec > 0) {
+            val exact = get(artist, title, q.album, q.durationSec) ?: if (q.album != null) get(artist, title, null, q.durationSec) else null
+            exact?.let { out[it.id] = it }
+            trace += "LRCLIB exakt: " + if (exact != null) "Treffer" else "kein Treffer"
         }
-        // 2. Search, then pick the closest duration (prefer synced)
-        val results = search(mainArtist, cleanTitle) ?: return null
-        val best = (0 until results.length()).map { results.getJSONObject(it) }
-            .filter { durationSec == null || durationSec <= 0 || abs(it.optDouble("duration", 0.0) - durationSec) <= 4 }
-            .sortedWith(compareBy<JSONObject> { if (it.optString("syncedLyrics").isNotBlank()) 0 else 1 }
-                .thenBy { if (durationSec == null) 0.0 else abs(it.optDouble("duration", 0.0) - durationSec) })
-            .firstOrNull() ?: return null
-        return toHit(best)
+        val structured = search(listOf("track_name" to title, "artist_name" to artist))
+        structured.forEach { out.putIfAbsent(it.id, it) }
+        val free = search(listOf("q" to "$artist $title"))
+        free.forEach { out.putIfAbsent(it.id, it) }
+        trace += "LRCLIB Suche: ${structured.size + free.size} Ergebnisse"
+        return out.values.toList()
     }
 
-    private fun get(artist: String, title: String, album: String?, durationSec: Int): Hit? {
+    /** Free-text search for the manual picker. */
+    fun search(query: String): List<LyricsCandidate> = search(listOf("q" to query))
+
+    private fun get(artist: String, title: String, album: String?, durationSec: Int): LyricsCandidate? {
         val url = BASE.toHttpUrl().newBuilder().addPathSegments("api/get")
             .addQueryParameter("artist_name", artist).addQueryParameter("track_name", title)
             .apply { if (!album.isNullOrBlank()) addQueryParameter("album_name", album) }
             .addQueryParameter("duration", durationSec.toString()).build()
         http.newCall(request(url.toString())).execute().use { r ->
             if (r.code == 404) return null
-            if (!r.isSuccessful) throw java.io.IOException("LRCLIB HTTP ${r.code}")
-            return toHit(JSONObject(r.body.string()))
+            if (!r.isSuccessful) throw IOException("LRCLIB antwortet mit HTTP ${r.code}")
+            return parse(JSONObject(r.body.string()))
         }
     }
 
-    private fun search(artist: String, title: String): JSONArray? {
-        val url = BASE.toHttpUrl().newBuilder().addPathSegments("api/search")
-            .addQueryParameter("track_name", title).addQueryParameter("artist_name", artist).build()
-        http.newCall(request(url.toString())).execute().use { r ->
-            if (!r.isSuccessful) return null
-            return JSONArray(r.body.string())
+    private fun search(params: List<Pair<String, String>>): List<LyricsCandidate> {
+        val b = BASE.toHttpUrl().newBuilder().addPathSegments("api/search")
+        params.forEach { (k, v) -> b.addQueryParameter(k, v) }
+        http.newCall(request(b.build().toString())).execute().use { r ->
+            if (!r.isSuccessful) throw IOException("LRCLIB-Suche antwortet mit HTTP ${r.code}")
+            val arr = JSONArray(r.body.string())
+            return (0 until arr.length()).mapNotNull { runCatching { parse(arr.getJSONObject(it)) }.getOrNull() }
         }
     }
 
-    private fun toHit(o: JSONObject): Hit {
-        if (o.optBoolean("instrumental")) return Hit(null, instrumental = true)
-        val synced = o.optString("syncedLyrics").takeIf { it.isNotBlank() && it != "null" }
-        val plain = o.optString("plainLyrics").takeIf { it.isNotBlank() && it != "null" }
-        val text = synced ?: plain ?: return Hit(null, instrumental = false)
-        return Hit(LrcParser.parse(text, LyricsSourceKind.USER_PROVIDER).takeIf { !it.isEmpty }, instrumental = false)
-    }
+    private fun JSONObject.text(name: String): String? = if (isNull(name)) null else optString(name).takeIf { it.isNotBlank() && it != "null" }
+
+    private fun parse(o: JSONObject) = LyricsCandidate(
+        id = o.optLong("id"),
+        artist = o.optString("artistName"),
+        title = o.optString("trackName"),
+        album = o.text("albumName"),
+        durationSec = o.optDouble("duration").takeIf { !it.isNaN() },
+        synced = o.text("syncedLyrics"),
+        plain = o.text("plainLyrics"),
+        instrumental = o.optBoolean("instrumental"),
+    )
 
     private fun request(url: String) = Request.Builder().url(url)
         .header("User-Agent", "MyMusic/1.0 (Android; personal Subsonic player)") // LRCLIB asks clients to identify themselves

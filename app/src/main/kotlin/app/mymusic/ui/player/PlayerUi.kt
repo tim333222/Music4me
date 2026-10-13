@@ -24,6 +24,9 @@ import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.LaunchedEffect
@@ -48,6 +51,12 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.luminance
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.foundation.gestures.detectHorizontalDragGestures
+import androidx.compose.foundation.layout.offset
+import androidx.compose.ui.unit.IntOffset
+import kotlin.math.roundToInt
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -68,8 +77,18 @@ fun MiniPlayer(vm: PlayerViewModel, onOpen: () -> Unit, modifier: Modifier = Mod
                 modifier = Modifier.fillMaxWidth().height(2.dp),
                 trackColor = MaterialTheme.colorScheme.surfaceContainerHighest,
             )
+            var drag by remember { mutableStateOf(0f) }
             Row(
-                Modifier.fillMaxWidth().clickable(onClick = onOpen).padding(horizontal = 10.dp, vertical = 8.dp),
+                Modifier.fillMaxWidth()
+                    .pointerInput(Unit) {
+                        // Swipe the mini player: ← next title, → previous title.
+                        detectHorizontalDragGestures(
+                            onDragEnd = { if (drag < -120f) vm.next() else if (drag > 120f) vm.previous(); drag = 0f },
+                            onDragCancel = { drag = 0f },
+                        ) { change, amount -> change.consume(); drag += amount }
+                    }
+                    .offset { IntOffset((drag * 0.4f).roundToInt(), 0) }
+                    .clickable(onClick = onOpen).padding(horizontal = 10.dp, vertical = 8.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 Cover(s.coverArt, Modifier.size(46.dp), size = 128)
@@ -98,11 +117,39 @@ fun NowPlayingScreen(vm: PlayerViewModel, onClose: () -> Unit, onRadio: (String)
     val message by vm.message.collectAsStateWithLifecycle()
     LaunchedEffect(showLyrics) { vm.setLyricsVisible(showLyrics) }
     LaunchedEffect(message) { if (message != null) { delay(2500); vm.message.value = null } }
-    Box(
-        Modifier.fillMaxSize().background(
-            Brush.verticalGradient(listOf(MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.55f), MaterialTheme.colorScheme.background, MaterialTheme.colorScheme.background))
+    val sleepAt by vm.sleepEndsAt.collectAsStateWithLifecycle()
+    val sleepEnd by vm.sleepEndOfTrack.collectAsStateWithLifecycle()
+    var menu by remember { mutableStateOf(false) }
+    var sleepDialog by remember { mutableStateOf(false) }
+    // Background tinted by the cover; darkened (or lightened) so text always stays readable.
+    val context = androidx.compose.ui.platform.LocalContext.current
+    var accent by remember { mutableStateOf<androidx.compose.ui.graphics.Color?>(null) }
+    LaunchedEffect(s.coverArt) { accent = s.coverArt?.let { runCatching { app.mymusic.ui.components.CoverColors.accent(context, it) }.getOrNull() } }
+    val bg = MaterialTheme.colorScheme.background
+    val isDark = bg.luminance() < 0.5f
+    val tint = accent?.let { if (isDark) androidx.compose.ui.graphics.lerp(it, androidx.compose.ui.graphics.Color.Black, 0.55f) else androidx.compose.ui.graphics.lerp(it, androidx.compose.ui.graphics.Color.White, 0.6f) }
+        ?: MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.55f)
+    val animatedTint by androidx.compose.animation.animateColorAsState(tint, label = "coverTint")
+    if (sleepDialog) {
+        androidx.compose.material3.AlertDialog(
+            onDismissRequest = { sleepDialog = false },
+            title = { Text("Schlaftimer") },
+            text = {
+                Column {
+                    listOf(15, 30, 45, 60, 90).forEach { m ->
+                        Text("$m Minuten", style = MaterialTheme.typography.bodyLarge,
+                            modifier = Modifier.fillMaxWidth().clickable { vm.sleepIn(m); sleepDialog = false }.padding(vertical = 10.dp))
+                    }
+                    Text("Am Ende dieses Titels", style = MaterialTheme.typography.bodyLarge,
+                        modifier = Modifier.fillMaxWidth().clickable { vm.sleepAtEndOfTrack(); sleepDialog = false }.padding(vertical = 10.dp))
+                    if (sleepAt != null || sleepEnd) Text("Timer ausschalten", color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodyLarge,
+                        modifier = Modifier.fillMaxWidth().clickable { vm.cancelSleep(); sleepDialog = false }.padding(vertical = 10.dp))
+                }
+            },
+            confirmButton = { TextButton(onClick = { sleepDialog = false }) { Text("Schließen") } },
         )
-    ) {
+    }
+    Box(Modifier.fillMaxSize().background(Brush.verticalGradient(listOf(animatedTint, bg, bg)))) {
         BoxWithConstraints(Modifier.fillMaxSize().statusBarsPadding().navigationBarsPadding()) {
             val wide = maxWidth > 720.dp && maxWidth > maxHeight
             val avail = maxHeight - 56.dp
@@ -114,18 +161,33 @@ fun NowPlayingScreen(vm: PlayerViewModel, onClose: () -> Unit, onRadio: (String)
                     IconButton(onClick = onClose) { Icon(AppIcons.Collapse, "Schließen") }
                     Column(Modifier.weight(1f)) {
                         Text("Läuft gerade", style = MaterialTheme.typography.titleMedium)
-                        if (s.queueSize > 1) Text("${s.queueIndex + 1} von ${s.queueSize}", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        val sub = listOfNotNull(
+                            if (s.queueSize > 1) "${s.queueIndex + 1} von ${s.queueSize}" else null,
+                            sleepAt?.let { "⏾ ${((it - System.currentTimeMillis()) / 60_000 + 1).coerceAtLeast(1)} min" },
+                            if (sleepEnd) "⏾ nach diesem Titel" else null,
+                        ).joinToString(" · ")
+                        if (sub.isNotEmpty()) Text(sub, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                     }
                     if (s.mediaId != null) IconButton(onClick = { vm.toggleFavorite() }) {
                         Icon(if (starred) AppIcons.Favorite else AppIcons.FavoriteBorder, if (starred) "Favorit entfernen" else "Als Favorit markieren",
                             tint = if (starred) MaterialTheme.colorScheme.secondary else MaterialTheme.colorScheme.onSurface)
                     }
-                    s.mediaId?.let { id -> IconButton(onClick = { onRadio(id) }) { Icon(AppIcons.Spark, "Radio ab diesem Titel", tint = MaterialTheme.colorScheme.primary) } }
                     IconButton(onClick = { panel = if (showLyrics) "" else "lyrics" }) {
                         Icon(AppIcons.Lyrics, "Songtext", tint = if (showLyrics) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface)
                     }
                     if (!wide) IconButton(onClick = { panel = if (showQueue) "" else "queue" }) {
                         Icon(AppIcons.Queue, "Warteschlange", tint = if (showQueue) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface)
+                    }
+                    Box {
+                        IconButton(onClick = { menu = true }) { Icon(AppIcons.More, "Mehr") }
+                        androidx.compose.material3.DropdownMenu(expanded = menu, onDismissRequest = { menu = false }) {
+                            s.mediaId?.let { id ->
+                                androidx.compose.material3.DropdownMenuItem(text = { Text("Radio ab diesem Titel") }, leadingIcon = { Icon(AppIcons.Spark, null) },
+                                    onClick = { menu = false; onRadio(id) })
+                            }
+                            androidx.compose.material3.DropdownMenuItem(text = { Text(if (sleepAt != null || sleepEnd) "Schlaftimer ändern" else "Schlaftimer") },
+                                leadingIcon = { Icon(AppIcons.Sleep, null) }, onClick = { menu = false; sleepDialog = true })
+                        }
                     }
                 }
                 when {
@@ -255,20 +317,21 @@ private fun LyricsPanel(vm: PlayerViewModel, s: NowPlaying) {
     val ui by vm.lyrics.collectAsStateWithLifecycle()
     val offset by vm.lyricsOffsetMs.collectAsStateWithLifecycle()
     val large = app.mymusic.ui.theme.LocalAppPrefs.current.lyricsLarge
+    LyricsSearchDialog(vm)
     when (val l = ui) {
-        LyricsUi.Hidden, LyricsUi.Loading -> Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) { CircularProgressIndicator() }
-        LyricsUi.None -> Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-            Text(
-                if (app.mymusic.ui.theme.LocalAppPrefs.current.onlineLyrics) "Für diesen Titel wurde weder auf deinem Server noch bei LRCLIB ein Songtext gefunden."
-                else "Dein Server hat keinen Songtext. Tipp: In den Einstellungen „Songtexte aus dem Internet“ einschalten.",
-                style = MaterialTheme.typography.bodyLarge, color = MaterialTheme.colorScheme.onSurfaceVariant, textAlign = TextAlign.Center,
-            )
+        LyricsUi.Hidden, LyricsUi.Loading -> Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+            Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                CircularProgressIndicator()
+                Text("Songtext wird gesucht …", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(top = 12.dp))
+            }
         }
-        LyricsUi.Instrumental -> Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-            Text("♪ Instrumental ♪", style = MaterialTheme.typography.headlineSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-        }
-        is LyricsUi.Failed -> Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-            Text(l.message, color = MaterialTheme.colorScheme.error, textAlign = TextAlign.Center)
+        is LyricsUi.None -> LyricsProblem("Kein Songtext gefunden.", l.trace, vm)
+        is LyricsUi.Failed -> LyricsProblem(l.message, l.trace, vm)
+        is LyricsUi.Instrumental -> Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+            Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                Text("♪ Instrumental ♪", style = MaterialTheme.typography.headlineSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                TextButton(onClick = vm::openLyricsSearch) { Text("Doch einen Songtext suchen …") }
+            }
         }
         is LyricsUi.Ready -> {
             val lyrics = l.lyrics
@@ -279,9 +342,7 @@ private fun LyricsPanel(vm: PlayerViewModel, s: NowPlaying) {
             LaunchedEffect(listState.isScrollInProgress) { if (listState.isScrollInProgress) userScrolledAt = System.currentTimeMillis() }
             LaunchedEffect(active) {
                 // Follow the song, unless the user is reading around (pause for 4 s after manual scrolling).
-                if (active >= 0 && System.currentTimeMillis() - userScrolledAt > 4000) {
-                    listState.animateScrollToItem((active - 2).coerceAtLeast(0))
-                }
+                if (active >= 0 && System.currentTimeMillis() - userScrolledAt > 4000) listState.animateScrollToItem((active - 2).coerceAtLeast(0))
             }
             Column(Modifier.fillMaxSize()) {
                 LazyColumn(state = listState, modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(10.dp)) {
@@ -306,16 +367,70 @@ private fun LyricsPanel(vm: PlayerViewModel, s: NowPlaying) {
                     }
                     item { Spacer(Modifier.height(80.dp)) }
                 }
-                if (lyrics.synced) Row(verticalAlignment = Alignment.CenterVertically) {
-                    Text("Timing", style = MaterialTheme.typography.labelMedium, modifier = Modifier.weight(1f))
-                    TextButton(onClick = { vm.shiftLyrics(-500) }) { Text("−0,5 s") }
-                    Text("%+.1f s".format(offset / 1000.0), style = MaterialTheme.typography.labelMedium)
-                    TextButton(onClick = { vm.shiftLyrics(500) }) { Text("+0,5 s") }
-                } else Text("Nicht synchronisiert", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    if (lyrics.synced) {
+                        TextButton(onClick = { vm.shiftLyrics(-500) }) { Text("−0,5 s") }
+                        Text("%+.1f s".format(offset / 1000.0), style = MaterialTheme.typography.labelMedium)
+                        TextButton(onClick = { vm.shiftLyrics(500) }) { Text("+0,5 s") }
+                    } else Text("Nicht synchronisiert", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    Spacer(Modifier.weight(1f))
+                    TextButton(onClick = vm::openLyricsSearch) { Text("Anderer Text …") }
+                }
                 if (lyrics.source == app.mymusic.core.lyrics.LyricsSourceKind.USER_PROVIDER) {
                     Text("Songtext: LRCLIB (lrclib.net)", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 }
             }
         }
     }
+}
+
+@Composable
+private fun LyricsProblem(message: String, trace: List<String>, vm: PlayerViewModel) {
+    Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center) {
+        Text(message, style = MaterialTheme.typography.titleMedium, textAlign = TextAlign.Center)
+        Row(Modifier.padding(vertical = 12.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            androidx.compose.material3.OutlinedButton(onClick = vm::retryLyrics) { Text("Erneut suchen") }
+            androidx.compose.material3.Button(onClick = vm::openLyricsSearch) { Text("Songtext suchen …") }
+        }
+        if (trace.isNotEmpty()) {
+            Text("Was versucht wurde:", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            trace.forEach { Text("• $it", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, textAlign = TextAlign.Center) }
+        }
+    }
+}
+
+@Composable
+private fun LyricsSearchDialog(vm: PlayerViewModel) {
+    val st by vm.lyricsSearch.collectAsStateWithLifecycle()
+    if (!st.open) return
+    var query by remember(st.open) { mutableStateOf(st.query) }
+    androidx.compose.material3.AlertDialog(
+        onDismissRequest = vm::closeLyricsSearch,
+        title = { Text("Songtext suchen") },
+        text = {
+            Column {
+                androidx.compose.material3.OutlinedTextField(
+                    value = query, onValueChange = { query = it }, singleLine = true, label = { Text("Künstler und Titel") },
+                    trailingIcon = { IconButton(onClick = { vm.searchLyrics(query) }) { Icon(AppIcons.Search, "Suchen") } },
+                    keyboardOptions = androidx.compose.foundation.text.KeyboardOptions(imeAction = androidx.compose.ui.text.input.ImeAction.Search),
+                    keyboardActions = androidx.compose.foundation.text.KeyboardActions(onSearch = { vm.searchLyrics(query) }),
+                    modifier = Modifier.fillMaxWidth(),
+                )
+                if (st.busy) LinearProgressIndicator(Modifier.fillMaxWidth().padding(top = 8.dp))
+                st.error?.let { Text(it, color = MaterialTheme.colorScheme.error, modifier = Modifier.padding(top = 8.dp)) }
+                if (!st.busy && st.error == null && st.results.isEmpty()) Text("Keine Ergebnisse. Versuch es mit weniger Wörtern.", style = MaterialTheme.typography.bodySmall, modifier = Modifier.padding(top = 8.dp))
+                LazyColumn(Modifier.heightIn(max = 360.dp).padding(top = 8.dp)) {
+                    items(st.results, key = { it.id }) { c ->
+                        Column(Modifier.fillMaxWidth().clickable { vm.chooseLyrics(c) }.padding(vertical = 8.dp)) {
+                            Text("${c.artist} – ${c.title}", style = MaterialTheme.typography.bodyLarge, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                            val d = c.durationSec?.toInt()?.let { "%d:%02d".format(it / 60, it % 60) }
+                            Text(listOfNotNull(c.album, d, when { !c.synced.isNullOrBlank() -> "synchron"; c.instrumental -> "instrumental"; else -> "nur Text" }).joinToString(" · "),
+                                style = MaterialTheme.typography.bodySmall, color = if (!c.synced.isNullOrBlank()) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant)
+                        }
+                    }
+                }
+            }
+        },
+        confirmButton = { TextButton(onClick = vm::closeLyricsSearch) { Text("Schließen") } },
+    )
 }

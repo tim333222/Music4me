@@ -49,11 +49,19 @@ data class QueueItem(val index: Int, val title: String, val artist: String?, val
 sealed interface LyricsUi {
     data object Hidden : LyricsUi
     data object Loading : LyricsUi
-    data object None : LyricsUi
-    data object Instrumental : LyricsUi
-    data class Failed(val message: String) : LyricsUi
-    data class Ready(val lyrics: app.mymusic.core.lyrics.Lyrics) : LyricsUi
+    data class None(val trace: List<String>) : LyricsUi
+    data class Instrumental(val trace: List<String>) : LyricsUi
+    data class Failed(val message: String, val trace: List<String>) : LyricsUi
+    data class Ready(val lyrics: app.mymusic.core.lyrics.Lyrics, val trace: List<String>) : LyricsUi
 }
+
+data class LyricsSearchUi(
+    val open: Boolean = false,
+    val query: String = "",
+    val busy: Boolean = false,
+    val results: List<app.mymusic.core.lyrics.LyricsCandidate> = emptyList(),
+    val error: String? = null,
+)
 
 /** UI side of playback: a MediaController talking to [PlaybackService]. The UI never owns the player. */
 class PlayerViewModel(app: Application) : AndroidViewModel(app) {
@@ -75,6 +83,13 @@ class PlayerViewModel(app: Application) : AndroidViewModel(app) {
         .flatMapLatest { id -> if (id == null) flowOf(false) else container.db.library().starred(id).map { it == true } }
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), false)
     val message = MutableStateFlow<String?>(null)
+
+    // ---- sleep timer (lives in the playback service)
+    val sleepEndsAt = container.sleep.endsAtMs
+    val sleepEndOfTrack = container.sleep.endOfTrack
+    fun sleepIn(minutes: Int) { container.sleep.startMinutes(minutes); message.value = "Schlaftimer: in $minutes Minuten" }
+    fun sleepAtEndOfTrack() { container.sleep.startEndOfTrack(); message.value = "Schlaftimer: am Ende dieses Titels" }
+    fun cancelSleep() { container.sleep.cancel(); message.value = "Schlaftimer aus" }
     val state: StateFlow<NowPlaying> = _state.asStateFlow()
     private var controller: MediaController? = null
 
@@ -131,7 +146,11 @@ class PlayerViewModel(app: Application) : AndroidViewModel(app) {
         if (visible) loadLyrics() else { lyrics.value = LyricsUi.Hidden; lyricsTrack = null }
     }
 
-    private fun loadLyrics() {
+    private fun currentDurationSec(item: androidx.media3.common.MediaItem): Int? =
+        (item.mediaMetadata.extras?.getLong(MediaItems.EXTRA_DURATION_MS) ?: 0L).takeIf { it > 0 }?.let { (it / 1000).toInt() }
+            ?: controller?.duration?.takeIf { it > 0 }?.let { (it / 1000).toInt() }
+
+    private fun loadLyrics(force: Boolean = false) {
         val c = controller ?: return
         val item = c.currentMediaItem ?: return
         val id = item.mediaId
@@ -140,16 +159,52 @@ class PlayerViewModel(app: Application) : AndroidViewModel(app) {
         lyrics.value = LyricsUi.Loading
         viewModelScope.launch {
             val m = item.mediaMetadata
-            val durationSec = (m.extras?.getLong(MediaItems.EXTRA_DURATION_MS) ?: 0L).takeIf { it > 0 }?.let { (it / 1000).toInt() }
-                ?: (controller?.duration?.takeIf { it > 0 }?.let { (it / 1000).toInt() })
-            val r = container.lyrics.load(id, m.artist?.toString(), m.title?.toString(), m.albumTitle?.toString(), durationSec)
+            val r = container.lyrics.load(id, m.artist?.toString(), m.title?.toString(), m.albumTitle?.toString(), currentDurationSec(item), force)
             if (lyricsTrack != id) return@launch // the track changed meanwhile
-            lyrics.value = when (r) {
-                is app.mymusic.lyrics.LyricsRepository.Result.Found -> LyricsUi.Ready(r.lyrics)
-                app.mymusic.lyrics.LyricsRepository.Result.None -> LyricsUi.None
-                app.mymusic.lyrics.LyricsRepository.Result.Instrumental -> LyricsUi.Instrumental
-                is app.mymusic.lyrics.LyricsRepository.Result.Failed -> LyricsUi.Failed(r.message)
+            lyrics.value = r.toUi()
+        }
+    }
+
+    private fun app.mymusic.lyrics.LyricsRepository.Result.toUi(): LyricsUi = when (this) {
+        is app.mymusic.lyrics.LyricsRepository.Result.Found -> LyricsUi.Ready(lyrics, trace)
+        is app.mymusic.lyrics.LyricsRepository.Result.None -> LyricsUi.None(trace)
+        is app.mymusic.lyrics.LyricsRepository.Result.Instrumental -> LyricsUi.Instrumental(trace)
+        is app.mymusic.lyrics.LyricsRepository.Result.Failed -> LyricsUi.Failed(message, trace)
+    }
+
+    fun retryLyrics() = loadLyrics(force = true)
+
+    // ---- manual lyrics search
+    val lyricsSearch = MutableStateFlow(LyricsSearchUi())
+
+    fun openLyricsSearch() {
+        val m = controller?.mediaMetadata
+        val q = listOfNotNull(m?.artist?.toString()?.let { app.mymusic.core.lyrics.LyricsMatcher.mainArtist(it) },
+            m?.title?.toString()?.let { app.mymusic.core.lyrics.LyricsMatcher.cleanTitle(it) }).joinToString(" ")
+        lyricsSearch.value = LyricsSearchUi(open = true, query = q)
+        searchLyrics(q)
+    }
+
+    fun closeLyricsSearch() { lyricsSearch.value = LyricsSearchUi() }
+
+    fun searchLyrics(query: String) {
+        lyricsSearch.value = lyricsSearch.value.copy(query = query, busy = true, error = null)
+        if (query.isBlank()) { lyricsSearch.value = lyricsSearch.value.copy(busy = false, results = emptyList()); return }
+        viewModelScope.launch {
+            lyricsSearch.value = try {
+                lyricsSearch.value.copy(busy = false, results = container.lyrics.search(query))
+            } catch (e: Exception) {
+                lyricsSearch.value.copy(busy = false, error = "Suche fehlgeschlagen: ${e.message ?: e.javaClass.simpleName}")
             }
+        }
+    }
+
+    fun chooseLyrics(c: app.mymusic.core.lyrics.LyricsCandidate) {
+        val item = controller?.currentMediaItem ?: return
+        viewModelScope.launch {
+            val r = container.lyrics.choose(item.mediaId, c, currentDurationSec(item))
+            if (lyricsTrack == item.mediaId) lyrics.value = r.toUi()
+            closeLyricsSearch()
         }
     }
 

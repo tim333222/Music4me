@@ -19,6 +19,10 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.guava.future
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import app.mymusic.MainActivity
 import app.mymusic.MyMusicApp
 import com.google.common.util.concurrent.Futures
@@ -35,6 +39,9 @@ class PlaybackService : MediaLibraryService() {
     private var history: PlayHistory? = null
     private var autoLibrary: AutoLibrary? = null
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+    private val main = CoroutineScope(SupervisorJob() + Dispatchers.Main)
+    private var queueStore: QueueStore? = null
+    private var saveJob: Job? = null
     private val searchResults = java.util.concurrent.ConcurrentHashMap<String, List<MediaItem>>()
 
     override fun onCreate() {
@@ -55,6 +62,37 @@ class PlaybackService : MediaLibraryService() {
             .setWakeMode(C.WAKE_MODE_NETWORK)
             .build()
         history = PlayHistory(container, player).also(player::addListener)
+        container.sleep.player = player
+
+        // Queue survives restarts: restore once, then save on every change (debounced) and while playing.
+        val store = QueueStore(java.io.File(filesDir, "queue.json")).also { queueStore = it }
+        player.addListener(object : androidx.media3.common.Player.Listener {
+            override fun onEvents(p: androidx.media3.common.Player, events: androidx.media3.common.Player.Events) {
+                if (events.containsAny(
+                        androidx.media3.common.Player.EVENT_TIMELINE_CHANGED, androidx.media3.common.Player.EVENT_MEDIA_ITEM_TRANSITION,
+                        androidx.media3.common.Player.EVENT_SHUFFLE_MODE_ENABLED_CHANGED, androidx.media3.common.Player.EVENT_REPEAT_MODE_CHANGED,
+                        androidx.media3.common.Player.EVENT_IS_PLAYING_CHANGED,
+                    )
+                ) scheduleSave(player)
+            }
+            override fun onPlayWhenReadyChanged(playWhenReady: Boolean, reason: Int) {
+                if (!playWhenReady && reason == androidx.media3.common.Player.PLAY_WHEN_READY_CHANGE_REASON_END_OF_MEDIA_ITEM) container.sleep.onPausedAtEndOfItem()
+            }
+        })
+        main.launch {
+            val saved = withContext(Dispatchers.IO) { store.read() } ?: return@launch
+            val tracks = container.brain.tracksInOrder(saved.ids)
+            if (player.mediaItemCount > 0 || tracks.isEmpty()) return@launch // something new is already playing
+            val currentId = saved.ids.getOrNull(saved.index)
+            val index = tracks.indexOfFirst { it.id == currentId }.coerceAtLeast(0)
+            player.setMediaItems(tracks.map(MediaItems::fromTrack), index, if (tracks.getOrNull(index)?.id == currentId) saved.positionMs else 0L)
+            player.shuffleModeEnabled = saved.shuffle
+            player.repeatMode = saved.repeatMode
+            player.prepare() // ready to continue, but doesn't start playing by itself
+        }
+        main.launch {
+            while (true) { delay(15_000); if (player.isPlaying) saveNow(player) }
+        }
 
         val openApp = PendingIntent.getActivity(
             this, 0, Intent(this, MainActivity::class.java),
@@ -74,7 +112,36 @@ class PlaybackService : MediaLibraryService() {
         if (player == null || !player.playWhenReady || player.mediaItemCount == 0) stopSelf()
     }
 
+    private fun scheduleSave(player: ExoPlayer) {
+        saveJob?.cancel()
+        saveJob = main.launch { delay(1500); saveNow(player) }
+    }
+
+    /** Reads the player on the main thread, writes the file in the background. */
+    private fun saveNow(player: ExoPlayer) {
+        val store = queueStore ?: return
+        if (player.mediaItemCount == 0) return
+        val snapshot = QueueStore.Saved(
+            ids = List(player.mediaItemCount) { player.getMediaItemAt(it).mediaId },
+            index = player.currentMediaItemIndex,
+            positionMs = player.currentPosition.coerceAtLeast(0),
+            shuffle = player.shuffleModeEnabled,
+            repeatMode = player.repeatMode,
+        )
+        scope.launch(Dispatchers.IO) { runCatching { store.write(snapshot) } }
+    }
+
     override fun onDestroy() {
+        (session?.player as? ExoPlayer)?.let { p ->
+            saveJob?.cancel()
+            val store = queueStore
+            if (store != null && p.mediaItemCount > 0) runCatching {
+                store.write(QueueStore.Saved(List(p.mediaItemCount) { p.getMediaItemAt(it).mediaId }, p.currentMediaItemIndex,
+                    p.currentPosition.coerceAtLeast(0), p.shuffleModeEnabled, p.repeatMode))
+            }
+        }
+        (application as MyMusicApp).container.sleep.player = null
+        main.cancel()
         history?.finish(skipped = false)
         session?.run {
             player.release()
