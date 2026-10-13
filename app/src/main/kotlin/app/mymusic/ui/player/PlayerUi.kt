@@ -22,6 +22,15 @@ import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.TextButton
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
+import app.mymusic.core.lyrics.LyricsTimeline
+import kotlinx.coroutines.delay
 import androidx.compose.material3.FilledIconButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -82,7 +91,13 @@ fun MiniPlayer(vm: PlayerViewModel, onOpen: () -> Unit, modifier: Modifier = Mod
 fun NowPlayingScreen(vm: PlayerViewModel, onClose: () -> Unit, onRadio: (String) -> Unit) {
     BackHandler(onBack = onClose)
     val s by vm.state.collectAsStateWithLifecycle()
-    var showQueue by rememberSaveable { mutableStateOf(false) }
+    var panel by rememberSaveable { mutableStateOf("") } // "" | "queue" | "lyrics"
+    val showQueue = panel == "queue"
+    val showLyrics = panel == "lyrics"
+    val starred by vm.currentStarred.collectAsStateWithLifecycle()
+    val message by vm.message.collectAsStateWithLifecycle()
+    LaunchedEffect(showLyrics) { vm.setLyricsVisible(showLyrics) }
+    LaunchedEffect(message) { if (message != null) { delay(2500); vm.message.value = null } }
     Box(
         Modifier.fillMaxSize().background(
             Brush.verticalGradient(listOf(MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.55f), MaterialTheme.colorScheme.background, MaterialTheme.colorScheme.background))
@@ -101,8 +116,15 @@ fun NowPlayingScreen(vm: PlayerViewModel, onClose: () -> Unit, onRadio: (String)
                         Text("Läuft gerade", style = MaterialTheme.typography.titleMedium)
                         if (s.queueSize > 1) Text("${s.queueIndex + 1} von ${s.queueSize}", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                     }
+                    if (s.mediaId != null) IconButton(onClick = { vm.toggleFavorite() }) {
+                        Icon(if (starred) AppIcons.Favorite else AppIcons.FavoriteBorder, if (starred) "Favorit entfernen" else "Als Favorit markieren",
+                            tint = if (starred) MaterialTheme.colorScheme.secondary else MaterialTheme.colorScheme.onSurface)
+                    }
                     s.mediaId?.let { id -> IconButton(onClick = { onRadio(id) }) { Icon(AppIcons.Spark, "Radio ab diesem Titel", tint = MaterialTheme.colorScheme.primary) } }
-                    if (!wide) IconButton(onClick = { showQueue = !showQueue }) {
+                    IconButton(onClick = { panel = if (showLyrics) "" else "lyrics" }) {
+                        Icon(AppIcons.Lyrics, "Songtext", tint = if (showLyrics) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface)
+                    }
+                    if (!wide) IconButton(onClick = { panel = if (showQueue) "" else "queue" }) {
                         Icon(AppIcons.Queue, "Warteschlange", tint = if (showQueue) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface)
                     }
                 }
@@ -113,7 +135,12 @@ fun NowPlayingScreen(vm: PlayerViewModel, onClose: () -> Unit, onRadio: (String)
                             Spacer(Modifier.height(12.dp))
                             TrackInfo(s); Progress(s, vm); Controls(s, vm)
                         }
-                        LazyColumn(Modifier.weight(1f).fillMaxSize()) { upNext(s, vm) }
+                        if (showLyrics) Box(Modifier.weight(1f).fillMaxSize()) { LyricsPanel(vm, s) }
+                        else LazyColumn(Modifier.weight(1f).fillMaxSize()) { upNext(s, vm) }
+                    }
+                    showLyrics -> Column(Modifier.fillMaxSize()) {
+                        Box(Modifier.weight(1f).padding(horizontal = 20.dp)) { LyricsPanel(vm, s) }
+                        Column(Modifier.padding(horizontal = 20.dp)) { Progress(s, vm); Controls(s, vm) }
                     }
                     showQueue -> Column(Modifier.fillMaxSize()) {
                         LazyColumn(Modifier.weight(1f).padding(horizontal = 16.dp)) { upNext(s, vm) }
@@ -137,6 +164,13 @@ fun NowPlayingScreen(vm: PlayerViewModel, onClose: () -> Unit, onRadio: (String)
                         Column { Progress(s, vm); Controls(s, vm) }
                     }
                 }
+            }
+        }
+        // Drawn last so it sits on top of the player.
+        message?.let {
+            Surface(color = MaterialTheme.colorScheme.inverseSurface, shape = MaterialTheme.shapes.medium,
+                modifier = Modifier.align(Alignment.BottomCenter).navigationBarsPadding().padding(bottom = 120.dp, start = 24.dp, end = 24.dp)) {
+                Text(it, color = MaterialTheme.colorScheme.inverseOnSurface, modifier = Modifier.padding(horizontal = 16.dp, vertical = 10.dp))
             }
         }
     }
@@ -197,9 +231,9 @@ private fun LazyListScope.upNext(s: NowPlaying, vm: PlayerViewModel) {
             Text("Als Nächstes", style = MaterialTheme.typography.titleMedium)
         }
     }
-    items(s.upNext, key = { "q-${it.index}" }) { q ->
+    itemsIndexed(s.upNext, key = { _, q -> "q-${q.index}" }) { pos, q ->
         Row(
-            Modifier.fillMaxWidth().clickable { vm.jumpTo(q.index) }.padding(vertical = 6.dp),
+            Modifier.fillMaxWidth().clickable { vm.jumpTo(q.index) }.padding(vertical = 4.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
             Cover(q.coverArt, Modifier.size(44.dp), size = 128)
@@ -207,7 +241,69 @@ private fun LazyListScope.upNext(s: NowPlaying, vm: PlayerViewModel) {
                 Text(q.title, style = MaterialTheme.typography.bodyLarge, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 q.artist?.let { Text(it, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis) }
             }
+            if (pos > 0) IconButton(onClick = { vm.moveUpNext(q.index) }) { Icon(AppIcons.ArrowUp, "Als Nächstes spielen", Modifier.size(20.dp)) }
+            IconButton(onClick = { vm.removeFromQueue(q.index) }) { Icon(AppIcons.Close, "Aus Warteschlange entfernen", Modifier.size(20.dp)) }
         }
     }
     item { Spacer(Modifier.height(24.dp)) }
+}
+
+// ------------------------------------------------------------------ lyrics
+
+@Composable
+private fun LyricsPanel(vm: PlayerViewModel, s: NowPlaying) {
+    val ui by vm.lyrics.collectAsStateWithLifecycle()
+    val offset by vm.lyricsOffsetMs.collectAsStateWithLifecycle()
+    when (val l = ui) {
+        LyricsUi.Hidden, LyricsUi.Loading -> Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) { CircularProgressIndicator() }
+        LyricsUi.None -> Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+            Text("Für diesen Titel hat dein Server keinen Songtext.", style = MaterialTheme.typography.bodyLarge, color = MaterialTheme.colorScheme.onSurfaceVariant, textAlign = TextAlign.Center)
+        }
+        is LyricsUi.Failed -> Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+            Text(l.message, color = MaterialTheme.colorScheme.error, textAlign = TextAlign.Center)
+        }
+        is LyricsUi.Ready -> {
+            val lyrics = l.lyrics
+            val timeline = remember(lyrics) { LyricsTimeline(lyrics) }
+            val active = if (lyrics.synced) timeline.activeIndex(s.positionMs, offset) else -1
+            val listState = rememberLazyListState()
+            var userScrolledAt by remember { mutableStateOf(0L) }
+            LaunchedEffect(listState.isScrollInProgress) { if (listState.isScrollInProgress) userScrolledAt = System.currentTimeMillis() }
+            LaunchedEffect(active) {
+                // Follow the song, unless the user is reading around (pause for 4 s after manual scrolling).
+                if (active >= 0 && System.currentTimeMillis() - userScrolledAt > 4000) {
+                    listState.animateScrollToItem((active - 2).coerceAtLeast(0))
+                }
+            }
+            Column(Modifier.fillMaxSize()) {
+                LazyColumn(state = listState, modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    item { Spacer(Modifier.height(12.dp)) }
+                    itemsIndexed(lyrics.lines) { i, line ->
+                        val color = when {
+                            !lyrics.synced -> MaterialTheme.colorScheme.onSurface
+                            i == active -> MaterialTheme.colorScheme.primary
+                            i < active -> MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.55f)
+                            else -> MaterialTheme.colorScheme.onSurfaceVariant
+                        }
+                        Text(
+                            line.text.ifBlank { "♪" },
+                            style = if (lyrics.synced) MaterialTheme.typography.headlineSmall else MaterialTheme.typography.titleMedium,
+                            fontWeight = if (i == active) FontWeight.ExtraBold else FontWeight.SemiBold,
+                            color = color,
+                            modifier = Modifier.fillMaxWidth().clickable(enabled = lyrics.synced && line.startMs != null) {
+                                line.startMs?.let { vm.seekTo((it - lyrics.offsetMs - offset).coerceAtLeast(0)) }
+                            },
+                        )
+                    }
+                    item { Spacer(Modifier.height(80.dp)) }
+                }
+                if (lyrics.synced) Row(verticalAlignment = Alignment.CenterVertically) {
+                    Text("Timing", style = MaterialTheme.typography.labelMedium, modifier = Modifier.weight(1f))
+                    TextButton(onClick = { vm.shiftLyrics(-500) }) { Text("−0,5 s") }
+                    Text("%+.1f s".format(offset / 1000.0), style = MaterialTheme.typography.labelMedium)
+                    TextButton(onClick = { vm.shiftLyrics(500) }) { Text("+0,5 s") }
+                } else Text("Nicht synchronisiert", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            }
+        }
+    }
 }

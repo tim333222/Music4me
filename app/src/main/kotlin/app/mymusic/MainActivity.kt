@@ -37,6 +37,7 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -111,6 +112,17 @@ private fun MainUi() {
     val select: (Section) -> Unit = { sectionName = it.name; stackRaw = ""; if (it == Section.HOME) smart.refreshHome() }
     val currentTrackId: () -> String? = { player.state.value.mediaId }
 
+    val trackActions = app.mymusic.ui.components.TrackActions(
+        playNext = { player.playNext(listOf(it)) },
+        enqueue = { player.enqueue(listOf(it)) },
+        radio = { t -> smart.trackRadio(t.id) { open("mix") } },
+        openAlbum = { id -> open("album:$id") },
+        toggleFavorite = { t -> player.toggleFavorite(t.id, t.starred) },
+    )
+    val toast by player.message.collectAsStateWithLifecycle()
+    LaunchedEffect(toast) { if (toast != null) { kotlinx.coroutines.delay(2500); player.message.value = null } }
+
+    androidx.compose.runtime.CompositionLocalProvider(app.mymusic.ui.components.LocalTrackActions provides trackActions) {
     Surface(Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
         BoxWithConstraints(Modifier.fillMaxSize()) {
             val wide = maxWidth >= 600.dp      // tablets, foldables, landscape
@@ -155,6 +167,14 @@ private fun MainUi() {
                 }
             }
         }
+    }
+    toast?.let {
+        Box(Modifier.fillMaxSize().padding(bottom = 150.dp), contentAlignment = Alignment.BottomCenter) {
+            Surface(color = MaterialTheme.colorScheme.inverseSurface, shape = MaterialTheme.shapes.medium) {
+                Text(it, color = MaterialTheme.colorScheme.inverseOnSurface, modifier = Modifier.padding(horizontal = 16.dp, vertical = 10.dp))
+            }
+        }
+    }
     }
 }
 

@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <style name="Theme.MyMusic" parent="android:Theme.Material.NoActionBar">
+        <item name="android:windowBackground">@color/mymusic_night</item>
+        <!-- Android 12+ system splash screen with the MyMusic logo. -->
+        <item name="android:windowSplashScreenBackground">@color/mymusic_night</item>
+        <item name="android:windowSplashScreenAnimatedIcon">@drawable/ic_launcher_foreground</item>
+    </style>
+</resources>

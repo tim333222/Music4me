@@ -494,7 +494,7 @@ private fun TrackRow(
         if (hideAlbum) null else t.year?.toString(),
         t.durationSec?.let { "%d:%02d".format(it / 60, it % 60) },
     ).joinToString(" · ")
-    Row(Modifier.fillMaxWidth().clickable(onClick = onClick).padding(horizontal = 16.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+    Row(Modifier.fillMaxWidth().clickable(onClick = onClick).padding(start = 16.dp, end = 4.dp, top = 6.dp, bottom = 6.dp), verticalAlignment = Alignment.CenterVertically) {
         when {
             cover -> Cover(t.coverArt, Modifier.size(46.dp), size = 128)
             else -> Text(number?.toString() ?: "–", style = MaterialTheme.typography.titleMedium, color = MaterialTheme.colorScheme.onSurfaceVariant,
@@ -509,5 +509,6 @@ private fun TrackRow(
             Download.STATE_QUEUED, Download.STATE_DOWNLOADING, Download.STATE_RESTARTING ->
                 Icon(AppIcons.Download, "Wird geladen", Modifier.size(18.dp), tint = MaterialTheme.colorScheme.onSurfaceVariant)
         }
+        app.mymusic.ui.components.TrackMenuButton(t)
     }
 }

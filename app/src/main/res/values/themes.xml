@@ -1,4 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <style name="Theme.MyMusic" parent="android:Theme.Material.NoActionBar" />
+    <style name="Theme.MyMusic" parent="android:Theme.Material.NoActionBar">
+        <!-- Dark window while the app starts: no white flash. -->
+        <item name="android:windowBackground">@color/mymusic_night</item>
+    </style>
 </resources>

@@ -16,6 +16,12 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.SharingStarted
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.flatMapLatest
+import kotlinx.coroutines.flow.flowOf
+import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.guava.await
 import kotlinx.coroutines.launch
 
@@ -40,9 +46,34 @@ data class NowPlaying(
 
 data class QueueItem(val index: Int, val title: String, val artist: String?, val coverArt: String?)
 
+sealed interface LyricsUi {
+    data object Hidden : LyricsUi
+    data object Loading : LyricsUi
+    data object None : LyricsUi
+    data class Failed(val message: String) : LyricsUi
+    data class Ready(val lyrics: app.mymusic.core.lyrics.Lyrics) : LyricsUi
+}
+
 /** UI side of playback: a MediaController talking to [PlaybackService]. The UI never owns the player. */
 class PlayerViewModel(app: Application) : AndroidViewModel(app) {
+    private val container = (app as app.mymusic.MyMusicApp).container
     private val _state = MutableStateFlow(NowPlaying())
+
+    // ---- lyrics
+    val lyrics = MutableStateFlow<LyricsUi>(LyricsUi.Hidden)
+    /** Manual timing correction (positive = lyrics earlier), kept per track for this session. */
+    val lyricsOffsetMs = MutableStateFlow(0L)
+    private val offsets = HashMap<String, Long>()
+    private var lyricsVisible = false
+    private var lyricsTrack: String? = null
+
+    // ---- favourite state of the current track (live from the database)
+    @OptIn(kotlinx.coroutines.ExperimentalCoroutinesApi::class)
+    val currentStarred: kotlinx.coroutines.flow.StateFlow<Boolean> = _state
+        .map { it.mediaId }.distinctUntilChanged()
+        .flatMapLatest { id -> if (id == null) flowOf(false) else container.db.library().starred(id).map { it == true } }
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), false)
+    val message = MutableStateFlow<String?>(null)
     val state: StateFlow<NowPlaying> = _state.asStateFlow()
     private var controller: MediaController? = null
 
@@ -64,9 +95,9 @@ class PlayerViewModel(app: Application) : AndroidViewModel(app) {
             c.addListener(listener)
             refresh()
             refreshQueue()
-            while (true) { // progress updates only while playing
+            while (true) { // progress updates only while playing; faster while lyrics are on screen
                 if (c.isPlaying) refresh()
-                delay(500)
+                delay(if (lyricsVisible) 150 else 500)
             }
         }
     }
@@ -91,6 +122,82 @@ class PlayerViewModel(app: Application) : AndroidViewModel(app) {
             coverArt = coverId(m.artworkUri),
             mediaId = c.currentMediaItem?.mediaId,
         )
+        if (lyricsVisible && c.currentMediaItem?.mediaId != lyricsTrack) loadLyrics()
+    }
+
+    fun setLyricsVisible(visible: Boolean) {
+        lyricsVisible = visible
+        if (visible) loadLyrics() else { lyrics.value = LyricsUi.Hidden; lyricsTrack = null }
+    }
+
+    private fun loadLyrics() {
+        val c = controller ?: return
+        val item = c.currentMediaItem ?: return
+        val id = item.mediaId
+        lyricsTrack = id
+        lyricsOffsetMs.value = offsets[id] ?: 0L
+        lyrics.value = LyricsUi.Loading
+        viewModelScope.launch {
+            val m = item.mediaMetadata
+            val r = container.lyrics.load(id, m.artist?.toString(), m.title?.toString())
+            if (lyricsTrack != id) return@launch // the track changed meanwhile
+            lyrics.value = when (r) {
+                is app.mymusic.lyrics.LyricsRepository.Result.Found -> LyricsUi.Ready(r.lyrics)
+                app.mymusic.lyrics.LyricsRepository.Result.None -> LyricsUi.None
+                is app.mymusic.lyrics.LyricsRepository.Result.Failed -> LyricsUi.Failed(r.message)
+            }
+        }
+    }
+
+    fun shiftLyrics(deltaMs: Long) {
+        val id = lyricsTrack ?: return
+        val v = (lyricsOffsetMs.value + deltaMs).coerceIn(-10_000, 10_000)
+        offsets[id] = v
+        lyricsOffsetMs.value = v
+    }
+
+    // ---- favourites (mirrored to the server with star/unstar)
+    fun toggleFavorite(trackId: String? = _state.value.mediaId, current: Boolean = currentStarred.value) {
+        val id = trackId ?: return
+        viewModelScope.launch {
+            val config = container.settings.current() ?: return@launch
+            try {
+                container.client(config).call(if (current) "unstar" else "star", listOf("id" to id))
+                container.db.library().setStarred(id, !current)
+                container.brain.catalogChanged() // favourites feed the recommendations
+                message.value = if (current) "Aus Favoriten entfernt" else "Zu Favoriten hinzugefügt ♥"
+            } catch (e: app.mymusic.subsonic.SubsonicException) {
+                message.value = "Favorit konnte nicht gespeichert werden: ${e.message}"
+            }
+        }
+    }
+
+    // ---- queue editing
+    fun playNext(tracks: List<TrackEntity>) {
+        val c = controller ?: return
+        if (tracks.isEmpty()) return
+        if (c.mediaItemCount == 0) { play(tracks); return }
+        c.addMediaItems(c.currentMediaItemIndex + 1, tracks.map(MediaItems::fromTrack))
+        message.value = if (tracks.size == 1) "„${tracks[0].title}“ kommt als Nächstes" else "${tracks.size} Titel kommen als Nächstes"
+    }
+
+    fun enqueue(tracks: List<TrackEntity>) {
+        val c = controller ?: return
+        if (tracks.isEmpty()) return
+        if (c.mediaItemCount == 0) { play(tracks); return }
+        c.addMediaItems(tracks.map(MediaItems::fromTrack))
+        message.value = if (tracks.size == 1) "„${tracks[0].title}“ zur Warteschlange hinzugefügt" else "${tracks.size} Titel zur Warteschlange hinzugefügt"
+    }
+
+    fun removeFromQueue(index: Int) { controller?.let { if (index in 0 until it.mediaItemCount && index != it.currentMediaItemIndex) it.removeMediaItem(index) } }
+
+    /** Moves a queued title right behind the current one. */
+    fun moveUpNext(index: Int) {
+        val c = controller ?: return
+        val current = c.currentMediaItemIndex
+        if (index == current || index !in 0 until c.mediaItemCount) return
+        val target = if (index > current) current + 1 else current
+        c.moveMediaItem(index, target)
     }
 
     private fun coverId(uri: android.net.Uri?): String? =

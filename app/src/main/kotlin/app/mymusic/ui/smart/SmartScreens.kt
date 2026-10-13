@@ -297,13 +297,14 @@ fun MixScreen(smart: SmartViewModel, onBack: () -> Unit, onPlay: Play) {
 
 @Composable
 fun SmartTrackRow(t: TrackEntity, reason: String?, onClick: () -> Unit) {
-    Row(Modifier.fillMaxWidth().clickable(onClick = onClick).padding(horizontal = 16.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+    Row(Modifier.fillMaxWidth().clickable(onClick = onClick).padding(start = 16.dp, end = 4.dp, top = 6.dp, bottom = 6.dp), verticalAlignment = Alignment.CenterVertically) {
         Cover(t.coverArt, Modifier.size(48.dp), size = 128)
         Column(Modifier.weight(1f).padding(start = 12.dp)) {
             Text(t.title, style = MaterialTheme.typography.bodyLarge, maxLines = 1, overflow = TextOverflow.Ellipsis)
             Text(t.artistCredit ?: "", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
             if (!reason.isNullOrBlank()) Text(reason, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.primary, maxLines = 1, overflow = TextOverflow.Ellipsis)
         }
+        app.mymusic.ui.components.TrackMenuButton(t)
     }
 }
 

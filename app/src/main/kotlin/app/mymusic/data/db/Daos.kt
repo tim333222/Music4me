@@ -59,6 +59,12 @@ interface LibraryDao {
     @Query("SELECT COUNT(*) FROM track WHERE missing = 0")
     fun trackCount(): Flow<Int>
 
+    @Query("SELECT starred FROM track WHERE id = :id")
+    fun starred(id: String): Flow<Boolean?>
+
+    @Query("UPDATE track SET starred = :starred WHERE id = :id")
+    suspend fun setStarred(id: String, starred: Boolean)
+
     @Query("SELECT id FROM track WHERE missing = 0")
     suspend fun presentTrackIds(): List<String>
 
