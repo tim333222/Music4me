@@ -258,7 +258,14 @@ private fun LyricsPanel(vm: PlayerViewModel, s: NowPlaying) {
     when (val l = ui) {
         LyricsUi.Hidden, LyricsUi.Loading -> Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) { CircularProgressIndicator() }
         LyricsUi.None -> Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-            Text("Für diesen Titel hat dein Server keinen Songtext.", style = MaterialTheme.typography.bodyLarge, color = MaterialTheme.colorScheme.onSurfaceVariant, textAlign = TextAlign.Center)
+            Text(
+                if (app.mymusic.ui.theme.LocalAppPrefs.current.onlineLyrics) "Für diesen Titel wurde weder auf deinem Server noch bei LRCLIB ein Songtext gefunden."
+                else "Dein Server hat keinen Songtext. Tipp: In den Einstellungen „Songtexte aus dem Internet“ einschalten.",
+                style = MaterialTheme.typography.bodyLarge, color = MaterialTheme.colorScheme.onSurfaceVariant, textAlign = TextAlign.Center,
+            )
+        }
+        LyricsUi.Instrumental -> Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+            Text("♪ Instrumental ♪", style = MaterialTheme.typography.headlineSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
         }
         is LyricsUi.Failed -> Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
             Text(l.message, color = MaterialTheme.colorScheme.error, textAlign = TextAlign.Center)
@@ -305,6 +312,9 @@ private fun LyricsPanel(vm: PlayerViewModel, s: NowPlaying) {
                     Text("%+.1f s".format(offset / 1000.0), style = MaterialTheme.typography.labelMedium)
                     TextButton(onClick = { vm.shiftLyrics(500) }) { Text("+0,5 s") }
                 } else Text("Nicht synchronisiert", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                if (lyrics.source == app.mymusic.core.lyrics.LyricsSourceKind.USER_PROVIDER) {
+                    Text("Songtext: LRCLIB (lrclib.net)", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                }
             }
         }
     }

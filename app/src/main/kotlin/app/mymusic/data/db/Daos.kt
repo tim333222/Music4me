@@ -132,6 +132,13 @@ interface AlbumDao {
     @Query("SELECT * FROM album WHERE missing = 0 ORDER BY createdAtMs DESC")
     fun albumsByAdded(): Flow<List<AlbumEntity>>
 
+    @Query("SELECT * FROM album WHERE missing = 0 ORDER BY artistCredit COLLATE NOCASE, year, name COLLATE NOCASE")
+    fun albumsByArtist(): Flow<List<AlbumEntity>>
+
+    /** Newest releases first; albums without a year at the end (portable to old SQLite: no NULLS LAST). */
+    @Query("SELECT * FROM album WHERE missing = 0 ORDER BY year IS NULL, year DESC, name COLLATE NOCASE")
+    fun albumsByYear(): Flow<List<AlbumEntity>>
+
     @Query("SELECT * FROM album WHERE id = :id")
     fun album(id: String): Flow<AlbumEntity?>
 
@@ -261,6 +268,9 @@ abstract class DerivedDao {
 
     @Query("SELECT * FROM artist WHERE id = :id")
     abstract suspend fun artistOnce(id: String): ArtistEntity?
+
+    @Query("SELECT a.* FROM artist a JOIN album_artist aa ON aa.artistId = a.id WHERE aa.albumId = :albumId ORDER BY a.sortKey")
+    abstract fun artistsForAlbum(albumId: String): Flow<List<ArtistEntity>>
 
     @Query("SELECT * FROM track_artist")
     abstract suspend fun allTrackArtists(): List<TrackArtistEntity>

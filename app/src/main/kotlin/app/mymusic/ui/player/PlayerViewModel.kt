@@ -50,6 +50,7 @@ sealed interface LyricsUi {
     data object Hidden : LyricsUi
     data object Loading : LyricsUi
     data object None : LyricsUi
+    data object Instrumental : LyricsUi
     data class Failed(val message: String) : LyricsUi
     data class Ready(val lyrics: app.mymusic.core.lyrics.Lyrics) : LyricsUi
 }
@@ -139,11 +140,14 @@ class PlayerViewModel(app: Application) : AndroidViewModel(app) {
         lyrics.value = LyricsUi.Loading
         viewModelScope.launch {
             val m = item.mediaMetadata
-            val r = container.lyrics.load(id, m.artist?.toString(), m.title?.toString())
+            val durationSec = (m.extras?.getLong(MediaItems.EXTRA_DURATION_MS) ?: 0L).takeIf { it > 0 }?.let { (it / 1000).toInt() }
+                ?: (controller?.duration?.takeIf { it > 0 }?.let { (it / 1000).toInt() })
+            val r = container.lyrics.load(id, m.artist?.toString(), m.title?.toString(), m.albumTitle?.toString(), durationSec)
             if (lyricsTrack != id) return@launch // the track changed meanwhile
             lyrics.value = when (r) {
                 is app.mymusic.lyrics.LyricsRepository.Result.Found -> LyricsUi.Ready(r.lyrics)
                 app.mymusic.lyrics.LyricsRepository.Result.None -> LyricsUi.None
+                app.mymusic.lyrics.LyricsRepository.Result.Instrumental -> LyricsUi.Instrumental
                 is app.mymusic.lyrics.LyricsRepository.Result.Failed -> LyricsUi.Failed(r.message)
             }
         }

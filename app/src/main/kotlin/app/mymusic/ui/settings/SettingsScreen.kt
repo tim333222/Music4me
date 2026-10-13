@@ -220,11 +220,15 @@ fun SettingsScreen(onBack: () -> Unit, onEditServer: () -> Unit, vm: SettingsVie
                 Toggle("Farben vom Hintergrundbild", "Material You statt der MyMusic-Farben", prefs.dynamicColor) { v -> vm.update { it.copy(dynamicColor = v) } }
             }
             item { Toggle("Große Songtexte", "Bessere Lesbarkeit, z. B. im Auto-Halter", prefs.lyricsLarge) { v -> vm.update { it.copy(lyricsLarge = v) } } }
+            item {
+                Toggle("Songtexte aus dem Internet (LRCLIB)", "Wenn dein Server keine hat. Gesendet werden nur Künstler, Titel, Album und Länge an lrclib.net.",
+                    prefs.onlineLyrics) { v -> vm.update { it.copy(onlineLyrics = v) } }
+            }
             item { Toggle("Begründungen in Mixen zeigen", "Warum ist ein Titel im Mix? z. B. „früher 8× gehört“", prefs.showReasons) { v -> vm.update { it.copy(showReasons = v) } } }
 
             // ------------------------------------------------ intelligence & privacy
             item { Header("Intelligenz & Privatsphäre") }
-            item { Info("Alles bleibt auf deinem Gerät", "Empfehlungen, DJ und Suche laufen offline. Es werden keine Daten an Dritte gesendet; es gibt keine Werbung und kein Tracking.") }
+            item { Info("Alles bleibt auf deinem Gerät", "Empfehlungen, DJ und Suche laufen offline. Einzige Ausnahme, abschaltbar: Songtext-Anfragen an LRCLIB (nur Künstler, Titel, Album, Länge). Keine Werbung, kein Tracking.") }
             item { Toggle("Hörverlauf für Empfehlungen nutzen", "$history Hörereignisse gespeichert", prefs.useHistory) { v -> vm.update { it.copy(useHistory = v) } } }
             item {
                 Danger("Hörverlauf löschen", "Empfehlungen starten danach wieder bei null") {

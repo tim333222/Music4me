@@ -200,10 +200,12 @@ private fun ArtistsList(vm: LibraryViewModel, open: (String) -> Unit) {
 private fun AlbumsGrid(vm: LibraryViewModel, open: (String) -> Unit) {
     val albums by vm.albums.collectAsStateWithLifecycle()
     val query by vm.albumQuery.collectAsStateWithLifecycle()
-    val newest by vm.albumsNewestFirst.collectAsStateWithLifecycle()
-    Row(Modifier.padding(horizontal = 16.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-        FilterChip(selected = !newest, onClick = { vm.albumsNewestFirst.value = false }, label = { Text("A–Z") })
-        FilterChip(selected = newest, onClick = { vm.albumsNewestFirst.value = true }, label = { Text("Neu hinzugefügt") })
+    val sort by vm.albumSort.collectAsStateWithLifecycle()
+    LazyRow(contentPadding = PaddingValues(horizontal = 16.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        listOf(
+            LibraryViewModel.AlbumSort.NAME to "A–Z", LibraryViewModel.AlbumSort.ARTIST to "Künstler",
+            LibraryViewModel.AlbumSort.YEAR to "Erscheinungsjahr", LibraryViewModel.AlbumSort.ADDED to "Neu hinzugefügt",
+        ).forEach { (value, label) -> item { FilterChip(selected = sort == value, onClick = { vm.albumSort.value = value }, label = { Text(label) }) } }
     }
     SearchField(query, { vm.albumQuery.value = it }, "Album oder Künstler suchen")
     LazyVerticalGrid(
@@ -311,7 +313,7 @@ fun DetailScreen(route: String, vm: LibraryViewModel, smart: SmartViewModel, onB
         "search" -> SearchScreen(smart, onBack, open, onPlay)
         "discover" -> DiscoverScreen(smart, onBack, open)
         "artist" -> ArtistDetail(vm, smart, id, onBack, open, onPlay)
-        "album" -> AlbumDetail(vm, id, onBack, onPlay)
+        "album" -> AlbumDetail(vm, smart, id, onBack, open, onPlay)
         "playlist" -> PlaylistDetail(vm, id, onBack, onPlay)
     }
 }
@@ -433,7 +435,11 @@ private fun ArtistDetail(vm: LibraryViewModel, smart: SmartViewModel, artistId: 
 }
 
 @Composable
-private fun AlbumDetail(vm: LibraryViewModel, albumId: String, onBack: () -> Unit, onPlay: PlayAction) {
+private fun AlbumDetail(vm: LibraryViewModel, smart: SmartViewModel, albumId: String, onBack: () -> Unit, open: (String) -> Unit, onPlay: PlayAction) {
+    val albumArtists by remember(albumId) { vm.artistsForAlbum(albumId) }.collectAsStateWithLifecycle(initialValue = emptyList())
+    val mainArtistId = albumArtists.firstOrNull()?.id
+    val moreByArtist by remember(mainArtistId) { mainArtistId?.let { vm.albumsForArtist(it) } ?: kotlinx.coroutines.flow.flowOf(emptyList()) }
+        .collectAsStateWithLifecycle(initialValue = emptyList())
     val album by remember(albumId) { vm.album(albumId) }.collectAsStateWithLifecycle(initialValue = null)
     val tracks by remember(albumId) { vm.albumTracks(albumId) }.collectAsStateWithLifecycle(initialValue = emptyList())
     val rules by vm.rules.collectAsStateWithLifecycle()
@@ -445,13 +451,34 @@ private fun AlbumDetail(vm: LibraryViewModel, albumId: String, onBack: () -> Uni
     LazyColumn(Modifier.fillMaxSize()) {
         item { Hero(album?.coverArt, album?.name ?: "", subtitle, onBack) }
         if (tracks.isNotEmpty()) item {
-            ActionRow(tracks, snap.states, offline, onPlay) { vm.setOffline(OfflineManager.ALBUM, albumId, "Album: ${album?.name ?: ""}", !offline) }
+            Column {
+                ActionRow(tracks, snap.states, offline, onPlay) { vm.setOffline(OfflineManager.ALBUM, albumId, "Album: ${album?.name ?: ""}", !offline) }
+                LazyRow(contentPadding = PaddingValues(horizontal = 16.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    item {
+                        AssistChip(onClick = { smart.albumJourney(albumId) { open("mix") } }, label = { Text("Album + Ähnliches") },
+                            leadingIcon = { Icon(AppIcons.Spark, null, Modifier.size(18.dp)) })
+                    }
+                    items(albumArtists, key = { "aa-${it.id}" }) { a ->
+                        AssistChip(onClick = { open("artist:${a.id}") }, label = { Text(a.displayName) },
+                            leadingIcon = { Cover(a.coverArt, Modifier.size(22.dp), size = 128, shape = CircleShape) })
+                    }
+                }
+            }
         }
         itemsIndexed(tracks, key = { _, t -> t.id }) { i, t ->
             Column {
                 if (multiDisc && (i == 0 || tracks[i - 1].discNumber != t.discNumber)) SectionTitle("CD ${t.discNumber ?: 1}")
                 val showCredit = album?.artistCredit != null && t.artistCredit != album?.artistCredit
                 TrackRow(t, cover = false, number = t.trackNumber, showCredit = showCredit, offlineState = snap.states[t.id], hideAlbum = true) { onPlay(tracks, i, false) }
+            }
+        }
+        val others = moreByArtist.filter { it.id != albumId }
+        if (others.isNotEmpty()) item {
+            Column {
+                SectionTitle("Mehr von ${albumArtists.firstOrNull()?.displayName ?: ""}")
+                LazyRow(contentPadding = PaddingValues(horizontal = 16.dp), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                    items(others, key = { it.id }) { a -> AlbumCard(a, Modifier.width(140.dp)) { open("album:${a.id}") } }
+                }
             }
         }
         item { Spacer(Modifier.height(24.dp)) }
@@ -495,6 +522,7 @@ private fun TrackRow(
         if (hideAlbum) null else t.year?.toString(),
         t.durationSec?.let { "%d:%02d".format(it / 60, it % 60) },
     ).joinToString(" · ")
+    app.mymusic.ui.components.SwipeToQueue(t) {
     Row(Modifier.fillMaxWidth().clickable(onClick = onClick).padding(start = 16.dp, end = 4.dp, top = 6.dp, bottom = 6.dp), verticalAlignment = Alignment.CenterVertically) {
         when {
             cover -> Cover(t.coverArt, Modifier.size(46.dp), size = 128)
@@ -511,5 +539,6 @@ private fun TrackRow(
                 Icon(AppIcons.Download, "Wird geladen", Modifier.size(18.dp), tint = MaterialTheme.colorScheme.onSurfaceVariant)
         }
         app.mymusic.ui.components.TrackMenuButton(t)
+    }
     }
 }

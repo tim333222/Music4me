@@ -26,11 +26,14 @@ class LyricsRepository(context: Context, private val container: AppContainer) {
 
     sealed interface Result {
         data class Found(val lyrics: Lyrics) : Result
+        data object Instrumental : Result
         data object None : Result
         data class Failed(val message: String) : Result
     }
 
-    suspend fun load(trackId: String, artist: String?, title: String?): Result = withContext(Dispatchers.IO) {
+    private val lrcLib by lazy { LrcLib(app.mymusic.subsonic.SubsonicClient.defaultHttp) }
+
+    suspend fun load(trackId: String, artist: String?, title: String?, album: String? = null, durationSec: Int? = null): Result = withContext(Dispatchers.IO) {
         val file = File(dir, trackId.replace(Regex("[^A-Za-z0-9_-]"), "_") + ".json")
         readCache(file)?.let { return@withContext it }
         val config = container.config() ?: return@withContext Result.Failed("Kein Server eingerichtet")
@@ -59,6 +62,7 @@ class LyricsRepository(context: Context, private val container: AppContainer) {
                 }
             }.getOrDefault(emptyList())
             var chosen = LyricsSelector.select(candidates, preferred)
+            var instrumental = false
             // 2. Classic getLyrics (plain text, sometimes LRC)
             if (chosen == null && !artist.isNullOrBlank() && !title.isNullOrBlank()) {
                 val text = runCatching {
@@ -66,7 +70,19 @@ class LyricsRepository(context: Context, private val container: AppContainer) {
                 }.getOrDefault("")
                 if (text.isNotBlank()) chosen = LrcParser.parse(text, LyricsSourceKind.SERVER_LEGACY).takeIf { !it.isEmpty }
             }
-            val result = chosen?.let { Result.Found(it) } ?: Result.None
+            // 3. Online (LRCLIB), if allowed: used when the server has nothing, or only unsynchronized text.
+            if ((chosen == null || !chosen.synced) && container.prefs.onlineLyrics && !artist.isNullOrBlank() && !title.isNullOrBlank()) {
+                val hit = runCatching { lrcLib.find(artist, title, album, durationSec) }.getOrNull()
+                when {
+                    hit?.lyrics != null && (chosen == null || hit.lyrics.synced) -> chosen = hit.lyrics
+                    hit?.instrumental == true && chosen == null -> instrumental = true
+                }
+            }
+            val result = when {
+                chosen != null -> Result.Found(chosen)
+                instrumental -> Result.Instrumental
+                else -> Result.None
+            }
             writeCache(file, result)
             result
         } catch (e: SubsonicException) {
@@ -78,6 +94,8 @@ class LyricsRepository(context: Context, private val container: AppContainer) {
         if (!file.exists()) return null
         return runCatching {
             val o = JSONObject(file.readText())
+            if (o.optInt("v") < CACHE_VERSION) return null // older cache (e.g. before online lyrics existed)
+            if (o.optBoolean("instrumental")) return Result.Instrumental
             if (!o.optBoolean("found")) {
                 // "None found" is re-checked after a week (lyrics may have been added on the server).
                 if (System.currentTimeMillis() - file.lastModified() > 7 * 86_400_000L) return null
@@ -100,8 +118,9 @@ class LyricsRepository(context: Context, private val container: AppContainer) {
     }
 
     private fun writeCache(file: File, r: Result) {
-        val o = JSONObject()
+        val o = JSONObject().put("v", CACHE_VERSION)
         when (r) {
+            Result.Instrumental -> o.put("found", false).put("instrumental", true)
             is Result.Found -> {
                 o.put("found", true).put("synced", r.lyrics.synced).put("offset", r.lyrics.offsetMs)
                     .put("source", r.lyrics.source.name).put("lang", r.lyrics.language ?: "")
@@ -112,4 +131,6 @@ class LyricsRepository(context: Context, private val container: AppContainer) {
         }
         runCatching { file.writeText(o.toString()) }
     }
+
+    companion object { const val CACHE_VERSION = 2 }
 }

@@ -114,6 +114,19 @@ class SmartViewModel(app: Application) : AndroidViewModel(app) {
     fun trackRadio(trackId: String, then: () -> Unit) = generate(then) { it.trackRadio(trackId) }
     fun collaborations(artistId: String, then: () -> Unit) = generate(then) { it.collaborations(artistId) }
 
+    /** The album in its own order, then about an hour of music that fits it. */
+    fun albumJourney(albumId: String, then: () -> Unit) = viewModelScope.launch {
+        busy.value = true
+        try {
+            val b = brain.get()
+            val result = withContext(Dispatchers.Default) { b.engine.albumJourney(albumId, continueMinutes = 60) }
+            mix.value = MixUi(result, tracksInOrder(result.trackIds))
+            then()
+        } catch (e: kotlinx.coroutines.CancellationException) { throw e } catch (e: Throwable) {
+            djMessage.value = describeFailure(e)
+        } finally { busy.value = false }
+    }
+
     /** "Neu würfeln", "Mehr Vielfalt", ... applied to the current mix. */
     fun adjust(change: (PlaylistSpec) -> PlaylistSpec) {
         val current = mix.value ?: return

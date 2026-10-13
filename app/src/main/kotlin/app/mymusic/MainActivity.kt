@@ -96,6 +96,9 @@ private fun MainUi() {
     val open: (String) -> Unit = { route -> stackRaw = (stack + route).joinToString("\n") }
     val back: () -> Unit = { stackRaw = stack.dropLast(1).joinToString("\n") }
     var showPlayer by rememberSaveable { mutableStateOf(false) }
+    // Keeps scroll positions (and other UI state) of screens that are temporarily not shown, e.g. the album
+    // grid while an album is open — so going back returns exactly where you were.
+    val screenStates = androidx.compose.runtime.saveable.rememberSaveableStateHolder()
 
     val askNotifications = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { }
     val context = LocalContext.current
@@ -151,19 +154,21 @@ private fun MainUi() {
                             SetupScreen(onBack = back)
                         } else if (twoPane) {
                             Row(Modifier.fillMaxSize()) {
-                                Box(Modifier.weight(0.42f).fillMaxSize()) { SectionScreen(section, library, smart, currentTrackId, open = { stackRaw = it }, onPlay = play) }
+                                Box(Modifier.weight(0.42f).fillMaxSize()) {
+                                    screenStates.SaveableStateProvider("section-${section.name}") { SectionScreen(section, library, smart, currentTrackId, open = { stackRaw = it }, onPlay = play) }
+                                }
                                 VerticalDivider()
                                 Box(Modifier.weight(0.58f).fillMaxSize()) {
-                                    if (top != null) DetailScreen(top, library, smart, back, open, play)
+                                    if (top != null) screenStates.SaveableStateProvider("detail-${stack.size}-$top") { DetailScreen(top, library, smart, back, open, play) }
                                     else Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
                                         Text("Wähle links etwas aus", style = MaterialTheme.typography.titleMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
                                     }
                                 }
                             }
                         } else if (top != null) {
-                            DetailScreen(top, library, smart, back, open, play)
+                            screenStates.SaveableStateProvider("detail-${stack.size}-$top") { DetailScreen(top, library, smart, back, open, play) }
                         } else {
-                            SectionScreen(section, library, smart, currentTrackId, open, play)
+                            screenStates.SaveableStateProvider("section-${section.name}") { SectionScreen(section, library, smart, currentTrackId, open, play) }
                         }
                     }
                     MiniPlayer(player, onOpen = { showPlayer = true }, modifier = if (wide) Modifier.navigationBarsPadding() else Modifier)

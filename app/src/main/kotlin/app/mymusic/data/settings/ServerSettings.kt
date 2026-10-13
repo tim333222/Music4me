@@ -48,6 +48,8 @@ data class AppPrefs(
     /** Server address/user from a restored backup, offered on the setup screen. */
     val pendingServerUrl: String? = null,
     val pendingServerUser: String? = null,
+    /** Fetch lyrics from LRCLIB when the server has none (sends artist, title, album, duration). */
+    val onlineLyrics: Boolean = true,
 )
 
 data class SyncSummary(
@@ -97,6 +99,7 @@ class ServerSettings(private val context: Context) {
         val lastBackupError = stringPreferencesKey("p_last_backup_error")
         val pendingUrl = stringPreferencesKey("p_pending_url")
         val pendingUser = stringPreferencesKey("p_pending_user")
+        val onlineLyrics = booleanPreferencesKey("p_online_lyrics")
     }
 
     val prefs: Flow<AppPrefs> = context.settings.data.map { p ->
@@ -110,6 +113,7 @@ class ServerSettings(private val context: Context) {
             autoBackup = p[K.autoBackup] ?: d.autoBackup, autoBackupFolder = p[K.autoBackupFolder],
             lastBackupAtMs = p[K.lastBackup] ?: 0, lastBackupError = p[K.lastBackupError],
             pendingServerUrl = p[K.pendingUrl], pendingServerUser = p[K.pendingUser],
+            onlineLyrics = p[K.onlineLyrics] ?: d.onlineLyrics,
         )
     }
 
@@ -123,6 +127,7 @@ class ServerSettings(private val context: Context) {
                 p[K.qDownload] ?: d.downloadQuality, p[K.autoSync] ?: d.autoSyncHours, p[K.scrobble] ?: d.scrobble, p[K.useHistory] ?: d.useHistory,
                 p[K.lyricsLarge] ?: d.lyricsLarge, p[K.showReasons] ?: d.showReasons, p[K.autoBackup] ?: d.autoBackup, p[K.autoBackupFolder],
                 p[K.lastBackup] ?: 0, p[K.lastBackupError], p[K.pendingUrl], p[K.pendingUser],
+                p[K.onlineLyrics] ?: d.onlineLyrics,
             )
             val n = change(cur)
             p[K.theme] = n.themeMode; p[K.dynamic] = n.dynamicColor; p[K.qWifi] = n.streamQualityWifi; p[K.qMobile] = n.streamQualityMobile
@@ -133,6 +138,7 @@ class ServerSettings(private val context: Context) {
             if (n.lastBackupError != null) p[K.lastBackupError] = n.lastBackupError else p.remove(K.lastBackupError)
             if (n.pendingServerUrl != null) p[K.pendingUrl] = n.pendingServerUrl else p.remove(K.pendingUrl)
             if (n.pendingServerUser != null) p[K.pendingUser] = n.pendingServerUser else p.remove(K.pendingUser)
+            p[K.onlineLyrics] = n.onlineLyrics
         }
     }
 

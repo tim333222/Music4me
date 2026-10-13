@@ -298,7 +298,7 @@ fun MixScreen(smart: SmartViewModel, onBack: () -> Unit, onPlay: Play) {
 }
 
 @Composable
-fun SmartTrackRow(t: TrackEntity, reason: String?, onClick: () -> Unit) {
+fun SmartTrackRow(t: TrackEntity, reason: String?, onClick: () -> Unit) = app.mymusic.ui.components.SwipeToQueue(t) {
     Row(Modifier.fillMaxWidth().clickable(onClick = onClick).padding(start = 16.dp, end = 4.dp, top = 6.dp, bottom = 6.dp), verticalAlignment = Alignment.CenterVertically) {
         Cover(t.coverArt, Modifier.size(48.dp), size = 128)
         Column(Modifier.weight(1f).padding(start = 12.dp)) {

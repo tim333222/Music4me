@@ -102,10 +102,18 @@ class LibraryViewModel(private val app: Application) : AndroidViewModel(app) {
 
     // ---- albums
     val albumQuery = MutableStateFlow("")
-    val albumsNewestFirst = MutableStateFlow(false)
+    enum class AlbumSort { NAME, ARTIST, YEAR, ADDED }
+    val albumSort = MutableStateFlow(AlbumSort.NAME)
     @OptIn(kotlinx.coroutines.ExperimentalCoroutinesApi::class)
     val albums: StateFlow<List<AlbumEntity>> = combine(
-        albumsNewestFirst.flatMapLatest { newest -> if (newest) container.db.albums().albumsByAdded() else container.db.albums().albumsByName() },
+        albumSort.flatMapLatest { sort ->
+            when (sort) {
+                AlbumSort.NAME -> container.db.albums().albumsByName()
+                AlbumSort.ARTIST -> container.db.albums().albumsByArtist()
+                AlbumSort.YEAR -> container.db.albums().albumsByYear()
+                AlbumSort.ADDED -> container.db.albums().albumsByAdded()
+            }
+        },
         albumQuery,
     ) { list, q ->
         val key = TextNormalizer.matchKey(q)
@@ -114,6 +122,7 @@ class LibraryViewModel(private val app: Application) : AndroidViewModel(app) {
     fun album(id: String): Flow<AlbumEntity?> = container.db.albums().album(id)
     fun albumTracks(id: String): Flow<List<TrackEntity>> = container.db.albums().albumTracks(id)
     fun albumsForArtist(id: String): Flow<List<AlbumEntity>> = container.db.albums().albumsForArtist(id)
+    fun artistsForAlbum(id: String): Flow<List<ArtistEntity>> = container.db.derived().artistsForAlbum(id)
 
     // ---- playlists
     val playlists: StateFlow<List<PlaylistEntity>> = container.db.library().playlists()
