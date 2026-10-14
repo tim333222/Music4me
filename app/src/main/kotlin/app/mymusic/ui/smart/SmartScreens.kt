@@ -103,6 +103,7 @@ fun HomeScreen(smart: SmartViewModel, currentTrackId: () -> String?, open: (Stri
     val busy by smart.busy.collectAsStateWithLifecycle()
     val message by smart.djMessage.collectAsStateWithLifecycle()
     var input by rememberSaveable { mutableStateOf("") }
+    val appPrefs = app.mymusic.ui.theme.LocalAppPrefs.current
     val submit = { text: String ->
         smart.ask(text, currentTrackId(), openMix = { open("mix") }, openSearch = { open("search") }, openDiscover = { open("discover") })
         Unit
@@ -164,7 +165,7 @@ fun HomeScreen(smart: SmartViewModel, currentTrackId: () -> String?, open: (Stri
             }
             if (busy) LinearProgressIndicator(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp))
         }
-        val weekly = app.mymusic.ui.theme.LocalAppPrefs.current.let { p ->
+        val weekly = appPrefs.let { p ->
             listOfNotNull(p.weeklyTopId?.let { Triple(it, "Weekly Top Hits", "Deine Lieblinge dieser Woche") },
                 p.weeklyLtnhId?.let { Triple(it, "Long Time No Hear", "Lange nicht gehört, früher geliebt") })
         }
