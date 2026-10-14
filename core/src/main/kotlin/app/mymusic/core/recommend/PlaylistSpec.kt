@@ -50,6 +50,8 @@ data class PlaylistSpec(
     val keywords: Set<String> = emptySet(),
     /** Favour what is popular in *your* library (server plays, your listens, favourites). */
     val preferPopular: Boolean = false,
+    /** "de" / "en": only tracks whose language is (estimated to be) that one. */
+    val language: String? = null,
     val genreBoosts: Map<String, Double> = emptyMap(),
     val randomSeed: Long = 0,
 )

@@ -107,7 +107,7 @@ fun MiniPlayer(vm: PlayerViewModel, onOpen: () -> Unit, modifier: Modifier = Mod
 }
 
 @Composable
-fun NowPlayingScreen(vm: PlayerViewModel, onClose: () -> Unit, onRadio: (String) -> Unit) {
+fun NowPlayingScreen(vm: PlayerViewModel, onClose: () -> Unit, onRadio: (String) -> Unit, onSaveFromTrack: (String, String) -> Unit) {
     BackHandler(onBack = onClose)
     val s by vm.state.collectAsStateWithLifecycle()
     var panel by rememberSaveable { mutableStateOf("") } // "" | "queue" | "lyrics"
@@ -117,6 +117,8 @@ fun NowPlayingScreen(vm: PlayerViewModel, onClose: () -> Unit, onRadio: (String)
     val message by vm.message.collectAsStateWithLifecycle()
     LaunchedEffect(showLyrics) { vm.setLyricsVisible(showLyrics) }
     LaunchedEffect(message) { if (message != null) { delay(2500); vm.message.value = null } }
+    val suggestion by vm.suggestPlaylist.collectAsStateWithLifecycle()
+    LaunchedEffect(suggestion) { if (suggestion != null) { delay(8000); vm.suggestPlaylist.value = null } }
     val sleepAt by vm.sleepEndsAt.collectAsStateWithLifecycle()
     val sleepEnd by vm.sleepEndOfTrack.collectAsStateWithLifecycle()
     var menu by remember { mutableStateOf(false) }
@@ -182,8 +184,10 @@ fun NowPlayingScreen(vm: PlayerViewModel, onClose: () -> Unit, onRadio: (String)
                         IconButton(onClick = { menu = true }) { Icon(AppIcons.More, "Mehr") }
                         androidx.compose.material3.DropdownMenu(expanded = menu, onDismissRequest = { menu = false }) {
                             s.mediaId?.let { id ->
-                                androidx.compose.material3.DropdownMenuItem(text = { Text("Radio ab diesem Titel") }, leadingIcon = { Icon(AppIcons.Spark, null) },
+                                androidx.compose.material3.DropdownMenuItem(text = { Text("Mix aus diesem Titel") }, leadingIcon = { Icon(AppIcons.Spark, null) },
                                     onClick = { menu = false; onRadio(id) })
+                                androidx.compose.material3.DropdownMenuItem(text = { Text("Als Playlist speichern") }, leadingIcon = { Icon(AppIcons.PlaylistAdd, null) },
+                                    onClick = { menu = false; onSaveFromTrack(id, s.title ?: "") })
                             }
                             androidx.compose.material3.DropdownMenuItem(text = { Text(if (sleepAt != null || sleepEnd) "Schlaftimer ändern" else "Schlaftimer") },
                                 leadingIcon = { Icon(AppIcons.Sleep, null) }, onClick = { menu = false; sleepDialog = true })
@@ -224,6 +228,19 @@ fun NowPlayingScreen(vm: PlayerViewModel, onClose: () -> Unit, onRadio: (String)
                             Box(Modifier.weight(1f)) { TrackInfo(s) }
                         }
                         Column { Progress(s, vm); Controls(s, vm) }
+                    }
+                }
+            }
+        }
+        // After a ♥: "Gefällt dir? Playlist daraus machen" — drawn on top of the player.
+        suggestion?.let { (id, title) ->
+            Surface(color = MaterialTheme.colorScheme.secondaryContainer, shape = MaterialTheme.shapes.large,
+                modifier = Modifier.align(Alignment.BottomCenter).navigationBarsPadding().padding(bottom = 120.dp, start = 16.dp, end = 16.dp)) {
+                Column(Modifier.padding(16.dp)) {
+                    Text("♥ Gefällt dir? Mach eine Playlist daraus", style = MaterialTheme.typography.titleMedium, color = MaterialTheme.colorScheme.onSecondaryContainer)
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.padding(top = 8.dp)) {
+                        androidx.compose.material3.Button(onClick = { vm.suggestPlaylist.value = null; onSaveFromTrack(id, title) }) { Text("Als Playlist speichern") }
+                        TextButton(onClick = { vm.suggestPlaylist.value = null; onRadio(id) }) { Text("Erst ansehen") }
                     }
                 }
             }

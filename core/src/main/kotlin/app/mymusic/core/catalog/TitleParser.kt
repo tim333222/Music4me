@@ -26,7 +26,6 @@ object TitleParser {
     private val featPrefix = Regex("^(?:feat\\.?|ft\\.?|featuring|with)\\s+", RegexOption.IGNORE_CASE)
     private val featInline = Regex("\\s+(?:feat\\.?|ft\\.?|featuring)\\s+(.+)$", RegexOption.IGNORE_CASE)
     private val remixer = Regex("^(.+?)\\s+(?:remix|re-?mix|mix|rework|bootleg|flip|vip|edit)$", RegexOption.IGNORE_CASE)
-    private val dashSuffix = Regex("\\s+-\\s+(.+)$")
     private val listSplit = Regex("\\s*,\\s+|\\s+&\\s+|\\s+and\\s+", RegexOption.IGNORE_CASE)
     private val genericMix = setOf("radio", "extended", "original", "club", "album", "single", "clean", "explicit", "short", "long", "instrumental", "acoustic", "live", "vocal", "dub", "12", "7")
 
@@ -60,12 +59,14 @@ object TitleParser {
         var base = b.remainder
         val annotations = b.groups.toMutableList()
 
-        // "Song - 2011 Remaster", "Song - Live at Wembley", "Song - Avicii Remix"
-        dashSuffix.find(base)?.let { m ->
-            val suffix = m.groupValues[1]
+        // "Song - 2011 Remaster", "Song - Live at Wembley", "Song - Avicii Remix": only the LAST " - " part is a
+        // version note ("03 - Song - 2011 Remaster" must keep "03 - Song").
+        val dash = base.lastIndexOf(" - ")
+        if (dash > 0) {
+            val suffix = base.substring(dash + 3).trim()
             if (looksLikeVersion(suffix) || remixer.matches(suffix)) {
                 annotations += suffix
-                base = base.substring(0, m.range.first).trim()
+                base = base.substring(0, dash).trim()
             }
         }
         featInline.find(base)?.let { m ->

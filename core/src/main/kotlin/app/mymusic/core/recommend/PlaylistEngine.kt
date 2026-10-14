@@ -129,6 +129,7 @@ class PlaylistEngine(
             if (spec.excludeSeedArtists && t.artistIds.any { it in seedArtistIds }) return@filter false
             if (spec.requireVersionTags.isNotEmpty() && t.versionTags.none { it in spec.requireVersionTags } && t.remixerArtistIds.isEmpty()) return@filter false
             if (spec.baseTitleKey != null && t.baseTitleKey != spec.baseTitleKey) return@filter false
+            if (spec.language != null && LanguageGuess.guess(t) != spec.language) return@filter false
             if (spec.keywords.isNotEmpty()) {
                 val hay = TextNormalizer.matchKey(t.title + " " + (t.albumTitle ?: "")) + " " + t.genres.joinToString(" ")
                 if (spec.keywords.none { k -> hay.contains(TextNormalizer.matchKey(k)) }) return@filter false
@@ -467,6 +468,7 @@ class PlaylistEngine(
         if (spec.excludeSeedArtists) add("Andere Künstler als die Vorlage")
         if (spec.keywords.isNotEmpty()) add("Stichworte in Titel, Album oder Genre: ${spec.keywords.joinToString()}")
         if (spec.preferPopular) add("Bevorzugt, was in deiner Bibliothek beliebt ist")
+        spec.language?.let { add("Sprache: ${LanguageGuess.label(it)} (aus Titeln und Genres geschätzt)") }
         val boosted = spec.artistBoosts.filterValues { it > 1.0 }.keys
         if (boosted.isNotEmpty()) add("Bevorzugt: ${boosted.joinToString { artistName(it) }}")
         if (spec.pinnedTrackIds.isNotEmpty()) add("${spec.pinnedTrackIds.size} angepinnte(r) Titel behalten")

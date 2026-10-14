@@ -56,22 +56,49 @@ class LrcLib(base: OkHttpClient, private val baseUrl: () -> String) {
         if (r.isSuccessful) "${host()} erreichbar ✓" else "${host()} antwortet mit HTTP ${r.code}"
     }
 
-    /** Collects candidates three ways (exact, structured search, free-text search) and returns them all. */
-    fun candidates(q: LyricsMatcher.Query, trace: MutableList<String>): List<LyricsCandidate> {
+    /**
+     * Collects candidates with ever simpler title/artist variants (tags often contain words the database
+     * doesn't know) and stops as soon as [goodEnough] is satisfied. At most [MAX_REQUESTS] requests.
+     */
+    fun candidates(q: LyricsMatcher.Query, trace: MutableList<String>, goodEnough: (List<LyricsCandidate>) -> Boolean): List<LyricsCandidate> {
         val out = LinkedHashMap<Long, LyricsCandidate>()
-        val artist = LyricsMatcher.mainArtist(q.artist)
-        val title = LyricsMatcher.cleanTitle(q.title)
+        val titles = LyricsMatcher.titleVariants(q.title)
+        val artists = LyricsMatcher.artistVariants(q.artist)
+        var requests = 0
+        fun done() = goodEnough(out.values.toList())
+        fun note(what: String, found: Int) { trace += "LRCLIB $what: ${if (found > 0) "$found Treffer" else "nichts"}" }
+
+        // 1. Exact lookup with duration (fast and precise when the tags are good)
         val duration = q.durationSec // local copy: smart casts don't work across modules
+        val clean = titles.getOrElse(2) { titles.last() }
         if (duration != null && duration > 0) {
-            val exact = get(artist, title, q.album, duration) ?: if (q.album != null) get(artist, title, null, duration) else null
+            val exact = get(artists.first(), clean, q.album, duration).also { requests++ }
             exact?.let { out[it.id] = it }
-            trace += "LRCLIB exakt: " + if (exact != null) "Treffer" else "kein Treffer"
+            note("exakt „$clean“", if (exact != null) 1 else 0)
+            if (done()) return out.values.toList()
         }
-        val structured = search(listOf("track_name" to title, "artist_name" to artist))
-        structured.forEach { out.putIfAbsent(it.id, it) }
-        val free = search(listOf("q" to "$artist $title"))
-        free.forEach { out.putIfAbsent(it.id, it) }
-        trace += "LRCLIB Suche: ${structured.size + free.size} Ergebnisse"
+        // 2. Structured search with simpler and simpler titles
+        for (t in titles) {
+            if (requests >= MAX_REQUESTS) break
+            val found = search(listOf("track_name" to t, "artist_name" to artists.first())).also { requests++ }
+            found.forEach { out.putIfAbsent(it.id, it) }
+            note("„$t“", found.size)
+            if (done()) return out.values.toList()
+        }
+        // 3. Other spellings of the artist, 4. free text
+        for (a in artists.drop(1)) {
+            if (requests >= MAX_REQUESTS) break
+            val found = search(listOf("track_name" to clean, "artist_name" to a)).also { requests++ }
+            found.forEach { out.putIfAbsent(it.id, it) }
+            note("Künstler „$a“", found.size)
+            if (done()) return out.values.toList()
+        }
+        if (requests < MAX_REQUESTS) {
+            val text = "${artists.first()} ${titles.last()}"
+            val found = search(listOf("q" to text))
+            found.forEach { out.putIfAbsent(it.id, it) }
+            note("frei „$text“", found.size)
+        }
         return out.values.toList()
     }
 
@@ -125,5 +152,6 @@ class LrcLib(base: OkHttpClient, private val baseUrl: () -> String) {
         const val BASE = "https://lrclib.net"
         const val USER_AGENT = "MyMusic v1.0.0 (https://github.com/tim333222/Music4me)"
         private val RETRY_CODES = setOf(429, 502, 503, 504)
+        private const val MAX_REQUESTS = 8
     }
 }

@@ -306,6 +306,28 @@ class IntentParserTest {
     }
 
     @Test
+    fun weeklyPlaylistsAndLanguageAndFromThisSong() {
+        val mixes = SmartMixes(taste, catalog)
+        val top = mixes.weeklyTopHits(10).map { catalog.byId[it]!!.title }
+        assertTrue(top.isNotEmpty() && top.size <= 10)
+        assertTrue("Kite Line" in top && "Pulse 6" in top, "played this week: $top")
+        assertTrue("Sunny 1" !in top, "skipped tracks are not hits")
+        val ltnh = engine.generate(mixes.longTimeNoHear()).trackIds.map { catalog.byId[it]!!.title }.toSet()
+        assertEquals(setOf("Kite 3", "Kite 4", "Ember 2"), ltnh)
+
+        assertEquals("de", LanguageGuess.guess(CatalogTrack("x", "Ich liebe dich so sehr", "", null, null, null, emptySet(), emptySet())))
+        assertEquals("en", LanguageGuess.guess(CatalogTrack("y", "I love you tonight", "", null, null, null, emptySet(), emptySet())))
+        assertEquals(null, LanguageGuess.guess(CatalogTrack("z", "Pulse 1", "", null, null, null, emptySet(), emptySet())))
+        assertEquals("de", LanguageGuess.guess(CatalogTrack("w", "Roller", "", null, null, null, emptySet(), emptySet(), genres = setOf("deutschrap"))))
+        assertEquals("de", spec("Deutsche Musik für die Fahrt").language)
+        assertEquals("Auf Deutsch", spec("Deutsche Musik").title)
+        assertTrue(engine.generate(spec("Deutsche Musik")).warnings.isNotEmpty(), "fixture has no German titles: says so")
+
+        spec("Mach daraus eine Playlist").let { assertEquals(MixMode.TRACK_RADIO, it.mode); assertEquals(listOf(track("Kite Line").id), it.seedTrackIds) }
+        assertEquals(MixMode.TRACK_RADIO, spec("Mehr aus diesem Song").mode)
+    }
+
+    @Test
     fun smarterFreeTextAndComparisons() {
         spec("Etwas wie Kite Runner, aber ruhiger").let {
             assertEquals(MixMode.ARTIST_RADIO, it.mode); assertEquals(listOf(id("Kite Runner")), it.seedArtistIds); assertEquals(EnergyPreference.LOW, it.energyPreference)

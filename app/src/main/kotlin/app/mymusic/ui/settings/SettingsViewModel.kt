@@ -13,6 +13,7 @@ import app.mymusic.data.settings.ServerConfig
 import app.mymusic.data.settings.SyncSummary
 import app.mymusic.data.sync.LibrarySync
 import app.mymusic.data.sync.SyncWorker
+import app.mymusic.data.sync.WeeklyPlaylistsWorker
 import app.mymusic.diagnostics.CrashReporter
 import app.mymusic.subsonic.SubsonicException
 import coil3.SingletonImageLoader
@@ -53,6 +54,10 @@ class SettingsViewModel(private val app: Application) : AndroidViewModel(app) {
         if (after.autoSyncHours != before.autoSyncHours) SyncWorker.schedule(app, after.autoSyncHours)
         if (after.autoBackup != before.autoBackup) AutoBackupWorker.schedule(app, if (after.autoBackupFolder == null) "off" else after.autoBackup)
         if (after.useHistory != before.useHistory) container.brain.tasteChanged()
+        if (after.weeklyPlaylists != before.weeklyPlaylists) {
+            WeeklyPlaylistsWorker.schedule(app, after.weeklyPlaylists)
+            if (after.weeklyPlaylists) WeeklyPlaylistsWorker.runNow(app)
+        }
     }
 
     fun setWifiOnly(v: Boolean) = viewModelScope.launch { settings.setWifiOnlyDownloads(v); container.downloads.setWifiOnly(v) }
@@ -95,6 +100,8 @@ class SettingsViewModel(private val app: Application) : AndroidViewModel(app) {
             "Funktioniert ✓ ${provider.displayName}: „${draft.title ?: "Mix"}“" + (draft.explanation?.let { " – $it" } ?: "")
         } catch (e: Exception) { "KI-DJ-Test fehlgeschlagen: ${e.message ?: e.javaClass.simpleName}" }
     }
+
+    fun refreshWeeklyNow() { WeeklyPlaylistsWorker.runNow(app); message.value = "Wochen-Playlists werden aktualisiert … (erscheinen nach dem nächsten Abgleich unter Playlists)" }
 
     fun syncNow() { SyncWorker.start(app); message.value = "Bibliothek wird aktualisiert …" }
 

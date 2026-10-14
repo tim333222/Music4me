@@ -220,6 +220,11 @@ fun SettingsScreen(onBack: () -> Unit, onEditServer: () -> Unit, vm: SettingsVie
                 }
             }
             item { Action("Künstler neu berechnen", "Erkennung und Sortierung lokal neu aufbauen (ohne Netz)", onClick = { vm.rebuildArtists() }) }
+            item {
+                Toggle("Wöchentliche Playlists", "„Weekly Top Hits“ und „Long Time No Hear“ auf deinem Server, jede Woche neu" +
+                    (if (prefs.weeklyUpdatedAtMs > 0) " · zuletzt ${date(prefs.weeklyUpdatedAtMs)}" else ""), prefs.weeklyPlaylists) { v -> vm.update { it.copy(weeklyPlaylists = v) } }
+            }
+            if (prefs.weeklyPlaylists) item { Action("Wochen-Playlists jetzt aktualisieren", null) { vm.refreshWeeklyNow() } }
 
             // ------------------------------------------------ playback
             item { Header("Wiedergabe") }

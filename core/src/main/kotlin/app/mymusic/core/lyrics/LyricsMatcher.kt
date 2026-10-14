@@ -32,6 +32,48 @@ object LyricsMatcher {
     fun mainArtist(artist: String): String = artist.split(featSplit).first().trim().ifEmpty { artist }
     fun cleanTitle(title: String): String = TitleParser.parse(title).baseTitle
 
+    private val noiseWords = Regex(
+        "\\b(?:remaster(?:ed)?(?:\\s+\\d{4})?|\\d{4}\\s+remaster(?:ed)?|live|radio\\s+edit|single\\s+version|album\\s+version|original\\s+mix|" +
+            "extended(?:\\s+mix|\\s+version)?|mono|stereo|bonus\\s+track|explicit|clean|deluxe|edit)\\b",
+        RegexOption.IGNORE_CASE,
+    )
+
+    /**
+     * Ever simpler versions of a title for the online search — databases often lack the extra words in tags
+     * ("Song - 2011 Remaster", "Song (From \"Film\")", "03 - Song", "Song / Other Song"). Most specific first.
+     */
+    fun titleVariants(title: String): List<String> {
+        val out = LinkedHashSet<String>()
+        fun add(s: String) { val t = TextNormalizer.clean(s).trim(' ', '-', '–', ':', '/', '"', '\'', '.', ',').trim(); if (t.length >= 2) out += t }
+        val original = TextNormalizer.clean(title)
+        add(original)
+        // Track numbers first ("03 - Song", "Track 3. Song"), then brackets/version notes.
+        val unnumbered = original.replace(Regex("^\\s*(?:track\\s*)?\\d{1,3}\\s*[-.):]\\s*", RegexOption.IGNORE_CASE), "")
+        add(unnumbered)
+        var t = cleanTitle(unnumbered)
+        add(t)
+        t = t.replace(Regex("\\s+(?:feat\\.?|ft\\.?|featuring)\\s+.*$", RegexOption.IGNORE_CASE), "")
+        add(t)
+        add(noiseWords.replace(t, " "))
+        for (sep in listOf(" - ", " – ", ": ", " / ", " | ")) if (t.contains(sep)) add(t.substringBefore(sep))
+        add(t.replace(Regex("[\"“”„'`´]"), ""))
+        add(t.replace(Regex("[^\\p{L}\\p{N} ]"), " "))
+        // Last resort: the first few words (long titles are often stored shorter).
+        val words = t.split(Regex("\\s+")).filter { it.isNotBlank() }
+        for (n in minOf(words.size - 1, 4) downTo 2) add(words.take(n).joinToString(" "))
+        return out.toList()
+    }
+
+    /** Main artist, then the first name of a duo/group credit, then without a leading "The". */
+    fun artistVariants(artist: String): List<String> {
+        val out = LinkedHashSet<String>()
+        val main = mainArtist(artist)
+        out += main
+        out += main.split(Regex("\\s*(?:&|,| and | und | x | vs\\.? )\\s*", RegexOption.IGNORE_CASE)).first().trim()
+        if (main.startsWith("The ", ignoreCase = true)) out += main.substring(4)
+        return out.filter { it.isNotBlank() }
+    }
+
     fun best(q: Query, candidates: List<LyricsCandidate>): Match? =
         candidates.mapNotNull { c -> score(q, c)?.let { Match(c, it) } }.maxByOrNull { it.score }
 

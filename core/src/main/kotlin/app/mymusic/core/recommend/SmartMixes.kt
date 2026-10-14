@@ -31,4 +31,20 @@ class SmartMixes(private val taste: TasteProfile, private val catalog: Catalog) 
         return PlaylistSpec("Remixe von ${t.title}", MixMode.REMIXES, baseTitleKey = t.baseTitleKey, artistIds = t.primaryArtistIds,
             requireVersionTags = setOf(app.mymusic.core.catalog.VersionTag.REMIX), excludeTrackIds = setOf(trackId), maxTracks = 100, variety = 0.0)
     }
+
+    /** Your top tracks of the last 7 days; topped up from 30 days, then from all-time favourites if you listened little. */
+    fun weeklyTopHits(limit: Int = 30): List<String> {
+        val day = 86_400_000L
+        val out = LinkedHashSet<String>()
+        taste.topPlayed(taste.nowMs - 7 * day, limit).forEach { out += it.first }
+        if (out.size < limit) taste.topPlayed(taste.nowMs - 30 * day, limit).forEach { if (out.size < limit) out += it.first }
+        if (out.size < limit / 2) catalog.tracks.filter { it.available && (it.favorite || (it.serverPlayCount ?: 0) > 0) }
+            .sortedByDescending { taste.trackAffinity(it) + (it.serverPlayCount ?: 0) / 100.0 }
+            .forEach { if (out.size < limit) out += it.id }
+        return out.toList()
+    }
+
+    /** Loved in the past, not heard for a long time. */
+    fun longTimeNoHear() = PlaylistSpec("Long Time No Hear", MixMode.REDISCOVER, maxTracks = 40, familiarity = 0.85, variety = 0.4,
+        preferNeglected = true, randomSeed = daySeed / 7)
 }

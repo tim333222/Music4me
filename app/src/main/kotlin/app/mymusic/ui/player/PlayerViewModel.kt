@@ -83,6 +83,8 @@ class PlayerViewModel(app: Application) : AndroidViewModel(app) {
         .flatMapLatest { id -> if (id == null) flowOf(false) else container.db.library().starred(id).map { it == true } }
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), false)
     val message = MutableStateFlow<String?>(null)
+    /** After liking the current song: offer to build a playlist from it (trackId, title). */
+    val suggestPlaylist = MutableStateFlow<Pair<String, String>?>(null)
 
     // ---- sleep timer (lives in the playback service)
     val sleepEndsAt = container.sleep.endsAtMs
@@ -224,7 +226,9 @@ class PlayerViewModel(app: Application) : AndroidViewModel(app) {
                 container.client(config).call(if (current) "unstar" else "star", listOf("id" to id))
                 container.db.library().setStarred(id, !current)
                 container.brain.catalogChanged() // favourites feed the recommendations
-                message.value = if (current) "Aus Favoriten entfernt" else "Zu Favoriten hinzugefügt ♥"
+                if (!current && id == controller?.currentMediaItem?.mediaId) {
+                    suggestPlaylist.value = id to (controller?.mediaMetadata?.title?.toString() ?: "")
+                } else message.value = if (current) "Aus Favoriten entfernt" else "Zu Favoriten hinzugefügt ♥"
             } catch (e: app.mymusic.subsonic.SubsonicException) {
                 message.value = "Favorit konnte nicht gespeichert werden: ${e.message}"
             }

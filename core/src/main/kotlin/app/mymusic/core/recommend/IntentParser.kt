@@ -72,7 +72,7 @@ class LocalIntentParser(
         val artists = (artistHits + listOfNotNull(corrected)).distinctBy { it.id }
         corrected?.let { notes += "Ich nehme an, du meinst ${it.displayName}" }
         val current = ctx.currentTrackId?.let { catalog.byId[it] }
-        val refersToThis = Regex("${WB}this (song|track|one)${WB}|${WB}like this${WB}|${WB}this${WB}\\s*$|${WB}diese[mnrs]? (lied|song|titel|track|stück)${WB}|${WB}wie (das|dies|diese[mnrs]?)${WB}|${WB}das hier${WB}|${WB}davon${WB}").containsMatchIn(lower)
+        val refersToThis = Regex("${WB}this (song|track|one)${WB}|${WB}like this${WB}|${WB}this${WB}\\s*$|${WB}diese[mnrs]? (lied|song|titel|track|stück)${WB}|${WB}wie (das|dies|diese[mnrs]?)${WB}|${WB}das hier${WB}|${WB}davon${WB}|${WB}daraus${WB}|${WB}aus diese[mnrs]? (song|titel|lied|track)").containsMatchIn(lower)
         val refersToThisArtist = "this artist" in lower || Regex("diese[mnrs]? (künstler|künstlerin|band|interpret)").containsMatchIn(lower)
         val refersToThisAlbum = "this album" in lower || Regex("diese[mns]? album").containsMatchIn(lower)
 
@@ -192,6 +192,15 @@ class LocalIntentParser(
                 if (titleOverride == null) titleOverride = "Für die ganze Familie"
             }
         }
+        val language = when {
+            has("deutschsprachig", "auf deutsch", "deutsche musik", "deutsche lieder", "deutsche songs", "deutsche hits", "german") || hasWord("deutsch", "deutsche") -> "de"
+            has("englischsprachig", "auf englisch", "english") || hasWord("englisch", "englische") -> "en"
+            else -> null
+        }
+        if (language != null) {
+            notes += "Sprache: ${LanguageGuess.label(language)} – aus Titeln und Genres geschätzt, weil Dateien selten eine Sprache angeben"
+            if (titleOverride == null) titleOverride = if (language == "de") "Auf Deutsch" else "In English"
+        }
         if (preferPopular) notes += "Bevorzugt, was in deiner Bibliothek beliebt ist"
         if (energyPref != EnergyPreference.NONE || curve == EnergyCurve.ASCENDING || curve == EnergyCurve.DESCENDING)
             notes += "Energie wird aus BPM bzw. gemessener Energie beurteilt, wenn vorhanden – sonst aus Hörverhalten und Genre"
@@ -245,7 +254,7 @@ class LocalIntentParser(
 
         val understoodSomething = artists.isNotEmpty() || genres.isNotEmpty() || years != null || duration != null ||
             mode != MixMode.GENERAL || moodWords.isNotEmpty() || excludeWindow != null || curve != EnergyCurve.NONE || wantsFamiliar || wantsDiscovery ||
-            keywords.isNotEmpty() || preferPopular || titleOverride != null || energyPref != EnergyPreference.NONE
+            keywords.isNotEmpty() || preferPopular || titleOverride != null || energyPref != EnergyPreference.NONE || language != null
         if (!understoodSomething) {
             // Free text: maybe it's a song title ("Wake Me Up") → radio from that song.
             titleMatch(text)?.let { hit ->
@@ -280,7 +289,7 @@ class LocalIntentParser(
             requireVersionTags = if (mode == MixMode.REMIXES) setOf(app.mymusic.core.catalog.VersionTag.REMIX) else emptySet(),
             excludeTrackIds = if (mode == MixMode.REMIXES && current != null) setOf(current.id) else emptySet(),
             randomSeed = ctx.nowMs / 60_000,
-            keywords = keywords, preferPopular = preferPopular,
+            keywords = keywords, preferPopular = preferPopular, language = language,
         )
         return IntentResult(IntentKind.PLAYLIST, spec, notes.distinct())
     }

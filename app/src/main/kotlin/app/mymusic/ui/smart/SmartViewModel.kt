@@ -114,6 +114,22 @@ class SmartViewModel(app: Application) : AndroidViewModel(app) {
     fun trackRadio(trackId: String, then: () -> Unit) = generate(then) { it.trackRadio(trackId) }
     fun collaborations(artistId: String, then: () -> Unit) = generate(then) { it.collaborations(artistId) }
 
+    /** One tap: a playlist built around this song, saved straight to the server. */
+    fun savePlaylistFromTrack(trackId: String, title: String, onResult: (String) -> Unit) = viewModelScope.launch {
+        try {
+            val b = brain.get()
+            val name = "Wie „${title.take(60)}“"
+            val result = withContext(Dispatchers.Default) { b.engine.generate(b.mixes.trackRadio(trackId).copy(title = name, maxTracks = 30)) }
+            if (result.trackIds.isEmpty()) { onResult("Für diesen Titel habe ich nichts Passendes gefunden."); return@launch }
+            val config = container.settings.current() ?: return@launch
+            container.client(config).call("createPlaylist", listOf("name" to name) + result.trackIds.map { "songId" to it })
+            SyncWorker.start(getApplication())
+            onResult("Playlist „$name“ mit ${result.trackIds.size} Titeln gespeichert ✓")
+        } catch (e: kotlinx.coroutines.CancellationException) { throw e } catch (e: Throwable) {
+            onResult("Speichern fehlgeschlagen: ${e.message ?: e.javaClass.simpleName}")
+        }
+    }
+
     /** The album in its own order, then about an hour of music that fits it. */
     fun albumJourney(albumId: String, then: () -> Unit) = viewModelScope.launch {
         busy.value = true

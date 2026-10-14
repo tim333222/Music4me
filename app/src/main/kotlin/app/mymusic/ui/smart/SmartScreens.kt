@@ -164,6 +164,27 @@ fun HomeScreen(smart: SmartViewModel, currentTrackId: () -> String?, open: (Stri
             }
             if (busy) LinearProgressIndicator(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp))
         }
+        val weekly = app.mymusic.ui.theme.LocalAppPrefs.current.let { p ->
+            listOfNotNull(p.weeklyTopId?.let { Triple(it, "Weekly Top Hits", "Deine Lieblinge dieser Woche") },
+                p.weeklyLtnhId?.let { Triple(it, "Long Time No Hear", "Lange nicht gehört, früher geliebt") })
+        }
+        if (weekly.isNotEmpty()) item {
+            Title("Deine Wochen-Playlists")
+            LazyRow(contentPadding = PaddingValues(horizontal = 16.dp), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                items(weekly, key = { it.first }) { (id, name, sub) ->
+                    Box(
+                        Modifier.size(width = 220.dp, height = 96.dp)
+                            .background(Brush.linearGradient(listOf(Color(0xFFFFB45C), Color(0xFFB8336A))), MaterialTheme.shapes.large)
+                            .clickable { open("playlist:$id") }.padding(14.dp)
+                    ) {
+                        Column(Modifier.align(Alignment.BottomStart)) {
+                            Text(name, color = Color.White, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.ExtraBold)
+                            Text(sub, color = Color.White.copy(alpha = 0.9f), style = MaterialTheme.typography.bodySmall)
+                        }
+                    }
+                }
+            }
+        }
         if (recent.isNotEmpty()) item {
             Title("Zuletzt gehört")
             LazyRow(contentPadding = PaddingValues(horizontal = 16.dp), horizontalArrangement = Arrangement.spacedBy(12.dp)) {

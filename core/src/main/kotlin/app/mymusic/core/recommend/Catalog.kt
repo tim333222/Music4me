@@ -217,6 +217,27 @@ data class TrackStats(
  */
 class TasteProfile(private val catalog: Catalog, events: List<ListeningEvent>, val nowMs: Long, halfLifeDays: Double = 90.0) {
     val stats: Map<String, TrackStats>
+    private val allEvents = events
+
+    /**
+     * Your most-played tracks since [sinceMs]: full listens count, skips subtract. Ties go to the more recent listen.
+     */
+    fun topPlayed(sinceMs: Long, limit: Int): List<Pair<String, Int>> {
+        val score = HashMap<String, Int>()
+        val last = HashMap<String, Long>()
+        for (e in allEvents) {
+            if (e.startedAtMs < sinceMs || e.trackId !in catalog.byId) continue
+            val dur = e.trackDurationMs.coerceAtLeast(1)
+            val played = e.listenedMs >= minOf(dur / 2, 4 * 60_000L)
+            val skipped = e.skippedByUser && !played
+            val delta = if (played) 1 else if (skipped) -1 else 0
+            if (delta != 0) score.merge(e.trackId, delta, Int::plus)
+            last.merge(e.trackId, e.startedAtMs, ::maxOf)
+        }
+        return score.entries.filter { it.value > 0 }
+            .sortedWith(compareByDescending<Map.Entry<String, Int>> { it.value }.thenByDescending { last[it.key] ?: 0 })
+            .take(limit).map { it.key to it.value }
+    }
 
     init {
         val m = HashMap<String, TrackStats>()

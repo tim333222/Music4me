@@ -73,7 +73,8 @@ class LyricsRepository(context: Context, private val container: AppContainer) {
             else if (artist.isNullOrBlank() || title.isNullOrBlank()) trace += "Für die Online-Suche fehlen Künstler oder Titel"
             else try {
                 val q = LyricsMatcher.Query(artist, title, album, durationSec)
-                val candidates = lrcLib.candidates(q, trace)
+                // Stop searching once there is a confident match (same song, right artist, fitting length).
+                val candidates = lrcLib.candidates(q, trace) { list -> (LyricsMatcher.best(q, list)?.score ?: 0.0) >= STRONG_MATCH }
                 val best = LyricsMatcher.best(q, candidates)
                 trace += "LRCLIB passend: " + (best?.let { "${it.candidate.artist} – ${it.candidate.title}" } ?: "keiner von ${candidates.size}")
                 if (best != null) {
@@ -163,5 +164,8 @@ class LyricsRepository(context: Context, private val container: AppContainer) {
         runCatching { file.writeText(o.toString()) }
     }
 
-    companion object { const val CACHE_VERSION = 3 }
+    companion object {
+        const val CACHE_VERSION = 4 // v4: smarter title variants — re-check earlier "not found" results
+        private const val STRONG_MATCH = 4.2
+    }
 }

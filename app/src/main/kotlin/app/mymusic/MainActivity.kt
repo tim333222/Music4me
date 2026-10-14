@@ -111,6 +111,9 @@ private fun MainUi() {
     if (showPlayer) {
         NowPlayingScreen(player, onClose = { showPlayer = false }, onRadio = { id ->
             smart.trackRadio(id) { open("mix"); showPlayer = false }
+        }, onSaveFromTrack = { id, title ->
+            player.message.value = "Playlist wird gebaut …"
+            smart.savePlaylistFromTrack(id, title) { msg -> player.message.value = msg }
         })
         return
     }

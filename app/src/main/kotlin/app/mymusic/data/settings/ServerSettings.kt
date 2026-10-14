@@ -57,6 +57,11 @@ data class AppPrefs(
     val aiKind: String = "anthropic",            // anthropic | openai
     val aiBaseUrl: String = "https://api.anthropic.com",
     val aiModel: String = "claude-haiku-5-5",
+    /** "Weekly Top Hits" + "Long Time No Hear" on the server, refreshed weekly. */
+    val weeklyPlaylists: Boolean = true,
+    val weeklyTopId: String? = null,
+    val weeklyLtnhId: String? = null,
+    val weeklyUpdatedAtMs: Long = 0,
 )
 
 data class SyncSummary(
@@ -113,6 +118,10 @@ class ServerSettings(private val context: Context) {
         val aiBaseUrl = stringPreferencesKey("p_ai_base")
         val aiModel = stringPreferencesKey("p_ai_model")
         val aiSecret = stringPreferencesKey("p_ai_secret")
+        val weekly = booleanPreferencesKey("p_weekly")
+        val weeklyTop = stringPreferencesKey("p_weekly_top")
+        val weeklyLtnh = stringPreferencesKey("p_weekly_ltnh")
+        val weeklyAt = longPreferencesKey("p_weekly_at")
     }
 
     val prefs: Flow<AppPrefs> = context.settings.data.map { p ->
@@ -130,6 +139,7 @@ class ServerSettings(private val context: Context) {
             lyricsServer = p[K.lyricsServer] ?: d.lyricsServer,
             aiEnabled = p[K.aiEnabled] ?: d.aiEnabled, aiKind = p[K.aiKind] ?: d.aiKind,
             aiBaseUrl = p[K.aiBaseUrl] ?: d.aiBaseUrl, aiModel = p[K.aiModel] ?: d.aiModel,
+            weeklyPlaylists = p[K.weekly] ?: d.weeklyPlaylists, weeklyTopId = p[K.weeklyTop], weeklyLtnhId = p[K.weeklyLtnh], weeklyUpdatedAtMs = p[K.weeklyAt] ?: 0,
         )
     }
 
@@ -145,6 +155,7 @@ class ServerSettings(private val context: Context) {
                 p[K.lastBackup] ?: 0, p[K.lastBackupError], p[K.pendingUrl], p[K.pendingUser],
                 p[K.onlineLyrics] ?: d.onlineLyrics, p[K.lyricsServer] ?: d.lyricsServer,
                 p[K.aiEnabled] ?: d.aiEnabled, p[K.aiKind] ?: d.aiKind, p[K.aiBaseUrl] ?: d.aiBaseUrl, p[K.aiModel] ?: d.aiModel,
+                p[K.weekly] ?: d.weeklyPlaylists, p[K.weeklyTop], p[K.weeklyLtnh], p[K.weeklyAt] ?: 0,
             )
             val n = change(cur)
             p[K.theme] = n.themeMode; p[K.dynamic] = n.dynamicColor; p[K.qWifi] = n.streamQualityWifi; p[K.qMobile] = n.streamQualityMobile
@@ -158,6 +169,9 @@ class ServerSettings(private val context: Context) {
             p[K.onlineLyrics] = n.onlineLyrics
             p[K.lyricsServer] = n.lyricsServer
             p[K.aiEnabled] = n.aiEnabled; p[K.aiKind] = n.aiKind; p[K.aiBaseUrl] = n.aiBaseUrl; p[K.aiModel] = n.aiModel
+            p[K.weekly] = n.weeklyPlaylists; p[K.weeklyAt] = n.weeklyUpdatedAtMs
+            if (n.weeklyTopId != null) p[K.weeklyTop] = n.weeklyTopId else p.remove(K.weeklyTop)
+            if (n.weeklyLtnhId != null) p[K.weeklyLtnh] = n.weeklyLtnhId else p.remove(K.weeklyLtnh)
         }
     }
 

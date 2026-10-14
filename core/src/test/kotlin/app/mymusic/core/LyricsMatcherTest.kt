@@ -55,4 +55,19 @@ class LyricsMatcherTest {
         val far = LyricsMatcher.toLyrics(c(3, "A", "Intro", 200.0), q)!!
         assertTrue(!far.synced, "for a very different length, plain text is safer than wrong timing")
     }
+
+    @Test
+    fun titleVariantsGetSimplerStepByStep() {
+        val v = LyricsMatcher.titleVariants("03 - Song Title (Live at Wembley) - 2011 Remaster")
+        assertEquals("03 - Song Title (Live at Wembley) - 2011 Remaster", v.first(), "most specific first")
+        assertTrue("Song Title" in v, "number, brackets and remaster note removed: $v")
+        assertTrue("Song" !in v || v.indexOf("Song") > v.indexOf("Song Title"))
+        assertTrue("Fürstenfeld" in LyricsMatcher.titleVariants("Fürstenfeld (Remastered 2019)"))
+        assertTrue("My Heart Will Go On" in LyricsMatcher.titleVariants("My Heart Will Go On - Love Theme from \"Titanic\""))
+        assertTrue("Bohemian Rhapsody" in LyricsMatcher.titleVariants("Bohemian Rhapsody - Remastered 2011"))
+        assertTrue(LyricsMatcher.titleVariants("A Very Long Title That Databases Store Shorter").contains("A Very Long Title"), "first words as a last resort")
+        assertEquals(v.size, v.toSet().size, "no duplicate requests")
+        assertEquals(listOf("The Beatles", "Beatles"), LyricsMatcher.artistVariants("The Beatles feat. Someone"))
+        assertEquals("STS", LyricsMatcher.artistVariants("STS & Freunde").last())
+    }
 }
