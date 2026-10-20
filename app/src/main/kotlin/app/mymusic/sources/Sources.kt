@@ -67,8 +67,8 @@ data class ExternalTrack(
 /** The contract every source type implements. Source types are compiled into the app — no code is ever loaded from the internet. */
 interface MusicSource {
     val config: SourceConfig
-    fun search(query: String, limit: Int = 20): List<ExternalTrack>
-    fun resolve(t: ExternalTrack): ExternalTrack = t
+    suspend fun search(query: String, limit: Int = 20): List<ExternalTrack>
+    suspend fun resolve(t: ExternalTrack): ExternalTrack = t
 }
 
 /** The available source TYPES. Each can be added any number of times with its own address and settings. */
@@ -117,7 +117,7 @@ private fun getJson(url: String): JSONObject {
 
 /** Jamendo (official API v3, Creative Commons music). */
 class JamendoSource(override val config: SourceConfig) : MusicSource {
-    override fun search(query: String, limit: Int): List<ExternalTrack> {
+    override suspend fun search(query: String, limit: Int): List<ExternalTrack> {
         if (config.secret.isBlank()) throw IOException("Jamendo braucht eine Client-ID")
         val url = "https://api.jamendo.com/v3.0/tracks/".toHttpUrl().newBuilder()
             .addQueryParameter("client_id", config.secret.trim()).addQueryParameter("format", "json")
@@ -142,7 +142,7 @@ class JamendoSource(override val config: SourceConfig) : MusicSource {
 
 /** Internet Archive (open APIs): only items with a Creative Commons or public-domain licence are offered. */
 class ArchiveSource(override val config: SourceConfig) : MusicSource {
-    override fun search(query: String, limit: Int): List<ExternalTrack> {
+    override suspend fun search(query: String, limit: Int): List<ExternalTrack> {
         val q = query.replace(Regex("[^\\p{L}\\p{N} ]"), " ").trim().ifEmpty { return emptyList() }
         val lucene = buildString {
             append("(title:($q) OR creator:($q)) AND mediatype:(audio)")
@@ -163,7 +163,7 @@ class ArchiveSource(override val config: SourceConfig) : MusicSource {
     }
 
     /** Picks the first audio file of the item (prefers MP3). */
-    override fun resolve(t: ExternalTrack): ExternalTrack {
+    override suspend fun resolve(t: ExternalTrack): ExternalTrack {
         if (!t.needsResolve) return t
         val files = getJson("https://archive.org/metadata/${t.id}").optJSONArray("files") ?: throw IOException("Keine Dateien")
         val all = (0 until files.length()).map { files.getJSONObject(it) }
@@ -183,7 +183,7 @@ class ArchiveSource(override val config: SourceConfig) : MusicSource {
 class SubsonicSource(override val config: SourceConfig, private val container: AppContainer) : MusicSource {
     private val server = ServerConfig(requireSafeUrl(config.url).trimEnd('/'), config.user, config.secret, !config.url.startsWith("https"), null, false)
 
-    override fun search(query: String, limit: Int): List<ExternalTrack> {
+    override suspend fun search(query: String, limit: Int): List<ExternalTrack> {
         val r = container.client(server).call("search3", listOf("query" to query, "songCount" to limit.toString(), "albumCount" to "0", "artistCount" to "0"))
         val songs = r.optJSONObject("searchResult3")?.optJSONArray("song") ?: JSONArray()
         val req = container.requests(server)
