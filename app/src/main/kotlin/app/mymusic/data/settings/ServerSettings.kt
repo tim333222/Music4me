@@ -70,6 +70,7 @@ data class AppPrefs(
     val mbAuto: Boolean = false,
     /** The "So geht's" tips on the home screen were dismissed. */
     val tipsSeen: Boolean = false,
+    val mbMatcherVersion: Int = 1,
 )
 
 data class SyncSummary(
@@ -134,6 +135,7 @@ class ServerSettings(private val context: Context) {
         val mbStatus = stringPreferencesKey("p_mb_status")
         val mbAuto = booleanPreferencesKey("p_mb_auto")
         val tipsSeen = booleanPreferencesKey("p_tips_seen")
+        val mbMatcher = intPreferencesKey("p_mb_matcher")
         val sources = stringPreferencesKey("p_sources")
         val davUrl = stringPreferencesKey("p_dav_url")
         val davUser = stringPreferencesKey("p_dav_user")
@@ -158,6 +160,7 @@ class ServerSettings(private val context: Context) {
             weeklyPlaylists = p[K.weekly] ?: d.weeklyPlaylists, weeklyTopId = p[K.weeklyTop], weeklyLtnhId = p[K.weeklyLtnh], weeklyUpdatedAtMs = p[K.weeklyAt] ?: 0,
             recentSearches = p[K.recentSearches] ?: "",
             mbStatus = p[K.mbStatus] ?: "", mbAuto = p[K.mbAuto] ?: false, tipsSeen = p[K.tipsSeen] ?: false,
+            mbMatcherVersion = p[K.mbMatcher] ?: 1,
         )
     }
 
@@ -174,7 +177,7 @@ class ServerSettings(private val context: Context) {
                 p[K.onlineLyrics] ?: d.onlineLyrics, p[K.lyricsServer] ?: d.lyricsServer,
                 p[K.aiEnabled] ?: d.aiEnabled, p[K.aiKind] ?: d.aiKind, p[K.aiBaseUrl] ?: d.aiBaseUrl, p[K.aiModel] ?: d.aiModel,
                 p[K.weekly] ?: d.weeklyPlaylists, p[K.weeklyTop], p[K.weeklyLtnh], p[K.weeklyAt] ?: 0,
-                p[K.recentSearches] ?: "", p[K.mbStatus] ?: "", p[K.mbAuto] ?: false, p[K.tipsSeen] ?: false,
+                p[K.recentSearches] ?: "", p[K.mbStatus] ?: "", p[K.mbAuto] ?: false, p[K.tipsSeen] ?: false, p[K.mbMatcher] ?: 1,
             )
             val n = change(cur)
             p[K.theme] = n.themeMode; p[K.dynamic] = n.dynamicColor; p[K.qWifi] = n.streamQualityWifi; p[K.qMobile] = n.streamQualityMobile
@@ -190,7 +193,7 @@ class ServerSettings(private val context: Context) {
             p[K.aiEnabled] = n.aiEnabled; p[K.aiKind] = n.aiKind; p[K.aiBaseUrl] = n.aiBaseUrl; p[K.aiModel] = n.aiModel
             p[K.weekly] = n.weeklyPlaylists; p[K.weeklyAt] = n.weeklyUpdatedAtMs
             p[K.recentSearches] = n.recentSearches
-            p[K.mbStatus] = n.mbStatus; p[K.mbAuto] = n.mbAuto; p[K.tipsSeen] = n.tipsSeen
+            p[K.mbStatus] = n.mbStatus; p[K.mbAuto] = n.mbAuto; p[K.tipsSeen] = n.tipsSeen; p[K.mbMatcher] = n.mbMatcherVersion
             if (n.weeklyTopId != null) p[K.weeklyTop] = n.weeklyTopId else p.remove(K.weeklyTop)
             if (n.weeklyLtnhId != null) p[K.weeklyLtnh] = n.weeklyLtnhId else p.remove(K.weeklyLtnh)
         }

@@ -31,6 +31,25 @@ class MusicBrainz(base: OkHttpClient) {
     data class Match(val release: Release, val confidence: Double)
 
     /** Best release for an album, or null when nothing fits well enough (never guessed). */
+    /** Releases for one search query, as plain candidates for the (tested) core matcher. */
+    fun searchReleases(query: String): List<app.mymusic.core.meta.ReleaseCandidate> {
+        val url = "https://musicbrainz.org/ws/2/release/".toHttpUrl().newBuilder()
+            .addQueryParameter("query", query).addQueryParameter("fmt", "json").addQueryParameter("limit", "10").build()
+        val arr = get(url.toString())?.optJSONArray("releases") ?: return emptyList()
+        return (0 until arr.length()).map { arr.getJSONObject(it) }.map { r ->
+            val credits = r.optJSONArray("artist-credit")
+            val credit = credits?.let { a -> (0 until a.length()).joinToString("") { i -> a.getJSONObject(i).let { c -> c.optString("name") + c.optString("joinphrase") } } } ?: ""
+            val names = credits?.let { a -> (0 until a.length()).mapNotNull { i -> a.getJSONObject(i).optJSONObject("artist")?.optString("name") } } ?: emptyList()
+            val ids = credits?.let { a -> (0 until a.length()).mapNotNull { i -> a.getJSONObject(i).optJSONObject("artist")?.let { ar -> ar.optString("id").takeIf { it.isNotEmpty() }?.let { it to ar.optString("name") } } } } ?: emptyList()
+            lastArtistIds[r.optString("id")] = ids
+            app.mymusic.core.meta.ReleaseCandidate(r.optString("id"), r.optString("title"), credit, names, r.optInt("score"),
+                r.optInt("track-count", -1).takeIf { it > 0 }, r.optString("date").take(4).toIntOrNull())
+        }
+    }
+
+    /** MusicBrainz artist IDs of the releases seen in the last searches (to learn about those artists). */
+    val lastArtistIds = HashMap<String, List<Pair<String, String>>>()
+
     fun findRelease(album: String, artist: String?, songCount: Int?): Match? {
         val clean = { s: String -> s.replace("\"", " ").trim() }
         val q = buildString {

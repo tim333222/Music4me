@@ -1,5 +1,6 @@
 package app.mymusic.ui.check
 
+import androidx.compose.runtime.setValue
 import android.app.Application
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.clickable
@@ -107,6 +108,39 @@ class CheckViewModel(private val application: Application) : AndroidViewModel(ap
     fun start() { viewModelScope.launch { AlbumCheckWorker.startNow(application) } }
     fun useMbCover(albumId: String, use: Boolean) = viewModelScope.launch { container.db.checks().setUseMbCover(albumId, use) }
     fun useMbCoverForAll(use: Boolean) = viewModelScope.launch { container.db.checks().setUseMbCoverForAll(use) }
+
+    /** Progress/result of saving covers to the NAS (null = idle). */
+    val nasSave = kotlinx.coroutines.flow.MutableStateFlow<String?>(null)
+    val nasBusy = kotlinx.coroutines.flow.MutableStateFlow(false)
+
+    /** Writes every selected MusicBrainz cover as cover.jpg into its album folder on the NAS. */
+    fun saveCoversToNas(replace: Boolean) = viewModelScope.launch {
+        if (nasBusy.value) return@launch
+        nasBusy.value = true
+        val chosen = ui.value.covers.filter { it.second.useMbCover && it.second.coverUrl != null }
+        val counts = HashMap<app.mymusic.sources.NasImport.CoverResult, Int>()
+        try {
+            for ((i, pair) in chosen.withIndex()) {
+                nasSave.value = "Speichere ${i + 1} von ${chosen.size}: ${pair.first.name}"
+                val r = try { container.nasImport.saveCover(pair.first.id, pair.second.coverUrl!!, replace) }
+                    catch (e: Exception) { nasSave.value = "Abgebrochen: ${e.message}"; return@launch }
+                counts.merge(r, 1, Int::plus)
+                if (r == app.mymusic.sources.NasImport.CoverResult.FOLDER_NOT_FOUND && i == 0 && chosen.size > 3) {
+                    nasSave.value = "Album-Ordner nicht gefunden. Bitte in Navidrome „Report Real Path“ für MyMusic einschalten, Bibliothek aktualisieren und die WebDAV-Adresse auf deinen Musik-Ordner setzen."
+                    return@launch
+                }
+            }
+            if ((counts[app.mymusic.sources.NasImport.CoverResult.SAVED] ?: 0) + (counts[app.mymusic.sources.NasImport.CoverResult.REPLACED] ?: 0) > 0) container.nasImport.rescan()
+            fun n(r: app.mymusic.sources.NasImport.CoverResult) = counts[r] ?: 0
+            nasSave.value = listOfNotNull(
+                "${n(app.mymusic.sources.NasImport.CoverResult.SAVED)} gespeichert ✓",
+                n(app.mymusic.sources.NasImport.CoverResult.REPLACED).takeIf { it > 0 }?.let { "$it ersetzt (alte als cover.vorher.jpg)" },
+                n(app.mymusic.sources.NasImport.CoverResult.ALREADY_THERE).takeIf { it > 0 }?.let { "$it hatten schon ein Cover" },
+                (n(app.mymusic.sources.NasImport.CoverResult.FOLDER_NOT_FOUND) + n(app.mymusic.sources.NasImport.CoverResult.NO_PATH)).takeIf { it > 0 }?.let { "$it Ordner nicht gefunden" },
+                n(app.mymusic.sources.NasImport.CoverResult.FAILED).takeIf { it > 0 }?.let { "$it fehlgeschlagen" },
+            ).joinToString(" · ") + " – Navidrome scannt neu."
+        } finally { nasBusy.value = false }
+    }
 }
 
 private fun enc(s: String) = URLEncoder.encode(s, "UTF-8")
@@ -116,6 +150,9 @@ fun CheckScreen(onBack: () -> Unit, open: (String) -> Unit, vm: CheckViewModel =
     BackHandler(onBack = onBack)
     val ui by vm.ui.collectAsStateWithLifecycle()
     val work by vm.work.collectAsStateWithLifecycle()
+    val nasSave by vm.nasSave.collectAsStateWithLifecycle()
+    val nasBusy by vm.nasBusy.collectAsStateWithLifecycle()
+    var replaceExisting by androidx.compose.runtime.saveable.rememberSaveable { androidx.compose.runtime.mutableStateOf(false) }
     val status by vm.status.collectAsStateWithLifecycle()
     val knownArtists by vm.knownArtists.collectAsStateWithLifecycle()
     val uri = LocalUriHandler.current
@@ -152,6 +189,18 @@ fun CheckScreen(onBack: () -> Unit, open: (String) -> Unit, vm: CheckViewModel =
                     TextButton(onClick = { vm.useMbCoverForAll(false) }, enabled = selected > 0) { Text("Alle abwählen") }
                     Text("$selected von ${ui.covers.size}", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 }
+                // Permanent: as cover.jpg into the album folders on the NAS (music files stay untouched).
+                Column(Modifier.padding(horizontal = 16.dp, vertical = 6.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        androidx.compose.material3.Checkbox(checked = replaceExisting, onCheckedChange = { replaceExisting = it })
+                        Text("Vorhandene Cover ersetzen (alte bleiben als cover.vorher.jpg)", style = MaterialTheme.typography.bodySmall)
+                    }
+                    androidx.compose.material3.FilledTonalButton(onClick = { vm.saveCoversToNas(replaceExisting) }, enabled = selected > 0 && !nasBusy) {
+                        Text("Ausgewählte dauerhaft aufs NAS speichern")
+                    }
+                    if (nasBusy) LinearProgressIndicator(Modifier.fillMaxWidth())
+                    nasSave?.let { Text(it, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant) }
+                }
             }
             items(ui.covers, key = { "c-${it.first.id}" }) { (a, c) ->
                 Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -160,7 +209,8 @@ fun CheckScreen(onBack: () -> Unit, open: (String) -> Unit, vm: CheckViewModel =
                     Cover(c.coverUrl, Modifier.size(56.dp), size = 128)
                     Column(Modifier.weight(1f).padding(start = 12.dp)) {
                         Text(a.name, style = MaterialTheme.typography.bodyLarge, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                        Text(a.artistCredit ?: "", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1)
+                        Text((a.artistCredit ?: "") + if (c.score in 0.01..0.999) " · wahrscheinlich" else "",
+                            style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1)
                     }
                     Switch(checked = c.useMbCover, onCheckedChange = { vm.useMbCover(a.id, it) })
                 }

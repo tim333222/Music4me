@@ -13,6 +13,7 @@ import androidx.work.WorkManager
 import androidx.work.WorkerParameters
 import androidx.work.workDataOf
 import app.mymusic.MyMusicApp
+import app.mymusic.core.meta.ReleaseMatcher
 import app.mymusic.core.text.TextNormalizer
 import app.mymusic.data.db.AlbumCheckEntity
 import app.mymusic.data.db.ArtistInfoEntity
@@ -66,6 +67,11 @@ class AlbumCheckWorker(context: Context, params: WorkerParameters) : CoroutineWo
         val infos = container.db.artistInfo()
         val skip = setOf("variousartists", "various", "va", "diverse", "diverseinterpreten", "soundtrack")
         val albums = container.db.library().presentAlbums().filter { a -> a.artistCredit?.let { TextNormalizer.matchKey(it) !in skip } ?: true }
+        // Albums the old, stricter matcher didn't recognise get one more chance with the generous one.
+        if (container.settings.currentPrefs().mbMatcherVersion < MATCHER_VERSION) {
+            checks.clearUnmatched()
+            container.settings.updatePrefs { it.copy(mbMatcherVersion = MATCHER_VERSION) }
+        }
         val doneAlbums = checks.checkedSince(started - 90 * DAY).toHashSet()
         val knownArtists = infos.knownSince(started - 180 * DAY).toHashSet()
         var learned = false
@@ -86,14 +92,25 @@ class AlbumCheckWorker(context: Context, params: WorkerParameters) : CoroutineWo
             for ((i, a) in todo.withIndex()) {
                 if (System.currentTimeMillis() - started > BUDGET) return continueLater(learned)
                 setProgress(workDataOf(KEY_PHASE to "Alben", KEY_DONE to albums.size - todo.size + i, KEY_TOTAL to albums.size))
-                val match = try { mb { api.findRelease(a.name, a.artistCredit, a.songCount) } } catch (e: MusicBrainz.Rejected) { null }
-                val cover = match?.let { runCatching { api.frontCover(it.release.id) }.getOrNull() } // Cover Art Archive: no rate limit
+                // Generous but careful: precise queries first, then cleaned titles, title only, finally fuzzy words.
+                var best: ReleaseMatcher.Match? = null
+                for (q in ReleaseMatcher.queries(a.name, a.artistCredit)) {
+                    val found = try { mb { api.searchReleases(q) } } catch (e: MusicBrainz.Rejected) { emptyList() }
+                    val m = ReleaseMatcher.match(a.name, a.artistCredit, a.songCount, a.year, found)
+                    if (m != null && (best == null || m.confidence > best.confidence)) best = m
+                    if (best?.level == ReleaseMatcher.Level.SURE) break
+                }
+                val c = best?.candidate
+                val cover = c?.let { runCatching { api.frontCover(it.id) }.getOrNull() } // Cover Art Archive: no rate limit
                 checks.upsert(AlbumCheckEntity(
-                    albumId = a.id, mbReleaseId = match?.release?.id, mbTitle = match?.release?.title, mbArtist = match?.release?.artist,
-                    mbYear = match?.release?.year, mbTrackCount = match?.release?.trackCount, coverUrl = cover,
-                    score = match?.confidence ?: 0.0, checkedAtMs = System.currentTimeMillis(),
+                    albumId = a.id, mbReleaseId = c?.id, mbTitle = c?.title, mbArtist = c?.artistCredit,
+                    mbYear = c?.year, mbTrackCount = c?.trackCount, coverUrl = cover,
+                    // score ≥ 1 marks a sure match, below 1 a likely one (shown as "wahrscheinlich")
+                    score = best?.let { it.confidence + if (it.level == ReleaseMatcher.Level.SURE) 1.0 else 0.0 } ?: 0.0,
+                    checkedAtMs = System.currentTimeMillis(),
                 ))
-                match?.release?.artists?.forEach { (id, name) -> try { learnArtist(id, name) } catch (e: MusicBrainz.Rejected) { } }
+                c?.let { api.lastArtistIds[it.id] }?.forEach { (id, name) -> try { learnArtist(id, name) } catch (e: MusicBrainz.Rejected) { } }
+                api.lastArtistIds.clear()
             }
             // 2) Artists that are not album artists (singles, features): by name, most present first.
             val artists = container.db.derived().mainArtistsByPresence().filter { TextNormalizer.matchKey(it.displayName) !in knownArtists }
@@ -133,6 +150,7 @@ class AlbumCheckWorker(context: Context, params: WorkerParameters) : CoroutineWo
         private const val KEY_PERIODIC = "periodic"
         private const val DAY = 86_400_000L
         private const val BUDGET = 8 * 60_000L // Android stops background work after 10 minutes
+        private const val MATCHER_VERSION = 2
 
         /** Started by you: runs now (any connection), replacing a paused attempt. Turns on the weekly check. */
         suspend fun startNow(context: Context) {

@@ -130,5 +130,50 @@ class NasImport(private val context: Context, private val container: AppContaine
         }
     }
 
+    enum class CoverResult { SAVED, REPLACED, ALREADY_THERE, FOLDER_NOT_FOUND, NO_PATH, FAILED }
+
+    /**
+     * Saves a cover as "cover.jpg" in the album's folder on the NAS (Navidrome picks it up by itself).
+     * Music files are never touched. An existing cover is kept, or — with [replace] — kept as "cover.vorher.jpg".
+     */
+    suspend fun saveCover(albumId: String, coverUrl: String, replace: Boolean): CoverResult = withContext(Dispatchers.IO) {
+        val dav = container.settings.webDav.first() ?: throw IOException("Zuerst den NAS-Ordner (WebDAV) einrichten")
+        requireSafeUrl(dav.url)
+        val http = client(dav)
+        val path = container.db.library().anyPathForAlbum(albumId) ?: return@withContext CoverResult.NO_PATH
+        val segments = path.replace('\\', '/').split('/').filter { it.isNotBlank() }.dropLast(1)
+        // Navidrome's path may start with the music folder itself — find the part that exists under the WebDAV address.
+        val folder = (0..minOf(4, segments.size - 1)).asSequence().map { segments.drop(it) }.firstOrNull { seg ->
+            seg.isNotEmpty() && http.newCall(Request.Builder().url(join(dav.url, seg) + "/").auth(dav).method("PROPFIND", null).header("Depth", "0").build())
+                .execute().use { it.code == 207 || it.code == 200 }
+        } ?: return@withContext CoverResult.FOLDER_NOT_FOUND
+        val listing = http.newCall(Request.Builder().url(join(dav.url, folder) + "/").auth(dav).method("PROPFIND", null).header("Depth", "1").build())
+            .execute().use { if (it.code == 207) it.body.string() else "" }
+        val names = Regex("<(?:[A-Za-z]+:)?href>([^<]+)</").findAll(listing).map { Uri.decode(it.groupValues[1].trimEnd('/').substringAfterLast('/')).lowercase() }.toSet()
+        val existing = names.firstOrNull { n -> listOf("cover.", "folder.", "front.").any { n.startsWith(it) } && !n.contains("vorher") }
+        if (existing != null && !replace) return@withContext CoverResult.ALREADY_THERE
+        // High resolution from the Cover Art Archive (fallback: what we have).
+        val bytes = listOf(coverUrl.replace("front-500", "front-1200"), coverUrl).firstNotNullOfOrNull { u ->
+            runCatching {
+                SubsonicClient.defaultHttp.newCall(Request.Builder().url(u).header("User-Agent", "MyMusic/1.0.0 ( https://github.com/tim333222/Music4me )").build()).execute().use { r ->
+                    val ct = r.header("Content-Type").orEmpty()
+                    if (!r.isSuccessful || !ct.startsWith("image/")) null
+                    else r.body.source().let { src -> if (src.request(15L * 1024 * 1024)) null else src.readByteArray() }
+                }
+            }.getOrNull()
+        } ?: return@withContext CoverResult.FAILED
+        if (existing != null) {
+            val ext = existing.substringAfterLast('.', "jpg")
+            http.newCall(Request.Builder().url(join(dav.url, folder + existing)).auth(dav).method("MOVE", null)
+                .header("Destination", join(dav.url, folder + "${existing.substringBeforeLast('.')}.vorher.$ext")).header("Overwrite", "T").build()).execute().close()
+        }
+        val ok = http.newCall(Request.Builder().url(join(dav.url, folder + "cover.jpg")).auth(dav)
+            .put(bytes.toRequestBody("image/jpeg".toMediaType())).build()).execute().use { it.isSuccessful }
+        if (!ok) CoverResult.FAILED else if (existing != null) CoverResult.REPLACED else CoverResult.SAVED
+    }
+
+    /** Asks Navidrome to scan the music folder again (needs an admin account; silently skipped otherwise). */
+    suspend fun rescan() = withContext(Dispatchers.IO) { container.config()?.let { c -> runCatching { container.client(c).call("startScan") } } }
+
     companion object { private const val MAX_BYTES = 300L * 1024 * 1024 }
 }

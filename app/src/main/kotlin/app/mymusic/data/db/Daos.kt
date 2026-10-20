@@ -66,6 +66,10 @@ interface LibraryDao {
     @Query("SELECT * FROM track WHERE starred = 1 AND missing = 0 ORDER BY artistCredit COLLATE NOCASE, albumTitle COLLATE NOCASE, trackNumber")
     fun starredTracks(): Flow<List<TrackEntity>>
 
+    /** A file path of the album (Navidrome reports the real one when "Report Real Path" is on). */
+    @Query("SELECT path FROM track WHERE albumId = :albumId AND path IS NOT NULL AND missing = 0 LIMIT 1")
+    suspend fun anyPathForAlbum(albumId: String): String?
+
     @Query("SELECT starred FROM track WHERE id = :id")
     fun starred(id: String): Flow<Boolean?>
 
@@ -360,6 +364,9 @@ interface AlbumCheckDao {
 
     @Query("SELECT * FROM album_check")
     fun all(): Flow<List<AlbumCheckEntity>>
+
+    @Query("DELETE FROM album_check WHERE mbReleaseId IS NULL")
+    suspend fun clearUnmatched()
 
     @Query("SELECT albumId FROM album_check WHERE checkedAtMs > :since")
     suspend fun checkedSince(since: Long): List<String>
