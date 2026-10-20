@@ -59,6 +59,9 @@ interface LibraryDao {
     @Query("SELECT COUNT(*) FROM track WHERE missing = 0")
     fun trackCount(): Flow<Int>
 
+    @Query("SELECT coverArt FROM track WHERE id = :id")
+    suspend fun coverArtFor(id: String): String?
+
     @Query("SELECT starred FROM track WHERE id = :id")
     fun starred(id: String): Flow<Boolean?>
 
@@ -84,8 +87,12 @@ interface LibraryDao {
     @Query("UPDATE playlist SET syncGeneration = :generation, missing = 0 WHERE id = :id")
     suspend fun touchPlaylist(id: String, generation: Long)
 
-    @Query("UPDATE playlist SET missing = (syncGeneration != :generation)")
+    /** Playlists created offline ("local:…") are not on the server yet and must not be marked missing. */
+    @Query("UPDATE playlist SET missing = (syncGeneration != :generation) WHERE id NOT LIKE 'local:%'")
     suspend fun markMissingPlaylists(generation: Long)
+
+    @Query("DELETE FROM playlist WHERE id = :id")
+    suspend fun deletePlaylist(id: String)
 
     @Query("DELETE FROM playlist_entry WHERE playlistId = :id")
     suspend fun clearPlaylistEntries(id: String)
@@ -319,3 +326,41 @@ interface UserDao {
               WHERE t.missing = 0 ORDER BY e.lastPlayedMs DESC LIMIT :limit""")
     suspend fun recentlyPlayedOnce(limit: Int): List<TrackEntity>
 }
+
+@Dao
+interface OutboxDao {
+    @Insert
+    suspend fun insert(op: PendingOpEntity): Long
+
+    @Query("SELECT * FROM pending_op ORDER BY id")
+    suspend fun all(): List<PendingOpEntity>
+
+    @Query("SELECT COUNT(*) FROM pending_op")
+    fun count(): Flow<Int>
+
+    @Query("DELETE FROM pending_op WHERE id = :id")
+    suspend fun delete(id: Long)
+
+    @Query("UPDATE pending_op SET attempts = attempts + 1, lastError = :error WHERE id = :id")
+    suspend fun failed(id: Long, error: String?)
+}
+
+@Dao
+interface AlbumCheckDao {
+    @Upsert
+    suspend fun upsert(c: AlbumCheckEntity)
+
+    @Query("SELECT * FROM album_check")
+    fun all(): Flow<List<AlbumCheckEntity>>
+
+    @Query("SELECT albumId FROM album_check WHERE checkedAtMs > :since")
+    suspend fun checkedSince(since: Long): List<String>
+
+    @Query("SELECT albumId, coverUrl FROM album_check WHERE useMbCover = 1 AND coverUrl IS NOT NULL")
+    fun coverOverrides(): Flow<List<CoverOverride>>
+
+    @Query("UPDATE album_check SET useMbCover = :use WHERE albumId = :albumId")
+    suspend fun setUseMbCover(albumId: String, use: Boolean)
+}
+
+data class CoverOverride(val albumId: String, val coverUrl: String)

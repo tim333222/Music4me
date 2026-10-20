@@ -131,7 +131,11 @@ private fun MainUi() {
     val toast by player.message.collectAsStateWithLifecycle()
     LaunchedEffect(toast) { if (toast != null) { kotlinx.coroutines.delay(2500); player.message.value = null } }
 
-    androidx.compose.runtime.CompositionLocalProvider(app.mymusic.ui.components.LocalTrackActions provides trackActions) {
+    val coverOverrides by library.coverOverrides.collectAsStateWithLifecycle()
+    androidx.compose.runtime.CompositionLocalProvider(
+        app.mymusic.ui.components.LocalTrackActions provides trackActions,
+        app.mymusic.ui.components.LocalCoverOverrides provides coverOverrides,
+    ) {
     Surface(Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
         BoxWithConstraints(Modifier.fillMaxSize()) {
             val wide = maxWidth >= 600.dp      // tablets, foldables, landscape
@@ -152,7 +156,9 @@ private fun MainUi() {
                     Box(Modifier.weight(1f).fillMaxWidth()) {
                         val top = stack.lastOrNull()
                         if (top == "settings") {
-                            app.mymusic.ui.settings.SettingsScreen(onBack = back, onEditServer = { open("setup") })
+                            app.mymusic.ui.settings.SettingsScreen(onBack = back, onEditServer = { open("setup") }, onOpen = open)
+                        } else if (top == "check") {
+                            app.mymusic.ui.check.CheckScreen(onBack = back, open = open)
                         } else if (top == "setup") {
                             SetupScreen(onBack = back)
                         } else if (twoPane) {

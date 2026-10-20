@@ -13,6 +13,7 @@ import app.mymusic.data.settings.ServerConfig
 import app.mymusic.data.settings.SyncSummary
 import app.mymusic.data.sync.LibrarySync
 import app.mymusic.data.sync.SyncWorker
+import app.mymusic.data.outbox.OutboxWorker
 import app.mymusic.data.sync.WeeklyPlaylistsWorker
 import app.mymusic.diagnostics.CrashReporter
 import app.mymusic.subsonic.SubsonicException
@@ -102,6 +103,9 @@ class SettingsViewModel(private val app: Application) : AndroidViewModel(app) {
     }
 
     fun refreshWeeklyNow() { WeeklyPlaylistsWorker.runNow(app); message.value = "Wochen-Playlists werden aktualisiert … (erscheinen nach dem nächsten Abgleich unter Playlists)" }
+
+    val pendingOps: StateFlow<Int> = container.db.outbox().count().stateIn(viewModelScope, SharingStarted.Eagerly, 0)
+    fun sendPendingNow() { OutboxWorker.kick(app); message.value = "Wird gesendet, sobald dein Server erreichbar ist …" }
 
     fun syncNow() { SyncWorker.start(app); message.value = "Bibliothek wird aktualisiert …" }
 

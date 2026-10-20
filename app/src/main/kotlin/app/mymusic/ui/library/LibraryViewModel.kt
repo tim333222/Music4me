@@ -60,6 +60,11 @@ class LibraryViewModel(private val app: Application) : AndroidViewModel(app) {
 
     fun topTracks(artistId: String): Flow<List<TrackEntity>> = container.db.derived().topTracksForArtist(artistId, 5)
 
+    /** Album covers chosen from MusicBrainz (albumId → URL). */
+    val coverOverrides: StateFlow<Map<String, String>> = container.db.checks().coverOverrides()
+        .map { list -> list.associate { it.albumId to it.coverUrl } }
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyMap())
+
     val lastSync: StateFlow<SyncSummary?> = container.settings.lastSync.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), null)
 
     val sync: StateFlow<SyncUi> = WorkManager.getInstance(app).getWorkInfosForUniqueWorkFlow(SyncWorker.UNIQUE).map { infos ->

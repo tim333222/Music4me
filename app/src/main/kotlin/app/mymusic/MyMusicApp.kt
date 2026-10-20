@@ -52,6 +52,7 @@ class AppContainer(private val context: Context) {
     val lyrics: app.mymusic.lyrics.LyricsRepository by lazy { app.mymusic.lyrics.LyricsRepository(context, this) }
     val backup: app.mymusic.backup.BackupManager by lazy { app.mymusic.backup.BackupManager(context, this) }
     val sleep = app.mymusic.playback.SleepTimer(appScope)
+    val outbox: app.mymusic.data.outbox.Outbox by lazy { app.mymusic.data.outbox.Outbox(context, this) }
 
     @Volatile private var cachedConfig: ServerConfig? = null
     @Volatile var prefs: app.mymusic.data.settings.AppPrefs = app.mymusic.data.settings.AppPrefs()

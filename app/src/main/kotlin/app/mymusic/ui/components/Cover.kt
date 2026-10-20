@@ -41,9 +41,11 @@ fun Cover(coverArt: String?, modifier: Modifier = Modifier, size: Int = 300, sha
     Box(modifier.clip(shape)) {
         if (coverArt == null) { placeholder(); return@Box }
         val request = remember(coverArt, size) {
-            val key = "cover-$coverArt-$size"
+            // Either a server cover ID or a direct URL (e.g. a MusicBrainz cover chosen by the user).
+            val isUrl = coverArt.startsWith("https://") || coverArt.startsWith("http://")
+            val key = if (isUrl) "url-$coverArt" else "cover-$coverArt-$size"
             ImageRequest.Builder(context)
-                .data(container.resolve(AppContainer.coverUri(coverArt, size)))
+                .data(if (isUrl) coverArt else container.resolve(AppContainer.coverUri(coverArt, size)))
                 .memoryCacheKey(key)
                 .diskCacheKey(key)
                 .crossfade(true)
@@ -53,3 +55,9 @@ fun Cover(coverArt: String?, modifier: Modifier = Modifier, size: Int = 300, sha
         AsyncImage(model = request, contentDescription = null, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize())
     }
 }
+
+/** Album covers the user chose from MusicBrainz (albumId → URL), provided once for the whole UI. */
+val LocalCoverOverrides = androidx.compose.runtime.compositionLocalOf<Map<String, String>> { emptyMap() }
+
+@Composable
+fun albumCover(albumId: String?, coverArt: String?): String? = albumId?.let { LocalCoverOverrides.current[it] } ?: coverArt

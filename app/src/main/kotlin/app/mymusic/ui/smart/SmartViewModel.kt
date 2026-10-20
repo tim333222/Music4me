@@ -121,9 +121,7 @@ class SmartViewModel(app: Application) : AndroidViewModel(app) {
             val name = "Wie „${title.take(60)}“"
             val result = withContext(Dispatchers.Default) { b.engine.generate(b.mixes.trackRadio(trackId).copy(title = name, maxTracks = 30)) }
             if (result.trackIds.isEmpty()) { onResult("Für diesen Titel habe ich nichts Passendes gefunden."); return@launch }
-            val config = container.settings.current() ?: return@launch
-            container.client(config).call("createPlaylist", listOf("name" to name) + result.trackIds.map { "songId" to it })
-            SyncWorker.start(getApplication())
+            container.outbox.savePlaylist(name, result.trackIds)
             onResult("Playlist „$name“ mit ${result.trackIds.size} Titeln gespeichert ✓")
         } catch (e: kotlinx.coroutines.CancellationException) { throw e } catch (e: Throwable) {
             onResult("Speichern fehlgeschlagen: ${e.message ?: e.javaClass.simpleName}")
@@ -203,14 +201,10 @@ class SmartViewModel(app: Application) : AndroidViewModel(app) {
 
     fun saveMix(name: String) = viewModelScope.launch {
         val m = mix.value ?: return@launch
-        val config = container.settings.current() ?: return@launch
-        saveMessage.value = "Wird gespeichert …"
         saveMessage.value = try {
-            val params = listOf("name" to name) + m.playlist.trackIds.map { "songId" to it }
-            container.client(config).call("createPlaylist", params)
-            SyncWorker.start(getApplication())
-            "Als Playlist „$name“ auf deinem Server gespeichert ✓"
-        } catch (e: SubsonicException) {
+            container.outbox.savePlaylist(name, m.playlist.trackIds)
+            "Als Playlist „$name“ gespeichert ✓ – wird mit deinem Server abgeglichen (auch wenn er gerade offline ist)"
+        } catch (e: Exception) {
             "Speichern fehlgeschlagen: ${e.message}"
         }
     }

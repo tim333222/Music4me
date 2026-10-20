@@ -13,8 +13,9 @@ import androidx.sqlite.db.SupportSQLiteDatabase
         ArtistEntity::class, ArtistNameEntity::class, TrackArtistEntity::class, AlbumArtistEntity::class, SuggestionEntity::class,
         OverrideEntity::class, ListeningEventEntity::class,
         PlaylistEntity::class, PlaylistEntryEntity::class, OfflineRuleEntity::class,
+        PendingOpEntity::class, AlbumCheckEntity::class,
     ],
-    version = 4,
+    version = 5,
     exportSchema = true,
 )
 abstract class MusicDatabase : RoomDatabase() {
@@ -23,6 +24,8 @@ abstract class MusicDatabase : RoomDatabase() {
     abstract fun user(): UserDao
     abstract fun offline(): OfflineDao
     abstract fun albums(): AlbumDao
+    abstract fun outbox(): OutboxDao
+    abstract fun checks(): AlbumCheckDao
 
     companion object {
         /** v1 → v2: playlists and offline rules. Additive only; no existing data is touched. */
@@ -60,9 +63,24 @@ abstract class MusicDatabase : RoomDatabase() {
             }
         }
 
+        /** v4 → v5: offline outbox and MusicBrainz collection check. Additive only. */
+        val MIGRATION_4_5 = object : Migration(4, 5) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL(
+                    "CREATE TABLE IF NOT EXISTS `pending_op` (`id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL, `type` TEXT NOT NULL, " +
+                        "`payload` TEXT NOT NULL, `createdAtMs` INTEGER NOT NULL, `attempts` INTEGER NOT NULL, `lastError` TEXT)"
+                )
+                db.execSQL(
+                    "CREATE TABLE IF NOT EXISTS `album_check` (`albumId` TEXT NOT NULL, `mbReleaseId` TEXT, `mbTitle` TEXT, `mbArtist` TEXT, " +
+                        "`mbYear` INTEGER, `mbTrackCount` INTEGER, `coverUrl` TEXT, `score` REAL NOT NULL, `checkedAtMs` INTEGER NOT NULL, " +
+                        "`useMbCover` INTEGER NOT NULL, PRIMARY KEY(`albumId`))"
+                )
+            }
+        }
+
         fun create(context: Context): MusicDatabase =
             Room.databaseBuilder(context, MusicDatabase::class.java, "mymusic.db")
-                .addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4)
+                .addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5)
                 .build()
     }
 }

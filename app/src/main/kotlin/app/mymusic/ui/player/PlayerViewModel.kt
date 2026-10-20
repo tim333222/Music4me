@@ -137,9 +137,10 @@ class PlayerViewModel(app: Application) : AndroidViewModel(app) {
             queueIndex = c.currentMediaItemIndex,
             queueSize = c.mediaItemCount,
             error = if (c.playerError == null) null else _state.value.error,
-            coverArt = coverId(m.artworkUri),
+            coverArt = coverFromDb[c.currentMediaItem?.mediaId] ?: coverId(m.artworkUri),
             mediaId = c.currentMediaItem?.mediaId,
         )
+        c.currentMediaItem?.mediaId?.let { id -> if (id !in coverFromDb) lookupCover(id) }
         if (lyricsVisible && c.currentMediaItem?.mediaId != lyricsTrack) loadLyrics()
     }
 
@@ -221,15 +222,15 @@ class PlayerViewModel(app: Application) : AndroidViewModel(app) {
     fun toggleFavorite(trackId: String? = _state.value.mediaId, current: Boolean = currentStarred.value) {
         val id = trackId ?: return
         viewModelScope.launch {
-            val config = container.settings.current() ?: return@launch
             try {
-                container.client(config).call(if (current) "unstar" else "star", listOf("id" to id))
+                // Works offline: saved on the device at once, sent to the server when it's reachable.
                 container.db.library().setStarred(id, !current)
+                container.outbox.star(id, !current)
                 container.brain.catalogChanged() // favourites feed the recommendations
                 if (!current && id == controller?.currentMediaItem?.mediaId) {
                     suggestPlaylist.value = id to (controller?.mediaMetadata?.title?.toString() ?: "")
                 } else message.value = if (current) "Aus Favoriten entfernt" else "Zu Favoriten hinzugefügt ♥"
-            } catch (e: app.mymusic.subsonic.SubsonicException) {
+            } catch (e: Exception) {
                 message.value = "Favorit konnte nicht gespeichert werden: ${e.message}"
             }
         }
@@ -263,6 +264,21 @@ class PlayerViewModel(app: Application) : AndroidViewModel(app) {
         c.moveMediaItem(index, target)
     }
 
+    /** Covers come straight from the library database — independent of what the session passes along. */
+    private val coverFromDb = java.util.concurrent.ConcurrentHashMap<String, String>()
+    private val coverLookups = java.util.Collections.newSetFromMap(java.util.concurrent.ConcurrentHashMap<String, Boolean>())
+
+    private fun lookupCover(id: String) {
+        if (!coverLookups.add(id)) return
+        viewModelScope.launch {
+            container.db.library().coverArtFor(id)?.let { cover ->
+                coverFromDb[id] = cover
+                if (_state.value.mediaId == id) _state.value = _state.value.copy(coverArt = cover)
+                if (_state.value.upNext.any { it.coverArt == null }) refreshQueue()
+            }
+        }
+    }
+
     private fun coverId(uri: android.net.Uri?): String? =
         uri?.takeIf { it.scheme == app.mymusic.AppContainer.SCHEME || it.authority == app.mymusic.AppContainer.COVER_AUTHORITY }?.lastPathSegment
 
@@ -275,7 +291,9 @@ class PlayerViewModel(app: Application) : AndroidViewModel(app) {
             var i = tl.getNextWindowIndex(c.currentMediaItemIndex, Player.REPEAT_MODE_OFF, c.shuffleModeEnabled)
             while (i != C.INDEX_UNSET && out.size < 40) {
                 val m = c.getMediaItemAt(i).mediaMetadata
-                out += QueueItem(i, m.title?.toString() ?: "", m.artist?.toString(), coverId(m.artworkUri))
+                val qid = c.getMediaItemAt(i).mediaId
+                out += QueueItem(i, m.title?.toString() ?: "", m.artist?.toString(), coverFromDb[qid] ?: coverId(m.artworkUri))
+                if (qid !in coverFromDb) lookupCover(qid)
                 i = tl.getNextWindowIndex(i, Player.REPEAT_MODE_OFF, c.shuffleModeEnabled)
             }
         }

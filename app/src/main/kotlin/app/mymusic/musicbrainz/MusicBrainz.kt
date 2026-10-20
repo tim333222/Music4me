@@ -1,0 +1,74 @@
+package app.mymusic.musicbrainz
+
+import app.mymusic.core.text.TextNormalizer
+import okhttp3.HttpUrl.Companion.toHttpUrl
+import okhttp3.OkHttpClient
+import okhttp3.Request
+import org.json.JSONObject
+import java.io.IOException
+import java.util.concurrent.TimeUnit
+import kotlin.math.abs
+
+/**
+ * MusicBrainz (open music encyclopedia) and the Cover Art Archive. Free and meant for exactly this; MusicBrainz
+ * asks for at most one request per second and a User-Agent that identifies the app — both are respected.
+ * Only album title and artist are sent.
+ */
+class MusicBrainz(base: OkHttpClient) {
+    private val http = base.newBuilder().connectTimeout(10, TimeUnit.SECONDS).readTimeout(20, TimeUnit.SECONDS).build()
+
+    data class Release(val id: String, val title: String, val artist: String, val year: Int?, val trackCount: Int?, val score: Int)
+    data class Match(val release: Release, val confidence: Double)
+
+    /** Best release for an album, or null when nothing fits well enough (never guessed). */
+    fun findRelease(album: String, artist: String?, songCount: Int?): Match? {
+        val clean = { s: String -> s.replace("\"", " ").trim() }
+        val q = buildString {
+            append("release:\"${clean(album)}\"")
+            if (!artist.isNullOrBlank()) append(" AND artist:\"${clean(artist)}\"")
+        }
+        val url = "https://musicbrainz.org/ws/2/release/".toHttpUrl().newBuilder()
+            .addQueryParameter("query", q).addQueryParameter("fmt", "json").addQueryParameter("limit", "8").build()
+        val json = get(url.toString()) ?: return null
+        val releases = json.optJSONArray("releases") ?: return null
+        val wantTitle = TextNormalizer.matchKey(album)
+        val wantArtist = artist?.let { TextNormalizer.matchKey(it) }
+        return (0 until releases.length()).map { releases.getJSONObject(it) }.mapNotNull { r ->
+            val title = r.optString("title")
+            val credit = r.optJSONArray("artist-credit")?.let { a -> (0 until a.length()).joinToString("") { i -> a.getJSONObject(i).let { c -> c.optString("name") + c.optString("joinphrase") } } } ?: ""
+            val t = TextNormalizer.matchKey(title)
+            val titleOk = t == wantTitle || (wantTitle.length >= 4 && (t.contains(wantTitle) || wantTitle.contains(t)))
+            val a = TextNormalizer.matchKey(credit)
+            val artistOk = wantArtist == null || a == wantArtist || (wantArtist.length >= 3 && (a.contains(wantArtist) || wantArtist.contains(a)))
+            val score = r.optInt("score")
+            if (!titleOk || !artistOk || score < 80) return@mapNotNull null
+            val tc = r.optInt("track-count", -1).takeIf { it > 0 }
+            val countFit = if (tc != null && songCount != null && songCount > 0) 1.0 - abs(tc - songCount).toDouble() / maxOf(tc, songCount) else 0.5
+            val release = Release(r.optString("id"), title, credit, r.optString("date").take(4).toIntOrNull(), tc, score)
+            Match(release, score / 100.0 + (if (t == wantTitle) 0.5 else 0.2) + countFit * 0.6)
+        }.maxByOrNull { it.confidence }
+    }
+
+    /** Front cover URL from the Cover Art Archive, or null if there is none. */
+    fun frontCover(releaseId: String): String? {
+        val json = get("https://coverartarchive.org/release/$releaseId", allow404 = true) ?: return null
+        val images = json.optJSONArray("images") ?: return null
+        val hasFront = (0 until images.length()).any { images.getJSONObject(it).optBoolean("front") }
+        return if (hasFront) "https://coverartarchive.org/release/$releaseId/front-500" else null
+    }
+
+    private fun get(url: String, allow404: Boolean = false): JSONObject? {
+        val req = Request.Builder().url(url).header("User-Agent", USER_AGENT).header("Accept", "application/json").build()
+        http.newCall(req).execute().use { r ->
+            if (r.code == 404 && allow404) return null
+            if (r.code == 503) throw IOException("MusicBrainz ist gerade ausgelastet (HTTP 503)")
+            if (!r.isSuccessful) throw IOException("HTTP ${r.code}")
+            return JSONObject(r.body.string())
+        }
+    }
+
+    companion object {
+        const val USER_AGENT = "MyMusic/1.0.0 ( https://github.com/tim333222/Music4me )"
+        fun releaseUrl(id: String) = "https://musicbrainz.org/release/$id"
+    }
+}

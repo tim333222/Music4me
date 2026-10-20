@@ -166,3 +166,38 @@ data class OfflineRuleEntity(
     val label: String,
     val createdAtMs: Long,
 )
+
+// ---------------------------------------------------------------- v5: offline outbox and collection check
+
+/**
+ * A server action waiting to be sent (playlist created offline, favourite, scrobble). Kept until the server
+ * confirms it, so nothing is lost while the server is unreachable.
+ */
+@Entity(tableName = "pending_op")
+data class PendingOpEntity(
+    @PrimaryKey(autoGenerate = true) val id: Long = 0,
+    /** CREATE_PLAYLIST | STAR | UNSTAR | SCROBBLE */
+    val type: String,
+    /** JSON payload */
+    val payload: String,
+    val createdAtMs: Long,
+    val attempts: Int = 0,
+    val lastError: String? = null,
+)
+
+/** What MusicBrainz / Cover Art Archive know about one of your albums. */
+@Entity(tableName = "album_check")
+data class AlbumCheckEntity(
+    @PrimaryKey val albumId: String,
+    val mbReleaseId: String?,
+    val mbTitle: String?,
+    val mbArtist: String?,
+    val mbYear: Int?,
+    val mbTrackCount: Int?,
+    /** Cover Art Archive front cover, if there is one. */
+    val coverUrl: String?,
+    val score: Double,
+    val checkedAtMs: Long,
+    /** The user chose to show the MusicBrainz cover instead of the server's. */
+    val useMbCover: Boolean = false,
+)

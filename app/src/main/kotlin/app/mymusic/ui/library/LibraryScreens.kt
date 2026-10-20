@@ -222,7 +222,7 @@ private fun AlbumsGrid(vm: LibraryViewModel, open: (String) -> Unit) {
 @Composable
 private fun AlbumCard(a: AlbumEntity, modifier: Modifier, onClick: () -> Unit) {
     Column(modifier.clickable(onClick = onClick)) {
-        Cover(a.coverArt, Modifier.fillMaxWidth().aspectRatio(1f), size = 300, shape = MaterialTheme.shapes.medium)
+        Cover(app.mymusic.ui.components.albumCover(a.id, a.coverArt), Modifier.fillMaxWidth().aspectRatio(1f), size = 300, shape = MaterialTheme.shapes.medium)
         Spacer(Modifier.height(6.dp))
         Text(a.name, style = MaterialTheme.typography.titleSmall, maxLines = 2, overflow = TextOverflow.Ellipsis)
         Text(listOfNotNull(a.artistCredit, a.year?.toString()).joinToString(" · "), style = MaterialTheme.typography.bodySmall,
@@ -246,7 +246,10 @@ private fun PlaylistsList(vm: LibraryViewModel, open: (String) -> Unit) {
                 leadingContent = { Cover(p.coverArt, Modifier.size(56.dp), size = 128) },
                 headlineContent = { Text(p.name, style = MaterialTheme.typography.titleMedium, maxLines = 1, overflow = TextOverflow.Ellipsis) },
                 supportingContent = { Text(listOfNotNull(p.songCount?.let { "$it Titel" }, minutes(p.durationSec)).joinToString(" · ")) },
-                trailingContent = { if (offline) Icon(AppIcons.DownloadDone, "Offline", tint = MaterialTheme.colorScheme.primary) },
+                trailingContent = {
+                    if (p.id.startsWith("local:")) Text("⏳", style = MaterialTheme.typography.titleMedium)
+                    else if (offline) Icon(AppIcons.DownloadDone, "Offline", tint = MaterialTheme.colorScheme.primary)
+                },
                 colors = ListItemDefaults.colors(containerColor = Color.Transparent),
                 modifier = Modifier.clickable { open("playlist:${p.id}") },
             )
@@ -449,7 +452,7 @@ private fun AlbumDetail(vm: LibraryViewModel, smart: SmartViewModel, albumId: St
     val multiDisc = tracks.mapNotNull { it.discNumber }.toSet().size > 1
 
     LazyColumn(Modifier.fillMaxSize()) {
-        item { Hero(album?.coverArt, album?.name ?: "", subtitle, onBack) }
+        item { Hero(app.mymusic.ui.components.albumCover(albumId, album?.coverArt), album?.name ?: "", subtitle, onBack) }
         if (tracks.isNotEmpty()) item {
             Column {
                 ActionRow(tracks, snap.states, offline, onPlay) { vm.setOffline(OfflineManager.ALBUM, albumId, "Album: ${album?.name ?: ""}", !offline) }
@@ -492,7 +495,8 @@ private fun PlaylistDetail(vm: LibraryViewModel, playlistId: String, onBack: () 
     val rules by vm.rules.collectAsStateWithLifecycle()
     val snap by vm.downloads.collectAsStateWithLifecycle()
     val offline = rules.any { it.key == OfflineManager.key(OfflineManager.PLAYLIST, playlistId) || it.kind == OfflineManager.LIBRARY }
-    val subtitle = listOfNotNull("${tracks.size} Titel", minutes(playlist?.durationSec), playlist?.comment).joinToString(" · ")
+    val subtitle = listOfNotNull("${tracks.size} Titel", minutes(playlist?.durationSec), playlist?.comment,
+        if (playlistId.startsWith("local:")) "⏳ wartet auf Upload zu deinem Server" else null).joinToString(" · ")
 
     LazyColumn(Modifier.fillMaxSize()) {
         item { Hero(playlist?.coverArt, playlist?.name ?: "", subtitle, onBack) }

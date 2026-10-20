@@ -63,12 +63,8 @@ class PlayHistory(private val container: AppContainer, private val player: Playe
         container.appScope.launch {
             container.db.user().insertListeningEvent(event)
             container.brain.tasteChanged()
-            if (fullListen && container.prefs.scrobble) {
-                val config = container.config() ?: return@launch
-                runCatching {
-                    container.client(config).call("scrobble", listOf("id" to id, "submission" to "true", "time" to "$started"))
-                }
-            }
+            // Queued: also counts listens made offline (e.g. in the car) once the server is back.
+            if (fullListen && container.prefs.scrobble) container.outbox.scrobble(id, started)
         }
     }
 }

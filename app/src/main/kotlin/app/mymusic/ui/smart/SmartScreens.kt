@@ -233,7 +233,7 @@ private fun ArtistBubble(a: ArtistEntity, caption: String?, onClick: () -> Unit)
 @Composable
 private fun AlbumTile(a: AlbumEntity, onClick: () -> Unit) {
     Column(Modifier.width(140.dp).clickable(onClick = onClick)) {
-        Cover(a.coverArt, Modifier.size(140.dp), size = 300, shape = MaterialTheme.shapes.medium)
+        Cover(app.mymusic.ui.components.albumCover(a.id, a.coverArt), Modifier.size(140.dp), size = 300, shape = MaterialTheme.shapes.medium)
         Text(a.name, style = MaterialTheme.typography.titleSmall, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = 6.dp))
         Text(a.artistCredit ?: "", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
     }

@@ -28,6 +28,7 @@ class SyncWorker(context: Context, params: WorkerParameters) : CoroutineWorker(c
             // Bring offline copies up to date: new tracks of offline rules, refreshed files, removed entries.
             setProgress(workDataOf(KEY_PHASE to "Offline-Musik wird abgeglichen", KEY_DONE to 0, KEY_TOTAL to -1))
             container.offline.reconcile(sync.changedExistingTrackIds)
+            app.mymusic.data.outbox.OutboxWorker.kick(applicationContext) // the server is reachable: send waiting actions
             Result.success()
         } catch (e: SubsonicException) {
             Result.failure(workDataOf(KEY_ERROR to (e.message ?: "Sync fehlgeschlagen"), KEY_DETAILS to e.details))

@@ -68,7 +68,7 @@ private fun bytes(b: Long): String = when {
 private fun date(ms: Long) = DateFormat.getDateTimeInstance(DateFormat.MEDIUM, DateFormat.SHORT).format(Date(ms))
 
 @Composable
-fun SettingsScreen(onBack: () -> Unit, onEditServer: () -> Unit, vm: SettingsViewModel = viewModel()) {
+fun SettingsScreen(onBack: () -> Unit, onEditServer: () -> Unit, onOpen: (String) -> Unit = {}, vm: SettingsViewModel = viewModel()) {
     BackHandler(onBack = onBack)
     val prefs by vm.prefs.collectAsStateWithLifecycle()
     val config by vm.config.collectAsStateWithLifecycle()
@@ -80,6 +80,7 @@ fun SettingsScreen(onBack: () -> Unit, onEditServer: () -> Unit, vm: SettingsVie
     val message by vm.message.collectAsStateWithLifecycle()
     val cache by vm.cacheBytes.collectAsStateWithLifecycle()
     val crash by vm.crashReport.collectAsStateWithLifecycle()
+    val pending by vm.pendingOps.collectAsStateWithLifecycle()
 
     var choice by remember { mutableStateOf<ChoiceDialog?>(null) }
     var confirm by remember { mutableStateOf<ConfirmDialog?>(null) }
@@ -220,6 +221,10 @@ fun SettingsScreen(onBack: () -> Unit, onEditServer: () -> Unit, vm: SettingsVie
                 }
             }
             item { Action("Künstler neu berechnen", "Erkennung und Sortierung lokal neu aufbauen (ohne Netz)", onClick = { vm.rebuildArtists() }) }
+            item { Action("Sammlung prüfen (MusicBrainz)", "Bessere Cover, unvollständige Alben, falsche Jahre & Schreibweisen finden") { onOpen("check") } }
+            item {
+                Action("Ausstehende Server-Aktionen", if (pending == 0) "Alles gesendet ✓" else "$pending warten auf deinen Server (Playlists, Favoriten, Wiedergaben) · tippen zum Senden") { vm.sendPendingNow() }
+            }
             item {
                 Toggle("Wöchentliche Playlists", "„Weekly Top Hits“ und „Long Time No Hear“ auf deinem Server, jede Woche neu" +
                     (if (prefs.weeklyUpdatedAtMs > 0) " · zuletzt ${date(prefs.weeklyUpdatedAtMs)}" else ""), prefs.weeklyPlaylists) { v -> vm.update { it.copy(weeklyPlaylists = v) } }
