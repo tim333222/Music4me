@@ -80,7 +80,7 @@ class LocalIntentParser(
         val duration = parseDuration(lower)
         var years = parseYears(lower, ctx.nowMs)
         val ratios = parseRatios(lower)
-        val genres: Map<String, Double> = if (ratios.isNotEmpty()) ratios else genreFromNgrams.associateWith { 1.0 }
+        var genres: Map<String, Double> = if (ratios.isNotEmpty()) ratios else genreFromNgrams.associateWith { 1.0 }
         val excludeWindow = parseRecencyExclusion(lower)
 
         // ---- Mood / shape vocabulary --------------------------------------------------------------
@@ -192,14 +192,34 @@ class LocalIntentParser(
                 if (titleOverride == null) titleOverride = "Für die ganze Familie"
             }
         }
-        val language = when {
+        // Compound styles carry a language: "Deutschrap" = hip-hop AND German (2Pac is hip-hop, but not Deutschrap).
+        val compounds: List<Triple<Array<String>, String?, String>> = listOf(
+            Triple(arrayOf("deutschrap", "deutsch-rap", "deutsch rap", "deutscher rap", "deutschen rap", "deutschem rap", "deutscher hip", "deutschen hip", "deutschem hip", "deutsch hip", "deutschhiphop", "german rap", "german hip"), "hiphop", "de"),
+            Triple(arrayOf("deutschpop", "deutsch-pop", "deutscher pop", "deutschen pop", "deutschem pop", "austropop"), "pop", "de"),
+            Triple(arrayOf("deutschrock", "deutsch-rock", "deutscher rock", "deutschen rock", "deutschem rock"), "rock", "de"),
+            Triple(arrayOf("mundart", "schweizerdeutsch", "neue deutsche welle", "ndw", "liedermacher", "schlager", "volksmusik"), null, "de"),
+            Triple(arrayOf("rap français", "rap francais", "französischer rap", "franzoesischer rap", "french rap", "französischen rap"), "hiphop", "fr"),
+            Triple(arrayOf("chanson", "französisch", "franzoesisch", "french music", "musique"), null, "fr"),
+            Triple(arrayOf("italo", "italienisch", "italian"), null, "it"),
+            Triple(arrayOf("reggaeton", "latin", "spanisch", "spanish", "latino"), null, "es"),
+            Triple(arrayOf("k-pop", "kpop", "koreanisch", "korean"), null, "ko"),
+            Triple(arrayOf("j-pop", "jpop", "japanisch", "japanese", "anime"), null, "ja"),
+        )
+        val compound = compounds.firstOrNull { (words, _, _) -> has(*words) }
+        compound?.second?.let { g -> if (genres.keys.none { GenreVocabulary.matches(g, it) || it == g }) genres = genres + (g to 1.0) }
+        val language = compound?.third ?: when {
             has("deutschsprachig", "auf deutsch", "deutsche musik", "deutsche lieder", "deutsche songs", "deutsche hits", "german") || hasWord("deutsch", "deutsche") -> "de"
             has("englischsprachig", "auf englisch", "english") || hasWord("englisch", "englische") -> "en"
             else -> null
         }
         if (language != null) {
-            notes += "Sprache: ${LanguageGuess.label(language)} – aus Titeln und Genres geschätzt, weil Dateien selten eine Sprache angeben"
-            if (titleOverride == null) titleOverride = if (language == "de") "Auf Deutsch" else "In English"
+            notes += "Sprache: ${LanguageGuess.label(language)} – geschätzt aus Titeln, Genres und Künstlern, weil Dateien selten eine Sprache angeben"
+            if (titleOverride == null) titleOverride = when {
+                compound != null && compound.second == "hiphop" && language == "de" -> "Deutschrap"
+                language == "de" -> "Auf Deutsch"
+                language == "en" -> "In English"
+                else -> "Musik: ${LanguageGuess.label(language)}"
+            }
         }
         if (preferPopular) notes += "Bevorzugt, was in deiner Bibliothek beliebt ist"
         if (energyPref != EnergyPreference.NONE || curve == EnergyCurve.ASCENDING || curve == EnergyCurve.DESCENDING)

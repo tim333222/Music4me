@@ -198,7 +198,7 @@ fun NowPlayingScreen(vm: PlayerViewModel, onClose: () -> Unit, onRadio: (String)
                 when {
                     wide -> Row(Modifier.fillMaxSize().padding(horizontal = 24.dp), horizontalArrangement = Arrangement.spacedBy(32.dp)) {
                         Column(Modifier.weight(1f).fillMaxSize(), verticalArrangement = Arrangement.Center) {
-                            Cover(s.coverArt, Modifier.size(minOf(avail - 250.dp, 360.dp).coerceAtLeast(120.dp)), size = 600, shape = MaterialTheme.shapes.large)
+                            Cover(s.coverArt, Modifier.size(minOf(avail - 250.dp, 360.dp).coerceAtLeast(120.dp)).coverGestures(vm, onClose), size = 600, shape = MaterialTheme.shapes.large)
                             Spacer(Modifier.height(12.dp))
                             TrackInfo(s); Progress(s, vm); Controls(s, vm)
                         }
@@ -218,13 +218,13 @@ fun NowPlayingScreen(vm: PlayerViewModel, onClose: () -> Unit, onRadio: (String)
                         horizontalAlignment = Alignment.CenterHorizontally,
                         verticalArrangement = Arrangement.SpaceEvenly,
                     ) {
-                        Cover(s.coverArt, Modifier.size(stackedCover), size = 600, shape = MaterialTheme.shapes.large)
+                        Cover(s.coverArt, Modifier.size(stackedCover).coverGestures(vm, onClose), size = 600, shape = MaterialTheme.shapes.large)
                         Column { TrackInfo(s); Progress(s, vm); Controls(s, vm) }
                     }
                     else -> Column(Modifier.fillMaxSize().padding(horizontal = 16.dp), verticalArrangement = Arrangement.SpaceEvenly) {
                         // Compact/square screens (e.g. Titan 2 Elite): cover beside the title, everything visible without scrolling.
                         Row(verticalAlignment = Alignment.CenterVertically) {
-                            Cover(s.coverArt, Modifier.size(sideCover), size = 600, shape = MaterialTheme.shapes.medium)
+                            Cover(s.coverArt, Modifier.size(sideCover).coverGestures(vm, onClose), size = 600, shape = MaterialTheme.shapes.medium)
                             Spacer(Modifier.width(14.dp))
                             Box(Modifier.weight(1f)) { TrackInfo(s) }
                         }
@@ -464,4 +464,21 @@ private fun LyricsSearchDialog(vm: PlayerViewModel) {
         },
         confirmButton = { TextButton(onClick = vm::closeLyricsSearch) { Text("Schließen") } },
     )
+}
+
+
+/** Like Spotify: swipe the cover ← next / → previous, pull it down to close the player. */
+private fun Modifier.coverGestures(vm: PlayerViewModel, onClose: () -> Unit): Modifier = pointerInput(Unit) {
+    var dx = 0f
+    var dy = 0f
+    androidx.compose.foundation.gestures.detectDragGestures(
+        onDragStart = { dx = 0f; dy = 0f },
+        onDragEnd = {
+            when {
+                dy > 220f && dy > kotlin.math.abs(dx) -> onClose()
+                dx < -160f -> vm.next()
+                dx > 160f -> vm.previous()
+            }
+        },
+    ) { change, drag -> change.consume(); dx += drag.x; dy += drag.y }
 }

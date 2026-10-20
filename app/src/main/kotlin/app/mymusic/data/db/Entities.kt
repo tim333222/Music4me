@@ -238,3 +238,20 @@ data class EpisodeEntity(
     val played: Boolean = false,
     val addedAtMs: Long,
 )
+
+// ---------------------------------------------------------------- v7: artist knowledge
+
+/** What MusicBrainz knows about an artist, by normalised name — kept on the device, used offline by the DJ. */
+@Entity(tableName = "artist_info")
+data class ArtistInfoEntity(
+    @PrimaryKey val nameKey: String,
+    val mbid: String?,
+    val name: String,
+    /** ISO country of origin, e.g. "DE", "US" (null if unknown or not found). */
+    val country: String?,
+    val type: String?,
+    val beginYear: Int?,
+    /** Top MusicBrainz tags, comma separated. */
+    val tags: String?,
+    val checkedAtMs: Long,
+)

@@ -124,6 +124,21 @@ fun HomeScreen(smart: SmartViewModel, currentTrackId: () -> String?, open: (Stri
             val albums = recent.filter { it.albumId != null }.distinctBy { it.albumId }.take(5)
             val tiles = listOf(Triple("liked", "Lieblingssongs", null as String?)) +
                 albums.map { Triple("album:${it.albumId}", it.albumTitle ?: it.title, app.mymusic.ui.components.albumCover(it.albumId, it.coverArt)) }
+            if (!appPrefs.tipsSeen) {
+                Surface(color = MaterialTheme.colorScheme.secondaryContainer, shape = MaterialTheme.shapes.large,
+                    modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 6.dp)) {
+                    Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                        Text("So geht's", style = MaterialTheme.typography.titleMedium, color = MaterialTheme.colorScheme.onSecondaryContainer)
+                        listOf(
+                            "Titel nach rechts wischen → Warteschlange, nach links → als Nächstes",
+                            "Lange auf einen Titel drücken → alle Optionen",
+                            "Im Player das Cover wischen → Titel wechseln, nach unten → schließen",
+                            "Dem DJ einfach schreiben, z. B. „Deutschrap fürs Auto“ oder „Oldies mit Papa“",
+                        ).forEach { Text("• $it", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSecondaryContainer) }
+                        TextButton(onClick = { smart.dismissTips() }) { Text("Verstanden") }
+                    }
+                }
+            }
             Column(Modifier.padding(horizontal = 16.dp, vertical = 8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 tiles.chunked(2).forEach { pair ->
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {

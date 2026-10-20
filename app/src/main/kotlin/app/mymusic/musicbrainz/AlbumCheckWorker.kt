@@ -3,60 +3,168 @@ package app.mymusic.musicbrainz
 import android.content.Context
 import androidx.work.Constraints
 import androidx.work.CoroutineWorker
+import androidx.work.ExistingPeriodicWorkPolicy
 import androidx.work.ExistingWorkPolicy
 import androidx.work.NetworkType
 import androidx.work.OneTimeWorkRequestBuilder
+import androidx.work.PeriodicWorkRequestBuilder
+import androidx.work.WorkInfo
 import androidx.work.WorkManager
 import androidx.work.WorkerParameters
 import androidx.work.workDataOf
 import app.mymusic.MyMusicApp
+import app.mymusic.core.text.TextNormalizer
 import app.mymusic.data.db.AlbumCheckEntity
+import app.mymusic.data.db.ArtistInfoEntity
 import app.mymusic.subsonic.SubsonicClient
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.first
+import java.io.IOException
+import java.net.ConnectException
+import java.net.SocketTimeoutException
+import java.net.UnknownHostException
+import java.text.DateFormat
+import java.util.Date
+import java.util.concurrent.TimeUnit
 
 /**
- * Checks your albums against MusicBrainz in the background, one request per second as MusicBrainz asks.
- * Runs in stages (a few hundred albums each) and continues by itself; checked albums are re-checked after 90 days.
+ * Checks your albums against MusicBrainz and learns where your artists come from (for the DJ's language
+ * estimates). Rules that keep it from ever getting stuck:
+ *  - one odd album never blocks the rest (it's noted and skipped),
+ *  - "busy" answers are retried for the same request after a pause,
+ *  - each run works ~8 minutes (Android stops background work at 10) and then continues by itself,
+ *  - only a real network problem pauses the whole check (it resumes automatically).
  */
 class AlbumCheckWorker(context: Context, params: WorkerParameters) : CoroutineWorker(context, params) {
+    private val container get() = (applicationContext as MyMusicApp).container
+    private var lastCall = 0L
+
+    /** MusicBrainz allows one request per second; busy answers are retried up to 3 times. */
+    private suspend fun <T> mb(block: () -> T): T {
+        var attempt = 0
+        while (true) {
+            val wait = 1100 - (System.currentTimeMillis() - lastCall)
+            if (wait > 0) delay(wait)
+            lastCall = System.currentTimeMillis()
+            try { return block() } catch (e: MusicBrainz.Busy) {
+                if (++attempt >= 3) throw e
+                delay(5_000L * attempt)
+            }
+        }
+    }
+
+    private fun isOffline(e: Throwable) = e is UnknownHostException || e is ConnectException || e is SocketTimeoutException || e is javax.net.ssl.SSLException
+
+    private suspend fun status(text: String) = container.settings.updatePrefs { it.copy(mbStatus = text) }
+    private fun now() = DateFormat.getTimeInstance(DateFormat.SHORT).format(Date())
+
     override suspend fun doWork(): Result {
-        val container = (applicationContext as MyMusicApp).container
-        val mb = MusicBrainz(SubsonicClient.defaultHttp)
-        val albums = container.db.library().presentAlbums()
-            .filter { it.artistCredit?.let { a -> app.mymusic.core.text.TextNormalizer.matchKey(a) !in setOf("variousartists", "various", "va") } ?: true }
-        val done = container.db.checks().checkedSince(System.currentTimeMillis() - 90 * 86_400_000L).toHashSet()
-        val todo = albums.filter { it.id !in done }
-        val batch = todo.take(BATCH)
-        batch.forEachIndexed { i, a ->
-            setProgress(workDataOf(KEY_DONE to albums.size - todo.size + i, KEY_TOTAL to albums.size))
-            try {
-                val match = mb.findRelease(a.name, a.artistCredit, a.songCount)
-                delay(1100) // MusicBrainz: max. 1 request per second
-                val cover = match?.let { runCatching { mb.frontCover(it.release.id) }.getOrNull() }
-                container.db.checks().upsert(AlbumCheckEntity(
+        if (inputData.getBoolean(KEY_PERIODIC, false) && chainRunning(applicationContext)) return Result.success()
+        val started = System.currentTimeMillis()
+        val api = MusicBrainz(SubsonicClient.defaultHttp)
+        val checks = container.db.checks()
+        val infos = container.db.artistInfo()
+        val skip = setOf("variousartists", "various", "va", "diverse", "diverseinterpreten", "soundtrack")
+        val albums = container.db.library().presentAlbums().filter { a -> a.artistCredit?.let { TextNormalizer.matchKey(it) !in skip } ?: true }
+        val doneAlbums = checks.checkedSince(started - 90 * DAY).toHashSet()
+        val knownArtists = infos.knownSince(started - 180 * DAY).toHashSet()
+        var learned = false
+
+        suspend fun learnArtist(mbid: String?, name: String) {
+            val key = TextNormalizer.matchKey(name)
+            if (key.isEmpty() || key in knownArtists) return
+            val info = if (mbid != null) mb { api.artist(mbid) } else mb { api.findArtist(name) }
+            infos.upsert(ArtistInfoEntity(key, info?.mbid, info?.name ?: name, info?.country, info?.type, info?.beginYear,
+                info?.tags?.joinToString(", "), System.currentTimeMillis()))
+            knownArtists += key
+            if (info?.country != null) learned = true
+        }
+
+        try {
+            // 1) Albums: release, cover, track count — and the album artists' origin.
+            val todo = albums.filter { it.id !in doneAlbums }
+            for ((i, a) in todo.withIndex()) {
+                if (System.currentTimeMillis() - started > BUDGET) return continueLater(learned)
+                setProgress(workDataOf(KEY_PHASE to "Alben", KEY_DONE to albums.size - todo.size + i, KEY_TOTAL to albums.size))
+                val match = try { mb { api.findRelease(a.name, a.artistCredit, a.songCount) } } catch (e: MusicBrainz.Rejected) { null }
+                val cover = match?.let { runCatching { api.frontCover(it.release.id) }.getOrNull() } // Cover Art Archive: no rate limit
+                checks.upsert(AlbumCheckEntity(
                     albumId = a.id, mbReleaseId = match?.release?.id, mbTitle = match?.release?.title, mbArtist = match?.release?.artist,
                     mbYear = match?.release?.year, mbTrackCount = match?.release?.trackCount, coverUrl = cover,
                     score = match?.confidence ?: 0.0, checkedAtMs = System.currentTimeMillis(),
                 ))
-            } catch (e: Exception) {
-                return Result.retry() // network / MusicBrainz busy: continue later where we left off
+                match?.release?.artists?.forEach { (id, name) -> try { learnArtist(id, name) } catch (e: MusicBrainz.Rejected) { } }
             }
+            // 2) Artists that are not album artists (singles, features): by name, most present first.
+            val artists = container.db.derived().mainArtistsByPresence().filter { TextNormalizer.matchKey(it.displayName) !in knownArtists }
+            for ((i, ar) in artists.withIndex()) {
+                if (System.currentTimeMillis() - started > BUDGET) return continueLater(learned)
+                setProgress(workDataOf(KEY_PHASE to "Künstler", KEY_DONE to i, KEY_TOTAL to artists.size))
+                try { learnArtist(null, ar.displayName) } catch (e: MusicBrainz.Rejected) { }
+            }
+            if (learned) container.brain.catalogChanged()
+            status("Fertig ✓ (${now()}) – neue Alben und Künstler werden wöchentlich automatisch geprüft.")
+            return Result.success()
+        } catch (e: Exception) {
+            if (learned) container.brain.catalogChanged()
+            val why = when {
+                isOffline(e) -> "keine Verbindung zu MusicBrainz"
+                e is MusicBrainz.Busy -> "MusicBrainz ist gerade ausgelastet"
+                else -> e.message ?: e.javaClass.simpleName
+            }
+            status("Pausiert (${now()}): $why – geht automatisch weiter, oder tippe auf „Jetzt fortsetzen“.")
+            return if (e is IOException || isOffline(e)) Result.retry() else Result.failure()
         }
-        if (todo.size > batch.size) start(applicationContext, append = true) // next stage
+    }
+
+    private suspend fun continueLater(learned: Boolean): Result {
+        if (learned) container.brain.catalogChanged()
+        status("Läuft in Etappen weiter … (${now()})")
+        enqueue(applicationContext, manual = false)
         return Result.success()
     }
 
     companion object {
         const val NAME = "album-check"
+        private const val PERIODIC = "album-check-weekly"
         const val KEY_DONE = "done"
         const val KEY_TOTAL = "total"
-        private const val BATCH = 300
+        const val KEY_PHASE = "phase"
+        private const val KEY_PERIODIC = "periodic"
+        private const val DAY = 86_400_000L
+        private const val BUDGET = 8 * 60_000L // Android stops background work after 10 minutes
 
-        fun start(context: Context, append: Boolean = false) {
+        /** Started by you: runs now (any connection), replacing a paused attempt. Turns on the weekly check. */
+        suspend fun startNow(context: Context) {
+            val container = (context.applicationContext as MyMusicApp).container
+            container.settings.updatePrefs { it.copy(mbAuto = true, mbStatus = "Startet …") }
             val req = OneTimeWorkRequestBuilder<AlbumCheckWorker>()
+                .setConstraints(Constraints.Builder().setRequiredNetworkType(NetworkType.CONNECTED).build()).build()
+            WorkManager.getInstance(context).enqueueUniqueWork(NAME, ExistingWorkPolicy.REPLACE, req)
+            schedule(context, true)
+        }
+
+        /** Next stage: queued behind the current one, on Wi-Fi. */
+        private fun enqueue(context: Context, manual: Boolean) {
+            val req = OneTimeWorkRequestBuilder<AlbumCheckWorker>()
+                .setConstraints(Constraints.Builder().setRequiredNetworkType(if (manual) NetworkType.CONNECTED else NetworkType.UNMETERED).build())
+                .setBackoffCriteria(androidx.work.BackoffPolicy.LINEAR, 2, TimeUnit.MINUTES)
+                .build()
+            WorkManager.getInstance(context).enqueueUniqueWork(NAME, ExistingWorkPolicy.APPEND_OR_REPLACE, req)
+        }
+
+        /** Weekly automatic check of new albums and artists (Wi-Fi, enough battery). */
+        fun schedule(context: Context, enabled: Boolean) {
+            val wm = WorkManager.getInstance(context)
+            if (!enabled) { wm.cancelUniqueWork(PERIODIC); return }
+            val req = PeriodicWorkRequestBuilder<AlbumCheckWorker>(7, TimeUnit.DAYS)
+                .setInputData(workDataOf(KEY_PERIODIC to true))
                 .setConstraints(Constraints.Builder().setRequiredNetworkType(NetworkType.UNMETERED).setRequiresBatteryNotLow(true).build())
                 .build()
-            WorkManager.getInstance(context).enqueueUniqueWork(NAME, if (append) ExistingWorkPolicy.APPEND_OR_REPLACE else ExistingWorkPolicy.KEEP, req)
+            wm.enqueueUniquePeriodicWork(PERIODIC, ExistingPeriodicWorkPolicy.KEEP, req)
         }
+
+        private suspend fun chainRunning(context: Context): Boolean =
+            WorkManager.getInstance(context).getWorkInfosForUniqueWorkFlow(NAME).first().any { it.state == WorkInfo.State.RUNNING }
     }
 }

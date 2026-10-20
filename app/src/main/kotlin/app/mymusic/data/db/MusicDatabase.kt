@@ -15,8 +15,9 @@ import androidx.sqlite.db.SupportSQLiteDatabase
         PlaylistEntity::class, PlaylistEntryEntity::class, OfflineRuleEntity::class,
         PendingOpEntity::class, AlbumCheckEntity::class,
         PodcastEntity::class, EpisodeEntity::class,
+        ArtistInfoEntity::class,
     ],
-    version = 6,
+    version = 7,
     exportSchema = true,
 )
 abstract class MusicDatabase : RoomDatabase() {
@@ -28,6 +29,7 @@ abstract class MusicDatabase : RoomDatabase() {
     abstract fun outbox(): OutboxDao
     abstract fun checks(): AlbumCheckDao
     abstract fun podcasts(): PodcastDao
+    abstract fun artistInfo(): ArtistInfoDao
 
     companion object {
         /** v1 → v2: playlists and offline rules. Additive only; no existing data is touched. */
@@ -99,9 +101,19 @@ abstract class MusicDatabase : RoomDatabase() {
             }
         }
 
+        /** v6 → v7: artist knowledge from MusicBrainz. Additive only. */
+        val MIGRATION_6_7 = object : Migration(6, 7) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL(
+                    "CREATE TABLE IF NOT EXISTS `artist_info` (`nameKey` TEXT NOT NULL, `mbid` TEXT, `name` TEXT NOT NULL, `country` TEXT, " +
+                        "`type` TEXT, `beginYear` INTEGER, `tags` TEXT, `checkedAtMs` INTEGER NOT NULL, PRIMARY KEY(`nameKey`))"
+                )
+            }
+        }
+
         fun create(context: Context): MusicDatabase =
             Room.databaseBuilder(context, MusicDatabase::class.java, "mymusic.db")
-                .addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5, MIGRATION_5_6)
+                .addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5, MIGRATION_5_6, MIGRATION_6_7)
                 .build()
     }
 }

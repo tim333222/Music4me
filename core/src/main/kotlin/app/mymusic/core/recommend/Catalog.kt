@@ -95,7 +95,7 @@ object GenreEnergy {
         table.firstOrNull { (k, _) -> genreKey == k || (k.length >= 3 && genreKey.contains(k)) }?.second
 }
 
-class Catalog(tracks: List<CatalogTrack>) {
+class Catalog(tracks: List<CatalogTrack>, artistCountry: Map<String, String> = emptyMap()) {
     val tracks: List<CatalogTrack> = tracks
     val byId: Map<String, CatalogTrack> = tracks.associateBy { it.id }
     val byArtist: Map<String, List<CatalogTrack>> = HashMap<String, MutableList<CatalogTrack>>().also { m ->
@@ -128,6 +128,34 @@ class Catalog(tracks: List<CatalogTrack>) {
 
     /** Year at a quantile (0..1) of the library, or null if no track has a year. */
     fun yearQuantile(q: Double): Int? = if (sortedYears.isEmpty()) null else sortedYears[((sortedYears.size - 1) * q.coerceIn(0.0, 1.0)).toInt()]
+
+    /**
+     * Language per artist: genre tags first, then the clear majority of their titles, then (from MusicBrainz)
+     * the country they come from. So a German rapper's "Roller" counts as German, 2Pac's songs as English.
+     */
+    val artistLanguage: Map<String, String> by lazy {
+        val out = HashMap<String, String>()
+        for ((artistId, list) in byArtist) {
+            val byGenre = list.mapNotNull { LanguageGuess.fromGenres(it.genres) }
+            if (byGenre.size * 2 >= list.size && byGenre.isNotEmpty()) { out[artistId] = byGenre.groupingBy { it }.eachCount().maxBy { it.value }.key; continue }
+            val votes = list.mapNotNull { LanguageGuess.fromText(it.title + " " + (it.albumTitle ?: ""))?.first }
+            val top = votes.groupingBy { it }.eachCount().maxByOrNull { it.value }
+            if (top != null && votes.size >= 3 && top.value >= votes.size * 0.7) { out[artistId] = top.key; continue }
+            LanguageGuess.ofCountry(artistCountry[artistId])?.let { out[artistId] = it }
+        }
+        out
+    }
+
+    private val languageCache = java.util.concurrent.ConcurrentHashMap<String, String>()
+
+    /** Best estimate of a track's language ("" cached as "unknown"). Clear title evidence wins over the artist. */
+    fun languageOf(t: CatalogTrack): String? = languageCache.getOrPut(t.id) {
+        LanguageGuess.fromGenres(t.genres)
+            ?: LanguageGuess.fromText(t.title)?.takeIf { it.second >= 2.0 }?.first
+            ?: t.primaryArtistIds.firstNotNullOfOrNull { artistLanguage[it] }
+            ?: LanguageGuess.fromText(t.title + " " + (t.albumTitle ?: ""))?.first
+            ?: ""
+    }.ifEmpty { null }
 
     /** Highest server play count in the library, for "popular" scoring. */
     val maxServerPlays: Int = tracks.maxOfOrNull { it.serverPlayCount ?: 0 } ?: 0
@@ -171,7 +199,8 @@ class Catalog(tracks: List<CatalogTrack>) {
     }
 
     companion object {
-        fun from(raw: List<RawTrack>, resolution: Resolution, availableIds: Set<String>? = null): Catalog = Catalog(raw.map { r ->
+        /** [artistCountries]: ISO country per artist name key (from MusicBrainz), used for language estimates. */
+        fun from(raw: List<RawTrack>, resolution: Resolution, availableIds: Set<String>? = null, artistCountries: Map<String, String> = emptyMap()): Catalog = Catalog(raw.map { r ->
             val ti = resolution.titles[r.serverId] ?: TitleParser.parse(r.title)
             CatalogTrack(
                 id = r.serverId, title = r.title, baseTitleKey = ti.baseKey, albumId = r.albumId,
@@ -185,6 +214,12 @@ class Catalog(tracks: List<CatalogTrack>) {
                 addedAtMs = r.createdAtEpochMs, available = availableIds?.contains(r.serverId) ?: true,
                 albumTitle = r.albumTitle,
             )
+        }, artistCountries.let { c ->
+            if (c.isEmpty()) emptyMap()
+            else resolution.artists.values.mapNotNull { a ->
+                (c[a.matchKey] ?: c[app.mymusic.core.text.TextNormalizer.matchKey(a.displayName)]
+                    ?: a.names.firstNotNullOfOrNull { c[app.mymusic.core.text.TextNormalizer.matchKey(it)] })?.let { a.id to it }
+            }.toMap()
         })
     }
 }

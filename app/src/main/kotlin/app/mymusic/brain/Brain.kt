@@ -98,7 +98,9 @@ class Brain(private val container: AppContainer) {
         val resolution = Resolution(canonical, links, emptyList(), emptySet(), emptyMap(), emptyList(), keyToId)
 
         val tracks = db.library().presentTracks()
-        val catalog = Catalog.from(tracks.map { SubsonicMapping.toRaw(it, null) }, resolution)
+        // Artist knowledge (country of origin from MusicBrainz) helps estimate the language of songs, offline.
+        val countries = runCatching { container.db.artistInfo().countries().associate { it.nameKey to it.country } }.getOrDefault(emptyMap())
+        val catalog = Catalog.from(tracks.map { SubsonicMapping.toRaw(it, null) }, resolution, artistCountries = countries)
         val albums = db.library().presentAlbums().associate { it.id to it.name }
         val playlists = db.library().allPlaylists().associate { it.id to it.name }
         // Only artists that something points at take part in parsing and search.

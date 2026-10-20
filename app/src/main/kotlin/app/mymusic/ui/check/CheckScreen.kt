@@ -87,13 +87,24 @@ class CheckViewModel(private val application: Application) : AndroidViewModel(ap
         )
     }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), CheckUi())
 
-    val progress: StateFlow<Pair<Int, Int>?> = WorkManager.getInstance(application).getWorkInfosForUniqueWorkFlow(AlbumCheckWorker.NAME).map { infos ->
-        infos.firstOrNull { it.state == WorkInfo.State.RUNNING || it.state == WorkInfo.State.ENQUEUED }?.let {
-            it.progress.getInt(AlbumCheckWorker.KEY_DONE, 0) to it.progress.getInt(AlbumCheckWorker.KEY_TOTAL, 0)
-        }
-    }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), null)
+    /** Running: phase + done/total. Waiting: queued for Wi-Fi or a later retry. */
+    data class Work(val running: Boolean, val waiting: Boolean, val phase: String, val done: Int, val total: Int)
 
-    fun start() = AlbumCheckWorker.start(application)
+    val work: StateFlow<Work> = WorkManager.getInstance(application).getWorkInfosForUniqueWorkFlow(AlbumCheckWorker.NAME).map { infos ->
+        val running = infos.firstOrNull { it.state == WorkInfo.State.RUNNING }
+        Work(
+            running = running != null,
+            waiting = running == null && infos.any { it.state == WorkInfo.State.ENQUEUED || it.state == WorkInfo.State.BLOCKED },
+            phase = running?.progress?.getString(AlbumCheckWorker.KEY_PHASE) ?: "Alben",
+            done = running?.progress?.getInt(AlbumCheckWorker.KEY_DONE, 0) ?: 0,
+            total = running?.progress?.getInt(AlbumCheckWorker.KEY_TOTAL, 0) ?: 0,
+        )
+    }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), Work(false, false, "", 0, 0))
+
+    val status: StateFlow<String> = container.settings.prefs.map { it.mbStatus }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), "")
+    val knownArtists: StateFlow<Int> = container.db.artistInfo().knownCount().stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), 0)
+
+    fun start() { viewModelScope.launch { AlbumCheckWorker.startNow(application) } }
     fun useMbCover(albumId: String, use: Boolean) = viewModelScope.launch { container.db.checks().setUseMbCover(albumId, use) }
     fun useMbCoverForAll(use: Boolean) = viewModelScope.launch { container.db.checks().setUseMbCoverForAll(use) }
 }
@@ -104,7 +115,9 @@ private fun enc(s: String) = URLEncoder.encode(s, "UTF-8")
 fun CheckScreen(onBack: () -> Unit, open: (String) -> Unit, vm: CheckViewModel = viewModel()) {
     BackHandler(onBack = onBack)
     val ui by vm.ui.collectAsStateWithLifecycle()
-    val progress by vm.progress.collectAsStateWithLifecycle()
+    val work by vm.work.collectAsStateWithLifecycle()
+    val status by vm.status.collectAsStateWithLifecycle()
+    val knownArtists by vm.knownArtists.collectAsStateWithLifecycle()
     val uri = LocalUriHandler.current
 
     LazyColumn(Modifier.fillMaxSize().statusBarsPadding()) {
@@ -118,10 +131,15 @@ fun CheckScreen(onBack: () -> Unit, open: (String) -> Unit, vm: CheckViewModel =
                     "Gesendet werden nur Albumtitel und Künstler. Deine Dateien werden nicht verändert.",
                     style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 Text("${ui.checked} von ${ui.totalAlbums} Alben geprüft · ${ui.matched} eindeutig erkannt", style = MaterialTheme.typography.titleMedium)
-                progress?.let { (done, total) ->
-                    LinearProgressIndicator(progress = { if (total > 0) done.toFloat() / total else 0f }, modifier = Modifier.fillMaxWidth())
-                    Text("Läuft im Hintergrund (MusicBrainz erlaubt eine Anfrage pro Sekunde, nur im WLAN).", style = MaterialTheme.typography.bodySmall)
-                } ?: Button(onClick = vm::start) { Text(if (ui.checked == 0) "Prüfung starten" else "Prüfung fortsetzen / aktualisieren") }
+                Text("Künstler-Wissen für den DJ: $knownArtists Künstler mit Herkunftsland", style = MaterialTheme.typography.bodyMedium)
+                if (work.running) {
+                    LinearProgressIndicator(progress = { if (work.total > 0) work.done.toFloat() / work.total else 0f }, modifier = Modifier.fillMaxWidth())
+                    Text("Läuft: ${work.phase} ${work.done} / ${work.total} · eine Anfrage pro Sekunde, wie MusicBrainz es wünscht", style = MaterialTheme.typography.bodySmall)
+                } else {
+                    if (work.waiting) Text("Wartet auf WLAN oder den nächsten Versuch.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.secondary)
+                    Button(onClick = vm::start) { Text(if (ui.checked == 0) "Prüfung starten" else "Jetzt fortsetzen") }
+                }
+                if (status.isNotBlank()) Text(status, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
         }
 

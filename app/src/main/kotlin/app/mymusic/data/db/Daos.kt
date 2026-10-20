@@ -228,6 +228,10 @@ abstract class DerivedDao {
     @Query("SELECT * FROM artist WHERE primaryCount + featuredCount + remixCount + albumCount > 0 ORDER BY sortKey")
     abstract fun artists(): Flow<List<ArtistEntity>>
 
+    /** Main artists, most present first (for building artist knowledge). */
+    @Query("SELECT * FROM artist WHERE primaryCount + albumCount > 0 ORDER BY primaryCount + albumCount DESC")
+    abstract suspend fun mainArtistsByPresence(): List<ArtistEntity>
+
     @Query("""SELECT * FROM artist WHERE primaryCount + featuredCount + remixCount + albumCount > 0
               AND (:mainOnly = 0 OR primaryCount > 0 OR albumCount > 0) ORDER BY sortKey""")
     abstract fun artistsByName(mainOnly: Boolean): Flow<List<ArtistEntity>>
@@ -448,4 +452,21 @@ interface PodcastDao {
 
     @Query("SELECT * FROM podcast_episode WHERE podcastId = :podcastId AND played = 0 ORDER BY publishedAtMs DESC LIMIT :n")
     suspend fun latestUnplayed(podcastId: String, n: Int): List<EpisodeEntity>
+}
+
+data class NameCountry(val nameKey: String, val country: String)
+
+@Dao
+interface ArtistInfoDao {
+    @Upsert
+    suspend fun upsert(a: ArtistInfoEntity)
+
+    @Query("SELECT nameKey, country FROM artist_info WHERE country IS NOT NULL")
+    suspend fun countries(): List<NameCountry>
+
+    @Query("SELECT nameKey FROM artist_info WHERE checkedAtMs > :since")
+    suspend fun knownSince(since: Long): List<String>
+
+    @Query("SELECT COUNT(*) FROM artist_info WHERE country IS NOT NULL")
+    fun knownCount(): Flow<Int>
 }

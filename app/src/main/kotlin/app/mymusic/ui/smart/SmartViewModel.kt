@@ -94,6 +94,8 @@ class SmartViewModel(app: Application) : AndroidViewModel(app) {
         }
     }
 
+    fun dismissTips() = viewModelScope.launch { container.settings.updatePrefs { it.copy(tipsSeen = true) } }
+
     fun clearSearches() = viewModelScope.launch { container.settings.updatePrefs { it.copy(recentSearches = "") } }
     val search = MutableStateFlow(SearchUi())
 

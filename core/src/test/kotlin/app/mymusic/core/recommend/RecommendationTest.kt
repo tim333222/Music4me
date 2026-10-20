@@ -323,7 +323,11 @@ class IntentParserTest {
         assertEquals("Auf Deutsch", spec("Deutsche Musik").title)
         assertTrue(engine.generate(spec("Deutsche Musik")).warnings.isNotEmpty(), "fixture has no German titles: says so")
 
-        spec("Mach daraus eine Playlist").let { assertEquals(MixMode.TRACK_RADIO, it.mode); assertEquals(listOf(track("Kite Line").id), it.seedTrackIds) }
+        spec("Deutschrap").let { assertEquals("de", it.language); assertTrue(it.genreWeights.keys.any { g -> g.contains("hiphop") }, "genre too: ${it.genreWeights}"); assertEquals("Deutschrap", it.title) }
+        assertEquals("de", spec("Playlist mit deutschem Rap").language)
+        assertEquals("fr", spec("Französischer Rap").language)
+        assertEquals("es", spec("Reggaeton Party").language)
+                spec("Mach daraus eine Playlist").let { assertEquals(MixMode.TRACK_RADIO, it.mode); assertEquals(listOf(track("Kite Line").id), it.seedTrackIds) }
         assertEquals(MixMode.TRACK_RADIO, spec("Mehr aus diesem Song").mode)
     }
 

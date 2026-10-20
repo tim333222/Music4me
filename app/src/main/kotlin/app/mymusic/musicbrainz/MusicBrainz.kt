@@ -17,7 +17,17 @@ import kotlin.math.abs
 class MusicBrainz(base: OkHttpClient) {
     private val http = base.newBuilder().connectTimeout(10, TimeUnit.SECONDS).readTimeout(20, TimeUnit.SECONDS).build()
 
-    data class Release(val id: String, val title: String, val artist: String, val year: Int?, val trackCount: Int?, val score: Int)
+    data class Release(val id: String, val title: String, val artist: String, val year: Int?, val trackCount: Int?, val score: Int,
+                       /** MusicBrainz artist IDs and names of the credit. */
+                       val artists: List<Pair<String, String>> = emptyList())
+
+    /** What MusicBrainz knows about an artist (country of origin is used to estimate the language of songs). */
+    data class ArtistInfo(val mbid: String, val name: String, val country: String?, val type: String?, val beginYear: Int?, val tags: List<String>)
+
+    /** MusicBrainz is busy (HTTP 503): wait a moment and try the same request again. */
+    class Busy : IOException("MusicBrainz ist gerade ausgelastet")
+    /** MusicBrainz refused this one request (e.g. odd characters in a title) — skip it, don't stop everything. */
+    class Rejected(code: Int) : IOException("MusicBrainz lehnt diese Anfrage ab (HTTP $code)")
     data class Match(val release: Release, val confidence: Double)
 
     /** Best release for an album, or null when nothing fits well enough (never guessed). */
@@ -44,7 +54,9 @@ class MusicBrainz(base: OkHttpClient) {
             if (!titleOk || !artistOk || score < 80) return@mapNotNull null
             val tc = r.optInt("track-count", -1).takeIf { it > 0 }
             val countFit = if (tc != null && songCount != null && songCount > 0) 1.0 - abs(tc - songCount).toDouble() / maxOf(tc, songCount) else 0.5
-            val release = Release(r.optString("id"), title, credit, r.optString("date").take(4).toIntOrNull(), tc, score)
+            val ids = r.optJSONArray("artist-credit")?.let { a -> (0 until a.length()).mapNotNull { i ->
+                a.getJSONObject(i).optJSONObject("artist")?.let { ar -> ar.optString("id").takeIf { it.isNotEmpty() }?.let { it to ar.optString("name") } } } } ?: emptyList()
+            val release = Release(r.optString("id"), title, credit, r.optString("date").take(4).toIntOrNull(), tc, score, ids)
             Match(release, score / 100.0 + (if (t == wantTitle) 0.5 else 0.2) + countFit * 0.6)
         }.maxByOrNull { it.confidence }
     }
@@ -57,12 +69,38 @@ class MusicBrainz(base: OkHttpClient) {
         return if (hasFront) "https://coverartarchive.org/release/$releaseId/front-500" else null
     }
 
+    /** Artist details by MusicBrainz ID. */
+    fun artist(mbid: String): ArtistInfo? = get("https://musicbrainz.org/ws/2/artist/$mbid?fmt=json&inc=tags", allow404 = true)?.let(::parseArtist)
+
+    /** Finds an artist by name — only a confident, exact-name match is accepted. */
+    fun findArtist(name: String): ArtistInfo? {
+        val url = "https://musicbrainz.org/ws/2/artist/".toHttpUrl().newBuilder()
+            .addQueryParameter("query", "artist:\"${name.replace("\"", " ").trim()}\"").addQueryParameter("fmt", "json").addQueryParameter("limit", "5").build()
+        val arr = get(url.toString())?.optJSONArray("artists") ?: return null
+        val want = TextNormalizer.matchKey(name)
+        return (0 until arr.length()).map { arr.getJSONObject(it) }
+            .filter { it.optInt("score") >= 90 }
+            .firstOrNull { o ->
+                TextNormalizer.matchKey(o.optString("name")) == want ||
+                    (o.optJSONArray("aliases")?.let { a -> (0 until a.length()).any { i -> TextNormalizer.matchKey(a.getJSONObject(i).optString("name")) == want } } ?: false)
+            }?.let(::parseArtist)
+    }
+
+    private fun parseArtist(o: JSONObject): ArtistInfo {
+        val country = o.optString("country").takeIf { it.length == 2 }
+            ?: o.optJSONObject("area")?.optJSONArray("iso-3166-1-codes")?.optString(0)?.takeIf { it.length == 2 }
+        val tags = o.optJSONArray("tags")?.let { a -> (0 until a.length()).map { a.getJSONObject(it) }.sortedByDescending { it.optInt("count") }.map { it.optString("name") } } ?: emptyList()
+        return ArtistInfo(o.optString("id"), o.optString("name"), country, o.optString("type").ifBlank { null },
+            o.optJSONObject("life-span")?.optString("begin")?.take(4)?.toIntOrNull(), tags.take(8))
+    }
+
     private fun get(url: String, allow404: Boolean = false): JSONObject? {
         val req = Request.Builder().url(url).header("User-Agent", USER_AGENT).header("Accept", "application/json").build()
         http.newCall(req).execute().use { r ->
             if (r.code == 404 && allow404) return null
-            if (r.code == 503) throw IOException("MusicBrainz ist gerade ausgelastet (HTTP 503)")
-            if (!r.isSuccessful) throw IOException("HTTP ${r.code}")
+            if (r.code == 503 || r.code == 429) throw Busy()
+            if (r.code in 400..499) throw Rejected(r.code)
+            if (!r.isSuccessful) throw IOException("MusicBrainz antwortet mit HTTP ${r.code}")
             return JSONObject(r.body.string())
         }
     }
