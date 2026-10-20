@@ -53,6 +53,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.foundation.gestures.detectDragGestures
 import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import androidx.compose.foundation.layout.offset
 import androidx.compose.ui.unit.IntOffset
@@ -471,7 +472,7 @@ private fun LyricsSearchDialog(vm: PlayerViewModel) {
 private fun Modifier.coverGestures(vm: PlayerViewModel, onClose: () -> Unit): Modifier = pointerInput(Unit) {
     var dx = 0f
     var dy = 0f
-    androidx.compose.foundation.gestures.detectDragGestures(
+    detectDragGestures(
         onDragStart = { dx = 0f; dy = 0f },
         onDragEnd = {
             when {
