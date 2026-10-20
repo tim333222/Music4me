@@ -27,7 +27,7 @@ object LanguageGuess {
         "es" to setOf("yo", "tú", "el", "los", "las", "una", "y", "es", "no", "mi", "mí", "tu", "te", "que", "con", "por", "para", "amor", "corazón",
             "vida", "noche", "baila", "quiero", "como", "cuando", "más", "todo", "nada", "sin", "contigo", "mami", "papi"),
         "it" to setOf("io", "il", "lo", "gli", "di", "che", "non", "sono", "mio", "mia", "tuo", "tua", "con", "per", "amore", "cuore", "vita", "notte",
-            "sempre", "ancora", "come", "quando", "più", "tutto", "niente", "ciao", "bella", "senza", "della", "nel"),
+            "sempre", "ancora", "come", "quando", "più", "tutto", "niente", "ciao", "bella", "senza", "della", "nel", "è", "uno", "una", "sei", "voglio"),
     )
     private val genreLanguage: List<Pair<String, String>> = listOf(
         "deutschrap" to "de", "germanrap" to "de", "germanhiphop" to "de", "schlager" to "de", "deutschpop" to "de", "neuedeutschewelle" to "de",
