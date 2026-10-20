@@ -61,7 +61,7 @@ class Downloads(private val context: Context, private val container: AppContaine
             override fun newCall(request: Request): Call {
                 val config = container.config()
                 val isServer = config != null && runCatching { Uri.parse(config.baseUrl).host }.getOrNull() == request.url.host
-                return if (isServer && config != null) container.http(config).newCall(request) else SubsonicClient.defaultHttp.newCall(request)
+                return if (isServer) container.http(config).newCall(request) else SubsonicClient.defaultHttp.newCall(request)
             }
         }
         ResolvingDataSource.Factory(OkHttpDataSource.Factory(callFactory)) { spec ->
