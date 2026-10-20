@@ -86,8 +86,7 @@ class SourcesViewModel(app: Application) : AndroidViewModel(app) {
     fun remove(id: String) = viewModelScope.launch { registry.save(registry.configs.first().filterNot { it.id == id }) }
 
     fun test(c: SourceConfig) = work("${c.name} wird getestet …") {
-        val n = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) { registry.create(c).search("love", 5).size }
-        "${c.name}: erreichbar ✓ ($n Treffer für „love“)"
+        "${c.name}: " + kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) { registry.create(c).test() }
     }
 
     fun saveWebDav(d: ServerSettings.WebDav?) = viewModelScope.launch {
@@ -232,7 +231,7 @@ private fun SourceEditor(initial: SourceConfig, onDismiss: () -> Unit, onSave: (
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 Text(info.description, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 OutlinedTextField(c.name, { c = c.copy(name = it) }, singleLine = true, label = { Text("Name") }, modifier = Modifier.fillMaxWidth())
-                if ("url" in info.fields) OutlinedTextField(c.url, { c = c.copy(url = it.trim()) }, singleLine = true, label = { Text("Adresse (https://…)") }, modifier = Modifier.fillMaxWidth())
+                if ("url" in info.fields) OutlinedTextField(c.url, { c = c.copy(url = it.trim()) }, singleLine = true, label = { Text(if (info.type == "radio") "Stream-Adresse oder .m3u/.pls" else "Adresse (https://…)") }, modifier = Modifier.fillMaxWidth())
                 if ("user" in info.fields) OutlinedTextField(c.user, { c = c.copy(user = it.trim()) }, singleLine = true, label = { Text("Benutzername") }, modifier = Modifier.fillMaxWidth())
                 if ("secret" in info.fields) OutlinedTextField(c.secret, { c = c.copy(secret = it) }, singleLine = true,
                     label = { Text(if (info.type == "jamendo") "Client-ID" else "Passwort") }, visualTransformation = PasswordVisualTransformation(), modifier = Modifier.fillMaxWidth())

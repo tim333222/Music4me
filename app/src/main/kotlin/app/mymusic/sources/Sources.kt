@@ -8,6 +8,8 @@ import app.mymusic.AppContainer
 import app.mymusic.core.podcast.PodcastText
 import app.mymusic.core.sources.LicenseInfo
 import app.mymusic.core.sources.LicensePolicy
+import app.mymusic.core.sources.SourceSafety
+import app.mymusic.core.text.TextNormalizer
 import app.mymusic.data.settings.ServerConfig
 import app.mymusic.playback.MediaItems
 import app.mymusic.subsonic.SubsonicClient
@@ -59,6 +61,8 @@ data class ExternalTrack(
     val pageUrl: String?,
     /** Internet Archive items are resolved to a concrete file only when played or imported. */
     val needsResolve: Boolean = false,
+    /** A live radio stream: no length, never importable. */
+    val isLive: Boolean = false,
 ) {
     /** Can be copied into your own library: the source offers the file AND the licence allows a private copy. */
     val importable: Boolean get() = downloadUrl != null && license.allowsPersonalCopy
@@ -69,6 +73,8 @@ interface MusicSource {
     val config: SourceConfig
     suspend fun search(query: String, limit: Int = 20): List<ExternalTrack>
     suspend fun resolve(t: ExternalTrack): ExternalTrack = t
+    /** A short check for the settings screen ("Speichern & testen"). */
+    suspend fun test(): String = "erreichbar ✓ (${search("love", 5).size} Treffer für „love“)"
 }
 
 /** The available source TYPES. Each can be added any number of times with its own address and settings. */
@@ -85,6 +91,12 @@ object SourceTypes {
         Info("archive", "Internet Archive",
             "Freie und gemeinfreie Musik und Live-Mitschnitte. Optional auf eine Sammlung beschränkbar (z. B. „etree“ für Konzerte, „netlabels“).",
             listOf("collection"), canImport = true),
+        Info("radio", "Radiosender (beliebige Adresse)",
+            "Jeder Internetradio-Stream: direkte Stream-Adresse oder .m3u/.pls/.m3u8-Datei. Erscheint in der Suche unter seinem Namen. Nur Hören, kein Speichern.",
+            listOf("url"), canImport = false),
+        Info("radiobrowser", "Radio-Verzeichnis",
+            "Über 50 000 Sender aus dem freien, gemeinschaftlich gepflegten Verzeichnis radio-browser.info – durchsuchbar nach Name und Stil. Gesendet wird nur dein Suchbegriff. Nur Hören.",
+            emptyList(), canImport = false),
     )
 
     fun info(type: String) = all.firstOrNull { it.type == type }
@@ -103,6 +115,20 @@ internal fun requireSafeUrl(url: String): String {
 
 private val http: OkHttpClient = SubsonicClient.defaultHttp.newBuilder().connectTimeout(8, TimeUnit.SECONDS).readTimeout(15, TimeUnit.SECONDS).build()
 private const val UA = "MyMusic/1.0.0 (Android; https://github.com/tim333222/Music4me)"
+
+/** Reads a small text response (playlists, directory answers) with a hard size limit. */
+private fun getText(url: String, maxBytes: Long): Pair<String, String> {
+    http.newCall(Request.Builder().url(url).header("User-Agent", UA).build()).execute().use { r ->
+        if (!r.isSuccessful) throw IOException("HTTP ${r.code}")
+        val source = r.body.source()
+        if (source.request(maxBytes + 1)) throw IOException("Antwort zu groß") // more than the limit is available
+        return r.header("Content-Type").orEmpty() to source.readUtf8()
+    }
+}
+
+/** Stream addresses: http is accepted here (many radio streams are plain http) — audio only, never with a login. */
+private fun requireStreamUrl(url: String): String =
+    SourceSafety.normalizeUrl(url, allowHttp = true) ?: throw IOException("Ungültige Stream-Adresse (nur http/https)")
 
 private fun getJson(url: String): JSONObject {
     http.newCall(Request.Builder().url(url).header("User-Agent", UA).header("Accept", "application/json").build()).execute().use { r ->
@@ -198,6 +224,69 @@ class SubsonicSource(override val config: SourceConfig, private val container: A
     }
 }
 
+/** One radio station at any address the user added. Playlist files (.m3u/.pls) are resolved to the stream. */
+class RadioSource(override val config: SourceConfig) : MusicSource {
+    private val address = requireStreamUrl(config.url)
+    private val isPlaylist get() = address.substringBefore('?').lowercase().let { it.endsWith(".m3u") || it.endsWith(".pls") }
+
+    override suspend fun search(query: String, limit: Int): List<ExternalTrack> {
+        val name = TextNormalizer.matchKey(config.name)
+        val words = TextNormalizer.clean(query).lowercase().split(' ').filter { it.length >= 3 }.map(TextNormalizer::matchKey)
+        val hit = query.isBlank() || words.any { name.contains(it) } || TextNormalizer.matchKey(query).contains("radio")
+        return if (hit) listOf(station()) else emptyList()
+    }
+
+    private fun station() = ExternalTrack(config.id, config.name, "station", config.name, "Radio", config.name, null, null,
+        if (isPlaylist) null else address, null, LicensePolicy.classify(null), null, needsResolve = isPlaylist, isLive = true)
+
+    override suspend fun resolve(t: ExternalTrack): ExternalTrack {
+        if (!t.needsResolve) return t
+        val (_, text) = getText(address, 64_000)
+        val stream = SourceSafety.parsePlaylist(text).firstOrNull() ?: throw IOException("In der Playlist-Datei ist keine Stream-Adresse")
+        return t.copy(streamUrl = stream, needsResolve = false)
+    }
+
+    /** Checks that the address really answers with audio (reads only the response headers). */
+    override suspend fun test(): String {
+        val stream = resolve(station()).streamUrl ?: throw IOException("Keine Stream-Adresse")
+        http.newCall(Request.Builder().url(stream).header("User-Agent", UA).header("Icy-MetaData", "1").build()).execute().use { r ->
+            if (!r.isSuccessful) throw IOException("Sender antwortet mit HTTP ${r.code}")
+            val ct = r.header("Content-Type").orEmpty().lowercase()
+            val ok = ct.startsWith("audio/") || ct.contains("mpegurl") || ct.contains("ogg") || ct.contains("aac") || ct == "application/octet-stream"
+            if (!ok) throw IOException("Unter dieser Adresse kommt kein Audio-Stream ($ct)")
+            return "Sender erreichbar ✓ (${ct.substringBefore(';')}${r.header("icy-br")?.let { ", $it kbit/s" } ?: ""})"
+        }
+    }
+}
+
+/** radio-browser.info: free, community-maintained directory of internet radio stations (open API). */
+class RadioBrowserSource(override val config: SourceConfig) : MusicSource {
+    override suspend fun search(query: String, limit: Int): List<ExternalTrack> {
+        val q = query.trim().ifEmpty { return emptyList() }
+        fun find(param: String): JSONArray {
+            val url = "https://all.api.radio-browser.info/json/stations/search".toHttpUrl().newBuilder()
+                .addQueryParameter(param, q).addQueryParameter("limit", limit.toString()).addQueryParameter("hidebroken", "true")
+                .addQueryParameter("order", "clickcount").addQueryParameter("reverse", "true").build()
+            return JSONArray(getText(url.toString(), 2_000_000).second)
+        }
+        val byName = find("name")
+        val list = if (byName.length() >= 5) byName else JSONArray().also { merged ->
+            val seen = HashSet<String>()
+            listOf(byName, find("tag")).forEach { a -> for (i in 0 until a.length()) a.getJSONObject(i).let { if (seen.add(it.optString("stationuuid"))) merged.put(it) } }
+        }
+        return (0 until list.length()).map { list.getJSONObject(it) }.mapNotNull { o ->
+            val stream = SourceSafety.normalizeUrl(o.optString("url_resolved"), allowHttp = true) ?: return@mapNotNull null
+            val logo = SourceSafety.normalizeUrl(o.optString("favicon"))
+            val about = listOfNotNull(o.optString("country").ifBlank { null }, o.optString("tags").split(',').take(2).joinToString(", ").ifBlank { null },
+                o.optInt("bitrate").takeIf { it > 0 }?.let { "$it kbit/s" }).joinToString(" · ")
+            ExternalTrack(config.id, config.name, o.optString("stationuuid"), o.optString("name").trim().ifBlank { "Radio" }, about.ifBlank { "Radio" },
+                "Radio", null, logo, stream, null, LicensePolicy.classify(null), SourceSafety.normalizeUrl(o.optString("homepage")), isLive = true)
+        }.take(limit)
+    }
+
+    override suspend fun test(): String = "Verzeichnis erreichbar ✓ (${search("jazz", 5).size} Sender für „jazz“)"
+}
+
 /** All configured sources; searches them in parallel, each with its own time limit. */
 class SourceRegistry(private val container: AppContainer) {
     private val settings get() = container.settings
@@ -225,6 +314,8 @@ class SourceRegistry(private val container: AppContainer) {
         "jamendo" -> JamendoSource(c)
         "archive" -> ArchiveSource(c)
         "subsonic" -> SubsonicSource(c, container)
+        "radio" -> RadioSource(c)
+        "radiobrowser" -> RadioBrowserSource(c)
         else -> throw IOException("Unbekannter Quellentyp")
     }
 
@@ -249,7 +340,7 @@ class SourceRegistry(private val container: AppContainer) {
         val uri = Uri.parse(t.streamUrl ?: throw IOException("Nicht abspielbar"))
         val meta = MediaMetadata.Builder().setTitle(t.title).setArtist(t.artist).setAlbumTitle(t.album ?: t.sourceName)
             .setArtworkUri(t.artworkUrl?.let(Uri::parse)).setIsPlayable(true).setIsBrowsable(false)
-            .setMediaType(MediaMetadata.MEDIA_TYPE_MUSIC)
+            .setMediaType(if (t.isLive) MediaMetadata.MEDIA_TYPE_RADIO_STATION else MediaMetadata.MEDIA_TYPE_MUSIC)
             .setExtras(Bundle().apply { putLong(MediaItems.EXTRA_DURATION_MS, (t.durationSec ?: 0) * 1000L) }).build()
         return MediaItem.Builder().setMediaId("ext:${t.sourceId}:${t.id}").setUri(uri).setMediaMetadata(meta)
             .setRequestMetadata(MediaItem.RequestMetadata.Builder().setMediaUri(uri).build()).build()
