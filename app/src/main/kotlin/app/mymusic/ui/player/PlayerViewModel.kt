@@ -138,7 +138,7 @@ class PlayerViewModel(app: Application) : AndroidViewModel(app) {
             queueIndex = c.currentMediaItemIndex,
             queueSize = c.mediaItemCount,
             error = if (c.playerError == null) null else _state.value.error,
-            coverArt = coverFromDb[c.currentMediaItem?.mediaId] ?: coverId(m.artworkUri),
+            coverArt = c.currentMediaItem?.mediaId?.let { coverFromDb[it] } ?: coverId(m.artworkUri),
             speed = c.playbackParameters.speed,
             mediaId = c.currentMediaItem?.mediaId,
         )
@@ -267,8 +267,10 @@ class PlayerViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     /** Covers come straight from the library database — independent of what the session passes along. */
-    private val coverFromDb = java.util.concurrent.ConcurrentHashMap<String, String>()
-    private val coverLookups = java.util.Collections.newSetFromMap(java.util.concurrent.ConcurrentHashMap<String, Boolean>())
+    // Only touched on the main thread (refresh, queue, lookups resume on Main), so plain collections are right here —
+    // and unlike ConcurrentHashMap they never throw for a missing (null) key, e.g. when nothing is playing yet.
+    private val coverFromDb = HashMap<String, String>()
+    private val coverLookups = HashSet<String>()
 
     private fun lookupCover(id: String) {
         if (id.startsWith("ep:")) return // episodes bring their artwork along
