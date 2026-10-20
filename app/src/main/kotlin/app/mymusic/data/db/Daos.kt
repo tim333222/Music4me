@@ -62,6 +62,10 @@ interface LibraryDao {
     @Query("SELECT coverArt FROM track WHERE id = :id")
     suspend fun coverArtFor(id: String): String?
 
+    /** "Lieblingssongs": everything you hearted. */
+    @Query("SELECT * FROM track WHERE starred = 1 AND missing = 0 ORDER BY artistCredit COLLATE NOCASE, albumTitle COLLATE NOCASE, trackNumber")
+    fun starredTracks(): Flow<List<TrackEntity>>
+
     @Query("SELECT starred FROM track WHERE id = :id")
     fun starred(id: String): Flow<Boolean?>
 
@@ -417,6 +421,11 @@ interface PodcastDao {
     @Query("""SELECT e.*, p.title AS podcastTitle, p.imageUrl AS podcastImage FROM podcast_episode e
               JOIN podcast p ON p.id = e.podcastId WHERE e.podcastId = :podcastId ORDER BY e.publishedAtMs DESC LIMIT :limit""")
     suspend fun episodesOnce(podcastId: String, limit: Int): List<EpisodeRow>
+
+    /** Episodes you started but didn't finish — shown first, like "Weiterhören". */
+    @Query("""SELECT e.*, p.title AS podcastTitle, p.imageUrl AS podcastImage FROM podcast_episode e
+              JOIN podcast p ON p.id = e.podcastId WHERE e.played = 0 AND e.positionMs > 0 ORDER BY e.publishedAtMs DESC LIMIT :limit""")
+    fun inProgress(limit: Int): Flow<List<EpisodeRow>>
 
     @Query("SELECT podcastId, COUNT(*) AS n FROM podcast_episode WHERE played = 0 GROUP BY podcastId")
     fun unplayedCounts(): Flow<List<PodcastCount>>

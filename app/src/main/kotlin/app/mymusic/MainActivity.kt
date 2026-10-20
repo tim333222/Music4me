@@ -132,10 +132,13 @@ private fun MainUi() {
     LaunchedEffect(toast) { if (toast != null) { kotlinx.coroutines.delay(2500); player.message.value = null } }
 
     val coverOverrides by library.coverOverrides.collectAsStateWithLifecycle()
+    val trackMenu = remember { app.mymusic.ui.components.TrackMenuState() }
     androidx.compose.runtime.CompositionLocalProvider(
         app.mymusic.ui.components.LocalTrackActions provides trackActions,
         app.mymusic.ui.components.LocalCoverOverrides provides coverOverrides,
+        app.mymusic.ui.components.LocalTrackMenu provides trackMenu,
     ) {
+    app.mymusic.ui.components.TrackMenuSheet()
     Surface(Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
         BoxWithConstraints(Modifier.fillMaxSize()) {
             val wide = maxWidth >= 600.dp      // tablets, foldables, landscape

@@ -1,5 +1,7 @@
 package app.mymusic.ui.smart
 
+import androidx.compose.ui.draw.clip
+import androidx.compose.foundation.combinedClickable
 import app.mymusic.ui.sources.externalResults
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
@@ -114,8 +116,21 @@ fun HomeScreen(smart: SmartViewModel, currentTrackId: () -> String?, open: (Stri
         item {
             Row(Modifier.padding(start = 16.dp, end = 8.dp, top = 8.dp), verticalAlignment = Alignment.CenterVertically) {
                 Text(greeting(), style = MaterialTheme.typography.headlineMedium, modifier = Modifier.weight(1f))
-                IconButton(onClick = { open("search") }) { Icon(AppIcons.Search, "Suchen") }
                 IconButton(onClick = { open("settings") }) { Icon(AppIcons.Settings, "Einstellungen") }
+            }
+        }
+        item {
+            // Quick access, like the tile grid at the top of Spotify's home: liked songs + recently played albums.
+            val albums = recent.filter { it.albumId != null }.distinctBy { it.albumId }.take(5)
+            val tiles = listOf(Triple("liked", "Lieblingssongs", null as String?)) +
+                albums.map { Triple("album:${it.albumId}", it.albumTitle ?: it.title, app.mymusic.ui.components.albumCover(it.albumId, it.coverArt)) }
+            Column(Modifier.padding(horizontal = 16.dp, vertical = 8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                tiles.chunked(2).forEach { pair ->
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        pair.forEach { (route, name, cover) -> QuickTile(name, cover, route == "liked", Modifier.weight(1f)) { open(route) } }
+                        if (pair.size == 1) Spacer(Modifier.weight(1f))
+                    }
+                }
             }
         }
         item {
@@ -320,9 +335,11 @@ fun MixScreen(smart: SmartViewModel, onBack: () -> Unit, onPlay: Play) {
     }
 }
 
+@OptIn(androidx.compose.foundation.ExperimentalFoundationApi::class)
 @Composable
 fun SmartTrackRow(t: TrackEntity, reason: String?, onClick: () -> Unit) = app.mymusic.ui.components.SwipeToQueue(t) {
-    Row(Modifier.fillMaxWidth().clickable(onClick = onClick).padding(start = 16.dp, end = 4.dp, top = 6.dp, bottom = 6.dp), verticalAlignment = Alignment.CenterVertically) {
+    val menu = app.mymusic.ui.components.LocalTrackMenu.current
+    Row(Modifier.fillMaxWidth().combinedClickable(onClick = onClick, onLongClick = { menu?.track = t }).padding(start = 16.dp, end = 4.dp, top = 6.dp, bottom = 6.dp), verticalAlignment = Alignment.CenterVertically) {
         Cover(t.coverArt, Modifier.size(48.dp), size = 128)
         Column(Modifier.weight(1f).padding(start = 12.dp)) {
             Text(t.title, style = MaterialTheme.typography.bodyLarge, maxLines = 1, overflow = TextOverflow.Ellipsis)
@@ -336,8 +353,11 @@ fun SmartTrackRow(t: TrackEntity, reason: String?, onClick: () -> Unit) = app.my
 // ------------------------------------------------------------------ search
 
 @Composable
-fun SearchScreen(smart: SmartViewModel, onBack: () -> Unit, open: (String) -> Unit, onPlay: Play) {
-    BackHandler(onBack = onBack)
+fun SearchScreen(smart: SmartViewModel, onBack: () -> Unit, open: (String) -> Unit, onPlay: Play, asTab: Boolean = false) {
+    BackHandler(enabled = !asTab, onBack = onBack)
+    val topGenres by smart.topGenres.collectAsStateWithLifecycle()
+    val recentSearches = app.mymusic.ui.theme.LocalAppPrefs.current.recentSearches.lines().filter { it.isNotBlank() }
+    LaunchedEffect(Unit) { if (topGenres.isEmpty()) smart.loadTopGenres() }
     val query by smart.searchQuery.collectAsStateWithLifecycle()
     val r by smart.search.collectAsStateWithLifecycle()
     // External sources: searched in parallel, shown under your own results.
@@ -347,14 +367,15 @@ fun SearchScreen(smart: SmartViewModel, onBack: () -> Unit, open: (String) -> Un
     val webDav by sourcesVm.webDav.collectAsStateWithLifecycle()
     LaunchedEffect(query) { sourcesVm.search(query) }
     val focus = remember { FocusRequester() }
-    LaunchedEffect(Unit) { runCatching { focus.requestFocus() } }
+    LaunchedEffect(Unit) { if (!asTab) runCatching { focus.requestFocus() } } // as a tab: no keyboard until you tap the field
+    LaunchedEffect(query) { kotlinx.coroutines.delay(1500); if (query.trim().length >= 2) smart.rememberSearch(query) }
 
     Column(Modifier.fillMaxSize().statusBarsPadding()) {
         Row(Modifier.padding(start = 4.dp, end = 12.dp, top = 6.dp), verticalAlignment = Alignment.CenterVertically) {
-            IconButton(onClick = onBack) { Icon(AppIcons.Back, "Zurück") }
+            if (asTab) Spacer(Modifier.width(12.dp)) else IconButton(onClick = onBack) { Icon(AppIcons.Back, "Zurück") }
             OutlinedTextField(
                 value = query, onValueChange = { smart.searchQuery.value = it }, singleLine = true,
-                placeholder = { Text("Künstler, Alben, Titel …") },
+                placeholder = { Text("Was willst du hören?") },
                 leadingIcon = { Icon(AppIcons.Search, null) },
                 trailingIcon = { if (query.isNotEmpty()) IconButton(onClick = { smart.searchQuery.value = "" }) { Icon(AppIcons.Close, "Leeren") } },
                 shape = MaterialTheme.shapes.large,
@@ -362,8 +383,10 @@ fun SearchScreen(smart: SmartViewModel, onBack: () -> Unit, open: (String) -> Un
             )
         }
         if (query.isBlank()) {
-            Text("Durchsucht Künstler samt Aliasen, Gastauftritte, Alben, Titel und Playlists. Tippfehler sind okay.",
-                style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(16.dp))
+            BrowseStart(recentSearches, topGenres,
+                onRecent = { smart.searchQuery.value = it },
+                onClear = { smart.clearSearches() },
+                onGenre = { g -> smart.ask(g, null, openMix = { open("mix") }, openSearch = {}, openDiscover = { open("discover") }) })
             return@Column
         }
         LazyColumn(Modifier.fillMaxSize()) {
@@ -434,6 +457,65 @@ fun DiscoverScreen(smart: SmartViewModel, onBack: () -> Unit, open: (String) -> 
                     Text(p.reason, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 }
             }
+        }
+    }
+}
+
+
+/** A compact tile of the quick-access grid on the home screen. */
+@Composable
+private fun QuickTile(name: String, cover: String?, liked: Boolean, modifier: Modifier, onClick: () -> Unit) {
+    Row(
+        modifier.height(56.dp).clip(MaterialTheme.shapes.small).background(MaterialTheme.colorScheme.surfaceVariant).clickable(onClick = onClick),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        if (liked) Box(Modifier.size(56.dp).background(Brush.linearGradient(listOf(Color(0xFF5B3CC4), Color(0xFFB8E1F5)))), contentAlignment = Alignment.Center) {
+            Icon(AppIcons.Favorite, null, tint = Color.White)
+        } else Cover(cover, Modifier.size(56.dp), size = 128, shape = androidx.compose.ui.graphics.RectangleShape)
+        Text(name, style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.Bold, maxLines = 2, overflow = TextOverflow.Ellipsis,
+            modifier = Modifier.padding(horizontal = 8.dp))
+    }
+}
+
+private val genreColors = listOf(
+    Color(0xFFE13300), Color(0xFF1E3264), Color(0xFF8D67AB), Color(0xFF148A08),
+    Color(0xFFDC148C), Color(0xFF477D95), Color(0xFFBA5D07), Color(0xFF509BF5),
+)
+
+/** Start of the search tab: recent searches and your top genres as colourful tiles. */
+@Composable
+private fun BrowseStart(recent: List<String>, genres: List<String>, onRecent: (String) -> Unit, onClear: () -> Unit, onGenre: (String) -> Unit) {
+    LazyColumn(Modifier.fillMaxSize()) {
+        if (recent.isNotEmpty()) {
+            item {
+                Row(Modifier.padding(start = 16.dp, end = 8.dp, top = 12.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Text("Zuletzt gesucht", style = MaterialTheme.typography.titleMedium, modifier = Modifier.weight(1f))
+                    TextButton(onClick = onClear) { Text("Löschen") }
+                }
+                LazyRow(contentPadding = PaddingValues(horizontal = 16.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    items(recent, key = { it }) { q -> AssistChip(onClick = { onRecent(q) }, label = { Text(q) }) }
+                }
+            }
+        }
+        if (genres.isNotEmpty()) {
+            item { Text("Deine Top-Genres", style = MaterialTheme.typography.titleMedium, modifier = Modifier.padding(start = 16.dp, top = 20.dp, bottom = 8.dp)) }
+            items(genres.chunked(2), key = { it.joinToString() }) { pair ->
+                Row(Modifier.padding(horizontal = 16.dp, vertical = 4.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    pair.forEach { g ->
+                        val label = g.replaceFirstChar { it.uppercase() }
+                        Box(
+                            Modifier.weight(1f).height(92.dp).clip(MaterialTheme.shapes.medium)
+                                .background(genreColors[(g.hashCode() and 0x7fffffff) % genreColors.size]).clickable { onGenre(label) }.padding(12.dp)
+                        ) { Text(label, color = Color.White, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.ExtraBold) }
+                    }
+                    if (pair.size == 1) Spacer(Modifier.weight(1f))
+                }
+            }
+            item { Text("Tippe auf ein Genre – der DJ macht dir sofort einen Mix daraus.", style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(16.dp)) }
+        } else item {
+            Text("Durchsucht Künstler samt Aliasen, Gastauftritte, Alben, Titel und Playlists. Tippfehler sind okay.",
+                style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(16.dp))
         }
     }
 }

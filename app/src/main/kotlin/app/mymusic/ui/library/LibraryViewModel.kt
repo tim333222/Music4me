@@ -136,6 +136,9 @@ class LibraryViewModel(private val app: Application) : AndroidViewModel(app) {
     fun artistsForAlbum(id: String): Flow<List<ArtistEntity>> = container.db.derived().artistsForAlbum(id)
 
     // ---- playlists
+    val liked: StateFlow<List<TrackEntity>> = container.db.library().starredTracks()
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
+
     val playlists: StateFlow<List<PlaylistEntity>> = container.db.library().playlists()
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
     fun playlist(id: String): Flow<PlaylistEntity?> = container.db.library().playlist(id)

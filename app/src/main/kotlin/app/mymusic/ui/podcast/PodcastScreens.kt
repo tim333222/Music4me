@@ -91,7 +91,8 @@ private fun Message(vm: PodcastViewModel) {
 
 /** The "Podcasts" section: new episodes across all subscriptions, then the subscriptions. */
 @Composable
-fun PodcastsSection(open: (String) -> Unit, vm: PodcastViewModel = viewModel(), player: PlayerViewModel = viewModel()) {
+fun PodcastsSection(open: (String) -> Unit, embedded: Boolean = false, vm: PodcastViewModel = viewModel(), player: PlayerViewModel = viewModel()) {
+    val resume by vm.inProgress.collectAsStateWithLifecycle()
     val subs by vm.subscriptions.collectAsStateWithLifecycle()
     val fresh by vm.newEpisodes.collectAsStateWithLifecycle()
     val busy by vm.busy.collectAsStateWithLifecycle()
@@ -102,8 +103,10 @@ fun PodcastsSection(open: (String) -> Unit, vm: PodcastViewModel = viewModel(), 
 
     LazyColumn(Modifier.fillMaxSize()) {
         item {
-            Row(Modifier.statusBarsPadding().padding(start = 16.dp, end = 4.dp, top = 8.dp), verticalAlignment = Alignment.CenterVertically) {
-                Text("Podcasts", style = MaterialTheme.typography.headlineMedium, modifier = Modifier.weight(1f))
+            Row((if (embedded) Modifier else Modifier.statusBarsPadding()).padding(start = 16.dp, end = 4.dp, top = if (embedded) 0.dp else 8.dp),
+                verticalAlignment = Alignment.CenterVertically) {
+                Text(if (embedded) "Deine Podcasts" else "Podcasts",
+                    style = if (embedded) MaterialTheme.typography.titleMedium else MaterialTheme.typography.headlineMedium, modifier = Modifier.weight(1f))
                 IconButton(onClick = { open("podcast-search") }) { Icon(AppIcons.Add, "Podcast hinzufügen") }
                 IconButton(onClick = vm::refresh) { Icon(AppIcons.Refresh, "Nach neuen Folgen suchen") }
                 Box {
@@ -127,9 +130,17 @@ fun PodcastsSection(open: (String) -> Unit, vm: PodcastViewModel = viewModel(), 
                 OutlinedButton(onClick = { importer.launch(arrayOf("*/*")) }) { Text("Abos importieren (OPML)") }
             }
         }
+        if (resume.isNotEmpty()) {
+            item { Text("Weiterhören", style = MaterialTheme.typography.titleLarge, modifier = Modifier.padding(start = 16.dp, top = 16.dp, bottom = 6.dp)) }
+            items(resume, key = { "r-${it.episode.id}" }) { row ->
+                EpisodeLine(row.episode, row.podcastTitle, row.episode.imageUrl ?: row.podcastImage, null) {
+                    scope.launch { player.playItems(vm.itemsFor(listOf(row)), 0, row.episode.positionMs) }
+                }
+            }
+        }
         if (fresh.isNotEmpty()) {
             item { Text("Neue Folgen", style = MaterialTheme.typography.titleLarge, modifier = Modifier.padding(start = 16.dp, top = 16.dp, bottom = 6.dp)) }
-            items(fresh, key = { "n-${it.episode.id}" }) { row ->
+            items(fresh.filter { f -> resume.none { it.episode.id == f.episode.id } }, key = { "n-${it.episode.id}" }) { row ->
                 EpisodeLine(row.episode, row.podcastTitle, row.episode.imageUrl ?: row.podcastImage, null) {
                     scope.launch { player.playItems(vm.itemsFor(listOf(row)), 0, if (row.episode.played) 0 else row.episode.positionMs) }
                 }

@@ -71,6 +71,30 @@ class SmartViewModel(app: Application) : AndroidViewModel(app) {
     val saveMessage = MutableStateFlow<String?>(null)
 
     val searchQuery = MutableStateFlow("")
+
+    /** Your most-listened genres, shown as tiles on the search page (like Spotify's "Top Genres"). */
+    val topGenres = MutableStateFlow<List<String>>(emptyList())
+
+    fun loadTopGenres() = viewModelScope.launch {
+        runCatching {
+            val b = brain.get()
+            topGenres.value = withContext(Dispatchers.Default) {
+                b.catalog.tracks.flatMap { it.genres }.groupingBy { it }.eachCount().entries
+                    .sortedByDescending { it.value }.take(8).map { it.key }
+            }
+        }
+    }
+
+    /** Remembers a search (newest first, max. 8). */
+    fun rememberSearch(q: String) = viewModelScope.launch {
+        val clean = q.trim().takeIf { it.length >= 2 } ?: return@launch
+        container.settings.updatePrefs { p ->
+            val list = listOf(clean) + p.recentSearches.lines().filter { it.isNotBlank() && !it.equals(clean, ignoreCase = true) }
+            p.copy(recentSearches = list.take(8).joinToString("\n"))
+        }
+    }
+
+    fun clearSearches() = viewModelScope.launch { container.settings.updatePrefs { it.copy(recentSearches = "") } }
     val search = MutableStateFlow(SearchUi())
 
     init {

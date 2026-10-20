@@ -62,6 +62,8 @@ data class AppPrefs(
     val weeklyTopId: String? = null,
     val weeklyLtnhId: String? = null,
     val weeklyUpdatedAtMs: Long = 0,
+    /** Last searches, newest first (one per line). */
+    val recentSearches: String = "",
 )
 
 data class SyncSummary(
@@ -122,6 +124,7 @@ class ServerSettings(private val context: Context) {
         val weeklyTop = stringPreferencesKey("p_weekly_top")
         val weeklyLtnh = stringPreferencesKey("p_weekly_ltnh")
         val weeklyAt = longPreferencesKey("p_weekly_at")
+        val recentSearches = stringPreferencesKey("p_recent_searches")
         val sources = stringPreferencesKey("p_sources")
         val davUrl = stringPreferencesKey("p_dav_url")
         val davUser = stringPreferencesKey("p_dav_user")
@@ -144,6 +147,7 @@ class ServerSettings(private val context: Context) {
             aiEnabled = p[K.aiEnabled] ?: d.aiEnabled, aiKind = p[K.aiKind] ?: d.aiKind,
             aiBaseUrl = p[K.aiBaseUrl] ?: d.aiBaseUrl, aiModel = p[K.aiModel] ?: d.aiModel,
             weeklyPlaylists = p[K.weekly] ?: d.weeklyPlaylists, weeklyTopId = p[K.weeklyTop], weeklyLtnhId = p[K.weeklyLtnh], weeklyUpdatedAtMs = p[K.weeklyAt] ?: 0,
+            recentSearches = p[K.recentSearches] ?: "",
         )
     }
 
@@ -160,6 +164,7 @@ class ServerSettings(private val context: Context) {
                 p[K.onlineLyrics] ?: d.onlineLyrics, p[K.lyricsServer] ?: d.lyricsServer,
                 p[K.aiEnabled] ?: d.aiEnabled, p[K.aiKind] ?: d.aiKind, p[K.aiBaseUrl] ?: d.aiBaseUrl, p[K.aiModel] ?: d.aiModel,
                 p[K.weekly] ?: d.weeklyPlaylists, p[K.weeklyTop], p[K.weeklyLtnh], p[K.weeklyAt] ?: 0,
+                p[K.recentSearches] ?: "",
             )
             val n = change(cur)
             p[K.theme] = n.themeMode; p[K.dynamic] = n.dynamicColor; p[K.qWifi] = n.streamQualityWifi; p[K.qMobile] = n.streamQualityMobile
@@ -174,6 +179,7 @@ class ServerSettings(private val context: Context) {
             p[K.lyricsServer] = n.lyricsServer
             p[K.aiEnabled] = n.aiEnabled; p[K.aiKind] = n.aiKind; p[K.aiBaseUrl] = n.aiBaseUrl; p[K.aiModel] = n.aiModel
             p[K.weekly] = n.weeklyPlaylists; p[K.weeklyAt] = n.weeklyUpdatedAtMs
+            p[K.recentSearches] = n.recentSearches
             if (n.weeklyTopId != null) p[K.weeklyTop] = n.weeklyTopId else p.remove(K.weeklyTop)
             if (n.weeklyLtnhId != null) p[K.weeklyLtnh] = n.weeklyLtnhId else p.remove(K.weeklyLtnh)
         }

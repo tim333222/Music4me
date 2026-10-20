@@ -42,6 +42,7 @@ class PodcastViewModel(app: Application) : AndroidViewModel(app) {
         list.map { SubscriptionUi(it, byId[it.id] ?: 0) }
     }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
 
+    val inProgress: StateFlow<List<EpisodeRow>> = dao.inProgress(10).stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
     val newEpisodes: StateFlow<List<EpisodeRow>> = dao.newEpisodes(15).stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
     val subscribedFeeds: StateFlow<Set<String>> = dao.podcasts().map { l -> l.map { it.feedUrl }.toSet() }
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptySet())
