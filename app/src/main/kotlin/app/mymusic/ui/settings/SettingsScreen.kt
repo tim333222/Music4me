@@ -222,6 +222,7 @@ fun SettingsScreen(onBack: () -> Unit, onEditServer: () -> Unit, onOpen: (String
             }
             item { Action("Künstler neu berechnen", "Erkennung und Sortierung lokal neu aufbauen (ohne Netz)", onClick = { vm.rebuildArtists() }) }
             item { Action("Sammlung prüfen (MusicBrainz)", "Bessere Cover, unvollständige Alben, falsche Jahre & Schreibweisen finden") { onOpen("check") } }
+            item { Action("Musikquellen & NAS-Import", "Weitere Server, Jamendo, Internet Archive – in der Suche streamen, Freies in deine Bibliothek übernehmen") { onOpen("sources") } }
             item {
                 Action("Ausstehende Server-Aktionen", if (pending == 0) "Alles gesendet ✓" else "$pending warten auf deinen Server (Playlists, Favoriten, Wiedergaben) · tippen zum Senden") { vm.sendPendingNow() }
             }

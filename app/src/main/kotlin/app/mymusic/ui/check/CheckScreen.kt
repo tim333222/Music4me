@@ -95,6 +95,7 @@ class CheckViewModel(private val application: Application) : AndroidViewModel(ap
 
     fun start() = AlbumCheckWorker.start(application)
     fun useMbCover(albumId: String, use: Boolean) = viewModelScope.launch { container.db.checks().setUseMbCover(albumId, use) }
+    fun useMbCoverForAll(use: Boolean) = viewModelScope.launch { container.db.checks().setUseMbCoverForAll(use) }
 }
 
 private fun enc(s: String) = URLEncoder.encode(s, "UTF-8")
@@ -125,7 +126,15 @@ fun CheckScreen(onBack: () -> Unit, open: (String) -> Unit, vm: CheckViewModel =
         }
 
         if (ui.covers.isNotEmpty()) {
-            item { Section("Cover von MusicBrainz (${ui.covers.size})", "Links dein Cover, rechts das aus dem Cover Art Archive. Schalter an = in der App das MusicBrainz-Cover zeigen.") }
+            item {
+                Section("Cover von MusicBrainz (${ui.covers.size})", "Links dein Cover, rechts das aus dem Cover Art Archive. Schalter an = in der App das MusicBrainz-Cover zeigen.")
+                val selected = ui.covers.count { it.second.useMbCover }
+                Row(Modifier.padding(horizontal = 16.dp), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Button(onClick = { vm.useMbCoverForAll(true) }, enabled = selected < ui.covers.size) { Text("Alle auswählen") }
+                    TextButton(onClick = { vm.useMbCoverForAll(false) }, enabled = selected > 0) { Text("Alle abwählen") }
+                    Text("$selected von ${ui.covers.size}", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                }
+            }
             items(ui.covers, key = { "c-${it.first.id}" }) { (a, c) ->
                 Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) {
                     Cover(a.coverArt, Modifier.size(56.dp), size = 128)

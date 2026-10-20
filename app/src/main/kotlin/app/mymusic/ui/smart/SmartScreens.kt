@@ -1,5 +1,6 @@
 package app.mymusic.ui.smart
 
+import app.mymusic.ui.sources.externalResults
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -339,6 +340,12 @@ fun SearchScreen(smart: SmartViewModel, onBack: () -> Unit, open: (String) -> Un
     BackHandler(onBack = onBack)
     val query by smart.searchQuery.collectAsStateWithLifecycle()
     val r by smart.search.collectAsStateWithLifecycle()
+    // External sources: searched in parallel, shown under your own results.
+    val sourcesVm: app.mymusic.ui.sources.SourcesViewModel = androidx.lifecycle.viewmodel.compose.viewModel()
+    val playerVm: app.mymusic.ui.player.PlayerViewModel = androidx.lifecycle.viewmodel.compose.viewModel()
+    val external by sourcesVm.external.collectAsStateWithLifecycle()
+    val webDav by sourcesVm.webDav.collectAsStateWithLifecycle()
+    LaunchedEffect(query) { sourcesVm.search(query) }
     val focus = remember { FocusRequester() }
     LaunchedEffect(Unit) { runCatching { focus.requestFocus() } }
 
@@ -397,8 +404,9 @@ fun SearchScreen(smart: SmartViewModel, onBack: () -> Unit, open: (String) -> Un
                 }
             }
             if (!r.busy && r.error == null && r.artists.isEmpty() && r.albums.isEmpty() && r.tracks.isEmpty() && r.playlists.isEmpty() && r.didYouMean == null) {
-                item { Text("Nichts gefunden für „$query“.", modifier = Modifier.padding(16.dp)) }
+                item { Text("In deiner Bibliothek nichts gefunden für „$query“.", modifier = Modifier.padding(16.dp)) }
             }
+            externalResults(external, webDav != null, sourcesVm, playerVm)
             item { Spacer(Modifier.height(24.dp)) }
         }
     }

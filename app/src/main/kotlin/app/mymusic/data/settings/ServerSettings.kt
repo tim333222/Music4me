@@ -122,6 +122,10 @@ class ServerSettings(private val context: Context) {
         val weeklyTop = stringPreferencesKey("p_weekly_top")
         val weeklyLtnh = stringPreferencesKey("p_weekly_ltnh")
         val weeklyAt = longPreferencesKey("p_weekly_at")
+        val sources = stringPreferencesKey("p_sources")
+        val davUrl = stringPreferencesKey("p_dav_url")
+        val davUser = stringPreferencesKey("p_dav_user")
+        val davSecret = stringPreferencesKey("p_dav_secret")
     }
 
     val prefs: Flow<AppPrefs> = context.settings.data.map { p ->
@@ -181,6 +185,29 @@ class ServerSettings(private val context: Context) {
     suspend fun saveAiKey(key: String?) {
         val secret = key?.trim()?.takeIf { it.isNotEmpty() }?.let { Crypto.encrypt(it) }
         context.settings.edit { p -> if (secret != null) p[K.aiSecret] = secret else p.remove(K.aiSecret) }
+    }
+
+    /** Music sources (JSON; secrets inside are sealed with [seal]). */
+    val sourcesJson: Flow<String> = context.settings.data.map { it[K.sources] ?: "[]" }
+    suspend fun saveSourcesJson(json: String) { context.settings.edit { it[K.sources] = json } }
+
+    /** Encrypts a secret with the Android Keystore key (never leaves the device in plain text). */
+    fun seal(plain: String): String = Crypto.encrypt(plain)
+    fun unseal(stored: String): String? = runCatching { Crypto.decrypt(stored) }.getOrNull()
+
+    /** WebDAV folder on your NAS where imports are stored. */
+    data class WebDav(val url: String, val user: String, val password: String)
+
+    val webDav: Flow<WebDav?> = context.settings.data.map { p ->
+        val url = p[K.davUrl] ?: return@map null
+        WebDav(url, p[K.davUser].orEmpty(), p[K.davSecret]?.let { runCatching { Crypto.decrypt(it) }.getOrNull() }.orEmpty())
+    }
+
+    suspend fun saveWebDav(d: WebDav?) {
+        context.settings.edit { p ->
+            if (d == null) { p.remove(K.davUrl); p.remove(K.davUser); p.remove(K.davSecret); return@edit }
+            p[K.davUrl] = d.url; p[K.davUser] = d.user; p[K.davSecret] = Crypto.encrypt(d.password)
+        }
     }
 
     /** Clears the last sync summary (used when the server is removed). */

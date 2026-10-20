@@ -361,6 +361,9 @@ interface AlbumCheckDao {
 
     @Query("UPDATE album_check SET useMbCover = :use WHERE albumId = :albumId")
     suspend fun setUseMbCover(albumId: String, use: Boolean)
+
+    @Query("UPDATE album_check SET useMbCover = :use WHERE coverUrl IS NOT NULL AND mbReleaseId IS NOT NULL")
+    suspend fun setUseMbCoverForAll(use: Boolean)
 }
 
 data class CoverOverride(val albumId: String, val coverUrl: String)

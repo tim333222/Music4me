@@ -54,6 +54,8 @@ class AppContainer(private val context: Context) {
     val sleep = app.mymusic.playback.SleepTimer(appScope)
     val outbox: app.mymusic.data.outbox.Outbox by lazy { app.mymusic.data.outbox.Outbox(context, this) }
     val podcasts: app.mymusic.podcast.PodcastRepository by lazy { app.mymusic.podcast.PodcastRepository(context, this) }
+    val sources: app.mymusic.sources.SourceRegistry by lazy { app.mymusic.sources.SourceRegistry(this) }
+    val nasImport: app.mymusic.sources.NasImport by lazy { app.mymusic.sources.NasImport(context, this) }
 
     @Volatile private var cachedConfig: ServerConfig? = null
     @Volatile var prefs: app.mymusic.data.settings.AppPrefs = app.mymusic.data.settings.AppPrefs()
