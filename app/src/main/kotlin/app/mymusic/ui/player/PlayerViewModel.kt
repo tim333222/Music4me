@@ -140,7 +140,7 @@ class PlayerViewModel(app: Application) : AndroidViewModel(app) {
             coverArt = coverFromDb[c.currentMediaItem?.mediaId] ?: coverId(m.artworkUri),
             mediaId = c.currentMediaItem?.mediaId,
         )
-        c.currentMediaItem?.mediaId?.let { id -> if (id !in coverFromDb) lookupCover(id) }
+        c.currentMediaItem?.mediaId?.let { id -> if (!coverFromDb.containsKey(id)) lookupCover(id) }
         if (lyricsVisible && c.currentMediaItem?.mediaId != lyricsTrack) loadLyrics()
     }
 
@@ -293,7 +293,7 @@ class PlayerViewModel(app: Application) : AndroidViewModel(app) {
                 val m = c.getMediaItemAt(i).mediaMetadata
                 val qid = c.getMediaItemAt(i).mediaId
                 out += QueueItem(i, m.title?.toString() ?: "", m.artist?.toString(), coverFromDb[qid] ?: coverId(m.artworkUri))
-                if (qid !in coverFromDb) lookupCover(qid)
+                if (!coverFromDb.containsKey(qid)) lookupCover(qid)
                 i = tl.getNextWindowIndex(i, Player.REPEAT_MODE_OFF, c.shuffleModeEnabled)
             }
         }
