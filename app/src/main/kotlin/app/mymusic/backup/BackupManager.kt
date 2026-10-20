@@ -31,7 +31,7 @@ import java.util.zip.GZIPOutputStream
 class BackupManager(private val context: Context, private val container: AppContainer) {
 
     data class Summary(val events: Int, val overrides: Int, val rules: Int)
-    data class RestoreResult(val addedEvents: Int, val addedOverrides: Int, val rules: Int, val serverPrefilled: Boolean)
+    data class RestoreResult(val addedEvents: Int, val addedOverrides: Int, val rules: Int, val serverPrefilled: Boolean, val podcasts: Int = 0)
 
     suspend fun export(out: OutputStream): Summary = withContext(Dispatchers.IO) {
         val db = container.db
@@ -60,6 +60,12 @@ class BackupManager(private val context: Context, private val container: AppCont
                 events.forEach { e -> put(JSONArray().put(e.trackId).put(e.startedAtMs).put(e.listenedMs).put(e.durationMs).put(if (e.skippedByUser) 1 else 0)) }
             })
             .put("overrides", JSONArray(overrides.map { it.payload }))
+            .put("podcasts", JSONArray().apply {
+                db.podcasts().allPodcasts().forEach { p -> put(JSONObject().put("feedUrl", p.feedUrl).put("autoDownload", p.autoDownload)) }
+            })
+            .put("episodeProgress", JSONArray().apply {
+                db.podcasts().progressed().forEach { e -> put(JSONArray().put(e.id).put(if (e.played) 1 else 0).put(e.positionMs)) }
+            })
             .put("offlineRules", JSONArray().apply {
                 rules.forEach { r -> put(JSONObject().put("key", r.key).put("kind", r.kind).put("refId", r.refId ?: "").put("label", r.label).put("createdAtMs", r.createdAtMs)) }
             })
@@ -127,11 +133,29 @@ class BackupManager(private val context: Context, private val container: AppCont
             prefilled = true
         }
 
+        // Podcasts: subscribe again (needs internet), then restore what you had heard.
+        var podcastsRestored = 0
+        root.optJSONArray("podcasts")?.let { arr ->
+            for (i in 0 until arr.length()) {
+                val p = arr.getJSONObject(i)
+                runCatching { container.podcasts.subscribe(p.getString("feedUrl")) }.onSuccess { id ->
+                    podcastsRestored++
+                    if (p.optBoolean("autoDownload")) db.podcasts().setAutoDownload(id, true)
+                }
+            }
+        }
+        root.optJSONArray("episodeProgress")?.let { arr ->
+            for (i in 0 until arr.length()) {
+                val e = arr.getJSONArray(i)
+                if (e.optInt(1) == 1) db.podcasts().setPlayed(e.getString(0), true) else db.podcasts().setProgress(e.getString(0), e.optLong(2))
+            }
+        }
+
         // Bring derived data up to date.
         if (addedOverrides > 0 && container.settings.lastSync.first() != null) runCatching { LibrarySync(db, null).resolveArtists() }
         container.brain.catalogChanged()
         runCatching { container.offline.reconcile() }
-        RestoreResult(newEvents.size, addedOverrides, rules.length(), prefilled)
+        RestoreResult(newEvents.size, addedOverrides, rules.length(), prefilled, podcastsRestored)
     }
 
     /** Writes a dated backup into the chosen folder and keeps the newest [keep] backups there. */

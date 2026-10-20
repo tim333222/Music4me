@@ -249,6 +249,7 @@ fun SettingsScreen(onBack: () -> Unit, onEditServer: () -> Unit, onOpen: (String
             // ------------------------------------------------ downloads
             item { Header("Offline & Downloads") }
             item { Info("Auf dem Gerät", "${downloads.completed} Titel · ${bytes(downloads.bytesOnDevice)}" + if (downloads.pending > 0) " · ${downloads.pending} werden geladen" else "") }
+            item { Action("Offline-Bibliothek verwalten", "Was auf dem Gerät ist, Regeln, Speicher freigeben") { onOpen("offline") } }
             item { Toggle("Nur über WLAN laden", "Schont dein Datenvolumen", wifiOnly) { vm.setWifiOnly(it) } }
             item {
                 Action("Download-Qualität", qualityLabel(prefs.downloadQuality)) {
@@ -317,7 +318,7 @@ fun SettingsScreen(onBack: () -> Unit, onEditServer: () -> Unit, onOpen: (String
             // ------------------------------------------------ backup
             item { Header("Datensicherung") }
             item {
-                Info("Was gesichert wird", "Hörverlauf, Künstler-Korrekturen, Offline-Auswahl und alle Einstellungen – ohne Passwort. " +
+                Info("Was gesichert wird", "Hörverlauf, Künstler-Korrekturen, Offline-Auswahl, Podcast-Abos mit Hörfortschritt und alle Einstellungen – ohne Passwort. " +
                     (if (prefs.lastBackupAtMs > 0) "Letzte Sicherung: ${date(prefs.lastBackupAtMs)}." else "Noch keine Sicherung.") +
                     (prefs.lastBackupError?.let { " Letzter Fehler: $it" } ?: ""))
             }

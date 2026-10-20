@@ -15,6 +15,7 @@ import androidx.media3.exoplayer.offline.Download
 import androidx.media3.exoplayer.offline.DownloadManager
 import androidx.media3.exoplayer.scheduler.Requirements
 import app.mymusic.AppContainer
+import app.mymusic.subsonic.SubsonicClient
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -55,8 +56,13 @@ class Downloads(private val context: Context, private val container: AppContaine
     /** Server access with the auth token added at the last moment. */
     val upstream: DataSource.Factory by lazy {
         val callFactory = object : Call.Factory {
-            override fun newCall(request: Request): Call =
-                container.http(container.config() ?: throw IOException("Kein Server eingerichtet")).newCall(request)
+            // Your server: pinned trust, no automatic redirects. Everything else (podcast CDNs, which redirect a lot):
+            // a normal client that follows redirects.
+            override fun newCall(request: Request): Call {
+                val config = container.config()
+                val isServer = config != null && runCatching { Uri.parse(config.baseUrl).host }.getOrNull() == request.url.host
+                return if (isServer) container.http(config!!).newCall(request) else SubsonicClient.defaultHttp.newCall(request)
+            }
         }
         ResolvingDataSource.Factory(OkHttpDataSource.Factory(callFactory)) { spec ->
             val url = container.resolve(spec.uri) ?: throw IOException("Kein Server eingerichtet")

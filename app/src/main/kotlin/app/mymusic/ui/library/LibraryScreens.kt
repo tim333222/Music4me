@@ -80,7 +80,7 @@ enum class Section(val label: String, val icon: ImageVector) {
     ARTISTS("Künstler", AppIcons.Person),
     ALBUMS("Alben", AppIcons.Album),
     PLAYLISTS("Playlists", AppIcons.Queue),
-    OFFLINE("Offline", AppIcons.DownloadDone),
+    PODCASTS("Podcasts", AppIcons.Podcast),
 }
 
 typealias PlayAction = (List<TrackEntity>, Int, Boolean) -> Unit
@@ -98,6 +98,7 @@ private fun minutes(sec: Int?): String? = sec?.let { if (it >= 3600) "%d h %02d 
 @Composable
 fun SectionScreen(section: Section, vm: LibraryViewModel, smart: SmartViewModel, currentTrackId: () -> String?, open: (String) -> Unit, onPlay: PlayAction) {
     if (section == Section.HOME) { HomeScreen(smart, currentTrackId, open, onPlay); return }
+    if (section == Section.PODCASTS) { app.mymusic.ui.podcast.PodcastsSection(open); return }
     Column(Modifier.fillMaxSize().statusBarsPadding()) {
         LibraryHeader(vm, section.label, open)
         when (section) {
@@ -105,7 +106,7 @@ fun SectionScreen(section: Section, vm: LibraryViewModel, smart: SmartViewModel,
             Section.ARTISTS -> ArtistsList(vm, open)
             Section.ALBUMS -> AlbumsGrid(vm, open)
             Section.PLAYLISTS -> PlaylistsList(vm, open)
-            Section.OFFLINE -> OfflinePanel(vm)
+            Section.PODCASTS -> {}
         }
     }
 }
@@ -119,6 +120,7 @@ private fun LibraryHeader(vm: LibraryViewModel, title: String, open: (String) ->
             Text(title, style = MaterialTheme.typography.headlineMedium, modifier = Modifier.weight(1f))
             if (sync.running) CircularProgressIndicator(Modifier.size(22.dp).padding(end = 4.dp), strokeWidth = 2.dp)
             else IconButton(onClick = vm::startSync) { Icon(AppIcons.Refresh, "Bibliothek aktualisieren") }
+            IconButton(onClick = { open("offline") }) { Icon(AppIcons.DownloadDone, "Offline-Musik") }
             IconButton(onClick = { open("settings") }) { Icon(AppIcons.Settings, "Einstellungen") }
         }
         val line = when {
@@ -318,6 +320,15 @@ fun DetailScreen(route: String, vm: LibraryViewModel, smart: SmartViewModel, onB
         "artist" -> ArtistDetail(vm, smart, id, onBack, open, onPlay)
         "album" -> AlbumDetail(vm, smart, id, onBack, open, onPlay)
         "playlist" -> PlaylistDetail(vm, id, onBack, onPlay)
+        "offline" -> Column(Modifier.fillMaxSize().statusBarsPadding()) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                IconButton(onClick = onBack) { Icon(AppIcons.Back, "Zurück") }
+                Text("Offline", style = MaterialTheme.typography.headlineMedium)
+            }
+            OfflinePanel(vm)
+        }
+        "podcast" -> app.mymusic.ui.podcast.PodcastDetail(id, onBack)
+        "podcast-search" -> app.mymusic.ui.podcast.PodcastSearch(onBack, open)
     }
 }
 

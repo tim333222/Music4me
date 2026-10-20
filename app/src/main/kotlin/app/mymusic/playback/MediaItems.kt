@@ -31,6 +31,10 @@ object MediaItems {
     }
 
     /** Items arriving from a controller lose their URI on the way; it is rebuilt from the media ID. */
-    fun withPlaybackUri(item: MediaItem): MediaItem =
-        if (item.localConfiguration != null) item else item.buildUpon().setUri(AppContainer.trackUri(item.mediaId)).build()
+    fun withPlaybackUri(item: MediaItem): MediaItem = when {
+        item.localConfiguration != null -> item
+        // Podcast episodes carry their URL in the request metadata (it survives the controller → session trip).
+        item.requestMetadata.mediaUri != null -> item.buildUpon().setUri(item.requestMetadata.mediaUri).build()
+        else -> item.buildUpon().setUri(AppContainer.trackUri(item.mediaId)).build()
+    }
 }

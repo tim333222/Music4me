@@ -42,6 +42,7 @@ data class NowPlaying(
     val coverArt: String? = null,
     val mediaId: String? = null,
     val upNext: List<QueueItem> = emptyList(),
+    val speed: Float = 1f,
 )
 
 data class QueueItem(val index: Int, val title: String, val artist: String?, val coverArt: String?)
@@ -138,6 +139,7 @@ class PlayerViewModel(app: Application) : AndroidViewModel(app) {
             queueSize = c.mediaItemCount,
             error = if (c.playerError == null) null else _state.value.error,
             coverArt = coverFromDb[c.currentMediaItem?.mediaId] ?: coverId(m.artworkUri),
+            speed = c.playbackParameters.speed,
             mediaId = c.currentMediaItem?.mediaId,
         )
         c.currentMediaItem?.mediaId?.let { id -> if (!coverFromDb.containsKey(id)) lookupCover(id) }
@@ -269,6 +271,7 @@ class PlayerViewModel(app: Application) : AndroidViewModel(app) {
     private val coverLookups = java.util.Collections.newSetFromMap(java.util.concurrent.ConcurrentHashMap<String, Boolean>())
 
     private fun lookupCover(id: String) {
+        if (id.startsWith("ep:")) return // episodes bring their artwork along
         if (!coverLookups.add(id)) return
         viewModelScope.launch {
             container.db.library().coverArtFor(id)?.let { cover ->
@@ -279,8 +282,12 @@ class PlayerViewModel(app: Application) : AndroidViewModel(app) {
         }
     }
 
-    private fun coverId(uri: android.net.Uri?): String? =
-        uri?.takeIf { it.scheme == app.mymusic.AppContainer.SCHEME || it.authority == app.mymusic.AppContainer.COVER_AUTHORITY }?.lastPathSegment
+    private fun coverId(uri: android.net.Uri?): String? = when {
+        uri == null -> null
+        uri.scheme == "https" || uri.scheme == "http" -> uri.toString() // podcast artwork
+        uri.scheme == app.mymusic.AppContainer.SCHEME || uri.authority == app.mymusic.AppContainer.COVER_AUTHORITY -> uri.lastPathSegment
+        else -> null
+    }
 
     /** The next titles in actual playback order (respects shuffle). A window, so huge queues stay cheap. */
     private fun refreshQueue() {
@@ -323,6 +330,30 @@ class PlayerViewModel(app: Application) : AndroidViewModel(app) {
     fun next() { controller?.seekToNextMediaItem() }
     fun previous() { controller?.seekToPrevious() }
     fun seekTo(ms: Long) { controller?.seekTo(ms); refresh() }
+
+    // ---- podcasts
+    /** Jump within an episode (−15 s / +30 s). */
+    fun skipBy(deltaMs: Long) {
+        val c = controller ?: return
+        val dur = c.duration.takeIf { it > 0 } ?: Long.MAX_VALUE
+        c.seekTo((c.currentPosition + deltaMs).coerceIn(0, dur)); refresh()
+    }
+
+    /** 0.8× … 2× for spoken content; music always plays at 1×. */
+    fun cycleSpeed() {
+        val c = controller ?: return
+        val steps = listOf(1f, 1.2f, 1.5f, 1.75f, 2f, 0.8f)
+        val next = steps[(steps.indexOfFirst { kotlin.math.abs(it - c.playbackParameters.speed) < 0.01f } + 1) % steps.size]
+        c.setPlaybackSpeed(next); refresh()
+    }
+
+    /** Plays any prepared media items (used for podcast episodes), starting at a position. */
+    fun playItems(items: List<androidx.media3.common.MediaItem>, index: Int, startPositionMs: Long) {
+        val c = controller ?: return
+        if (items.isEmpty()) return
+        c.setMediaItems(items, index.coerceIn(0, items.lastIndex), startPositionMs)
+        c.prepare(); c.play()
+    }
     fun toggleShuffle() { controller?.let { it.shuffleModeEnabled = !it.shuffleModeEnabled } }
     fun cycleRepeat() {
         controller?.let {

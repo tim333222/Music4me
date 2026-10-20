@@ -14,8 +14,9 @@ import androidx.sqlite.db.SupportSQLiteDatabase
         OverrideEntity::class, ListeningEventEntity::class,
         PlaylistEntity::class, PlaylistEntryEntity::class, OfflineRuleEntity::class,
         PendingOpEntity::class, AlbumCheckEntity::class,
+        PodcastEntity::class, EpisodeEntity::class,
     ],
-    version = 5,
+    version = 6,
     exportSchema = true,
 )
 abstract class MusicDatabase : RoomDatabase() {
@@ -26,6 +27,7 @@ abstract class MusicDatabase : RoomDatabase() {
     abstract fun albums(): AlbumDao
     abstract fun outbox(): OutboxDao
     abstract fun checks(): AlbumCheckDao
+    abstract fun podcasts(): PodcastDao
 
     companion object {
         /** v1 → v2: playlists and offline rules. Additive only; no existing data is touched. */
@@ -78,9 +80,28 @@ abstract class MusicDatabase : RoomDatabase() {
             }
         }
 
+        /** v5 → v6: podcasts. Additive only. */
+        val MIGRATION_5_6 = object : Migration(5, 6) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL(
+                    "CREATE TABLE IF NOT EXISTS `podcast` (`id` TEXT NOT NULL, `feedUrl` TEXT NOT NULL, `title` TEXT NOT NULL, `author` TEXT, " +
+                        "`description` TEXT, `imageUrl` TEXT, `subscribedAtMs` INTEGER NOT NULL, `lastRefreshMs` INTEGER NOT NULL, `etag` TEXT, " +
+                        "`lastModified` TEXT, `autoDownload` INTEGER NOT NULL, PRIMARY KEY(`id`))"
+                )
+                db.execSQL(
+                    "CREATE TABLE IF NOT EXISTS `podcast_episode` (`id` TEXT NOT NULL, `podcastId` TEXT NOT NULL, `guid` TEXT NOT NULL, " +
+                        "`title` TEXT NOT NULL, `description` TEXT, `audioUrl` TEXT NOT NULL, `mimeType` TEXT, `publishedAtMs` INTEGER, " +
+                        "`durationSec` INTEGER, `imageUrl` TEXT, `positionMs` INTEGER NOT NULL, `played` INTEGER NOT NULL, " +
+                        "`addedAtMs` INTEGER NOT NULL, PRIMARY KEY(`id`))"
+                )
+                db.execSQL("CREATE INDEX IF NOT EXISTS `index_podcast_episode_podcastId` ON `podcast_episode` (`podcastId`)")
+                db.execSQL("CREATE INDEX IF NOT EXISTS `index_podcast_episode_publishedAtMs` ON `podcast_episode` (`publishedAtMs`)")
+            }
+        }
+
         fun create(context: Context): MusicDatabase =
             Room.databaseBuilder(context, MusicDatabase::class.java, "mymusic.db")
-                .addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5)
+                .addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5, MIGRATION_5_6)
                 .build()
     }
 }

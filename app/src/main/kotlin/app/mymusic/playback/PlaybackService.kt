@@ -75,23 +75,37 @@ class PlaybackService : MediaLibraryService() {
                     )
                 ) scheduleSave(player)
             }
+            // Podcast progress: remember where you stopped; finished episodes count as heard.
+            override fun onIsPlayingChanged(isPlaying: Boolean) { if (!isPlaying) saveEpisode(player) }
+            override fun onPlaybackStateChanged(state: Int) {
+                if (state == androidx.media3.common.Player.STATE_ENDED) saveEpisode(player, ended = true)
+            }
+            override fun onPositionDiscontinuity(
+                old: androidx.media3.common.Player.PositionInfo, new: androidx.media3.common.Player.PositionInfo, reason: Int,
+            ) {
+                val oldId = old.mediaItem?.mediaId ?: return
+                if (!oldId.startsWith("ep:") || oldId == new.mediaItem?.mediaId) return
+                val duration = old.mediaItem?.mediaMetadata?.extras?.getLong(MediaItems.EXTRA_DURATION_MS) ?: 0L
+                val ended = reason == androidx.media3.common.Player.DISCONTINUITY_REASON_AUTO_TRANSITION
+                scope.launch { runCatching { container.podcasts.saveProgress(oldId, old.positionMs, duration, ended) } }
+            }
             override fun onPlayWhenReadyChanged(playWhenReady: Boolean, reason: Int) {
                 if (!playWhenReady && reason == androidx.media3.common.Player.PLAY_WHEN_READY_CHANGE_REASON_END_OF_MEDIA_ITEM) container.sleep.onPausedAtEndOfItem()
             }
         })
         main.launch {
             val saved = withContext(Dispatchers.IO) { store.read() } ?: return@launch
-            val tracks = container.brain.tracksInOrder(saved.ids)
-            if (player.mediaItemCount > 0 || tracks.isEmpty()) return@launch // something new is already playing
+            val items = container.podcasts.mediaItemsFor(saved.ids) // music and podcast episodes, in order
+            if (player.mediaItemCount > 0 || items.isEmpty()) return@launch // something new is already playing
             val currentId = saved.ids.getOrNull(saved.index)
-            val index = tracks.indexOfFirst { it.id == currentId }.coerceAtLeast(0)
-            player.setMediaItems(tracks.map(MediaItems::fromTrack), index, if (tracks.getOrNull(index)?.id == currentId) saved.positionMs else 0L)
+            val index = items.indexOfFirst { it.mediaId == currentId }.coerceAtLeast(0)
+            player.setMediaItems(items, index, if (items.getOrNull(index)?.mediaId == currentId) saved.positionMs else 0L)
             player.shuffleModeEnabled = saved.shuffle
             player.repeatMode = saved.repeatMode
             player.prepare() // ready to continue, but doesn't start playing by itself
         }
         main.launch {
-            while (true) { delay(15_000); if (player.isPlaying) saveNow(player) }
+            while (true) { delay(15_000); if (player.isPlaying) { saveNow(player); saveEpisode(player) } }
         }
 
         val openApp = PendingIntent.getActivity(
@@ -110,6 +124,15 @@ class PlaybackService : MediaLibraryService() {
     override fun onTaskRemoved(rootIntent: Intent?) {
         val player = session?.player
         if (player == null || !player.playWhenReady || player.mediaItemCount == 0) stopSelf()
+    }
+
+    private fun saveEpisode(player: ExoPlayer, ended: Boolean = false) {
+        val id = player.currentMediaItem?.mediaId ?: return
+        if (!id.startsWith("ep:")) return
+        val position = player.currentPosition
+        val duration = player.duration.takeIf { it > 0 } ?: 0L
+        val podcasts = (application as MyMusicApp).container.podcasts
+        scope.launch { runCatching { podcasts.saveProgress(id, position, duration, ended) } }
     }
 
     private fun scheduleSave(player: ExoPlayer) {
@@ -221,6 +244,12 @@ class PlaybackService : MediaLibraryService() {
                 single != null && single.mediaId.isEmpty() && voiceQuery != null -> {
                     val items = runCatching { auto.voice(voiceQuery) }.getOrDefault(emptyList())
                     MediaSession.MediaItemsWithStartPosition(items, 0, 0L)
+                }
+                single != null && single.mediaId.startsWith("ep:") -> {
+                    // A podcast episode: continue where you stopped (unless a position was given explicitly).
+                    val ep = runCatching { (application as MyMusicApp).container.podcasts.episodeWithPosition(single.mediaId) }.getOrNull()
+                    val position = if (startPositionMs > 0) startPositionMs else ep?.second ?: 0L
+                    MediaSession.MediaItemsWithStartPosition(listOf(ep?.first ?: MediaItems.withPlaybackUri(single)), 0, position)
                 }
                 single != null -> {
                     val expanded = runCatching { auto.expand(single.mediaId) }.getOrNull()

@@ -53,6 +53,7 @@ class AppContainer(private val context: Context) {
     val backup: app.mymusic.backup.BackupManager by lazy { app.mymusic.backup.BackupManager(context, this) }
     val sleep = app.mymusic.playback.SleepTimer(appScope)
     val outbox: app.mymusic.data.outbox.Outbox by lazy { app.mymusic.data.outbox.Outbox(context, this) }
+    val podcasts: app.mymusic.podcast.PodcastRepository by lazy { app.mymusic.podcast.PodcastRepository(context, this) }
 
     @Volatile private var cachedConfig: ServerConfig? = null
     @Volatile var prefs: app.mymusic.data.settings.AppPrefs = app.mymusic.data.settings.AppPrefs()

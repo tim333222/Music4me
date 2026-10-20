@@ -166,7 +166,7 @@ class SettingsViewModel(private val app: Application) : AndroidViewModel(app) {
     fun restoreFrom(uri: Uri) = work("Sicherung wird eingespielt …") {
         try {
             val r = app.contentResolver.openInputStream(uri)?.use { container.backup.restore(it) } ?: return@work "Datei konnte nicht gelesen werden"
-            "Wiederhergestellt ✓ ${r.addedEvents} neue Hörereignisse, ${r.addedOverrides} Korrekturen, ${r.rules} Offline-Regeln" +
+            "Wiederhergestellt ✓ ${r.addedEvents} neue Hörereignisse, ${r.addedOverrides} Korrekturen, ${r.rules} Offline-Regeln, ${r.podcasts} Podcasts" +
                 if (r.serverPrefilled) " – Server-Adresse übernommen, bitte nur das Passwort eingeben." else ""
         } catch (e: Exception) {
             "Wiederherstellen fehlgeschlagen: ${e.message ?: e.javaClass.simpleName}"

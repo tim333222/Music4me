@@ -54,7 +54,17 @@ class AutoLibrary(private val container: AppContainer) {
                 folder(ALBUMS, "Alben", browsableStyle = MediaConstants.EXTRAS_VALUE_CONTENT_STYLE_GRID_ITEM),
             ).page()
             parentId == HOME -> (presets.map { p -> playableCollection("mix:${p.id}", p.title, p.subtitle, null) } +
-                folder(RECENT, "Zuletzt gehört") + folder(OFFLINE, "Offline auf dem Gerät")).page()
+                folder(RECENT, "Zuletzt gehört") + folder(OFFLINE, "Offline auf dem Gerät") + folder(PODCASTS, "Podcasts")).page()
+            parentId == PODCASTS -> (listOf(folder(NEW_EPISODES, "Neue Folgen")) + db.podcasts().allPodcasts().sortedBy { it.title.lowercase() }.map { p ->
+                MediaItem.Builder().setMediaId("podcast:${p.id}").setMediaMetadata(
+                    MediaMetadata.Builder().setTitle(p.title).setArtist(p.author).setSubtitle(p.author)
+                        .setIsBrowsable(true).setIsPlayable(false).setMediaType(MediaMetadata.MEDIA_TYPE_PODCAST)
+                        .apply { p.imageUrl?.let { setArtworkUri(android.net.Uri.parse(it)) } }.build()
+                ).build()
+            }).page()
+            // Episodes are playable directly; the service continues where you stopped.
+            parentId == NEW_EPISODES -> db.podcasts().newEpisodesOnce(50).map(container.podcasts::mediaItem).page()
+            parentId.startsWith("podcast:") -> db.podcasts().episodesOnce(parentId.removePrefix("podcast:"), 300).map(container.podcasts::mediaItem).page()
             parentId == RECENT -> db.user().recentlyPlayedOnce(100).map { browseTrack(it, RECENT) }.page()
             parentId == OFFLINE -> offlineTracks().map { browseTrack(it, OFFLINE) }.page()
             parentId == PLAYLISTS -> db.library().allPlaylists().sortedBy { it.name.lowercase() }
@@ -193,6 +203,8 @@ class AutoLibrary(private val container: AppContainer) {
         const val ROOT = "root"
         const val HOME = "home"
         const val RECENT = "recent"
+        const val PODCASTS = "podcasts"
+        const val NEW_EPISODES = "podcasts-new"
         const val OFFLINE = "offline"
         const val PLAYLISTS = "playlists"
         const val ARTISTS = "artists"

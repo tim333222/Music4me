@@ -364,3 +364,76 @@ interface AlbumCheckDao {
 }
 
 data class CoverOverride(val albumId: String, val coverUrl: String)
+
+data class EpisodeRow(
+    @Embedded val episode: EpisodeEntity,
+    val podcastTitle: String,
+    val podcastImage: String?,
+)
+
+data class PodcastCount(val podcastId: String, val n: Int)
+
+@Dao
+interface PodcastDao {
+    @Upsert
+    suspend fun upsertPodcast(p: PodcastEntity)
+
+    @Query("SELECT * FROM podcast ORDER BY title COLLATE NOCASE")
+    fun podcasts(): Flow<List<PodcastEntity>>
+
+    @Query("SELECT * FROM podcast")
+    suspend fun allPodcasts(): List<PodcastEntity>
+
+    @Query("SELECT * FROM podcast WHERE id = :id")
+    fun podcast(id: String): Flow<PodcastEntity?>
+
+    @Query("SELECT * FROM podcast WHERE id = :id")
+    suspend fun podcastOnce(id: String): PodcastEntity?
+
+    @Query("DELETE FROM podcast WHERE id = :id")
+    suspend fun deletePodcast(id: String)
+
+    @Query("DELETE FROM podcast_episode WHERE podcastId = :podcastId")
+    suspend fun deleteEpisodes(podcastId: String)
+
+    /** New episodes are added; existing ones keep their listening progress. */
+    @Insert(onConflict = androidx.room.OnConflictStrategy.IGNORE)
+    suspend fun insertEpisodes(e: List<EpisodeEntity>)
+
+    @Query("SELECT * FROM podcast_episode WHERE podcastId = :podcastId ORDER BY publishedAtMs DESC")
+    fun episodes(podcastId: String): Flow<List<EpisodeEntity>>
+
+    @Query("""SELECT e.*, p.title AS podcastTitle, p.imageUrl AS podcastImage FROM podcast_episode e
+              JOIN podcast p ON p.id = e.podcastId WHERE e.played = 0 ORDER BY e.publishedAtMs DESC LIMIT :limit""")
+    fun newEpisodes(limit: Int): Flow<List<EpisodeRow>>
+
+    @Query("""SELECT e.*, p.title AS podcastTitle, p.imageUrl AS podcastImage FROM podcast_episode e
+              JOIN podcast p ON p.id = e.podcastId WHERE e.played = 0 ORDER BY e.publishedAtMs DESC LIMIT :limit""")
+    suspend fun newEpisodesOnce(limit: Int): List<EpisodeRow>
+
+    @Query("""SELECT e.*, p.title AS podcastTitle, p.imageUrl AS podcastImage FROM podcast_episode e
+              JOIN podcast p ON p.id = e.podcastId WHERE e.podcastId = :podcastId ORDER BY e.publishedAtMs DESC LIMIT :limit""")
+    suspend fun episodesOnce(podcastId: String, limit: Int): List<EpisodeRow>
+
+    @Query("SELECT podcastId, COUNT(*) AS n FROM podcast_episode WHERE played = 0 GROUP BY podcastId")
+    fun unplayedCounts(): Flow<List<PodcastCount>>
+
+    @Query("""SELECT e.*, p.title AS podcastTitle, p.imageUrl AS podcastImage FROM podcast_episode e
+              JOIN podcast p ON p.id = e.podcastId WHERE e.id IN (:ids)""")
+    suspend fun episodeRows(ids: List<String>): List<EpisodeRow>
+
+    @Query("UPDATE podcast_episode SET positionMs = :positionMs WHERE id = :id")
+    suspend fun setProgress(id: String, positionMs: Long)
+
+    @Query("UPDATE podcast_episode SET played = :played, positionMs = 0 WHERE id = :id")
+    suspend fun setPlayed(id: String, played: Boolean)
+
+    @Query("UPDATE podcast SET autoDownload = :on WHERE id = :id")
+    suspend fun setAutoDownload(id: String, on: Boolean)
+
+    @Query("SELECT * FROM podcast_episode WHERE played = 1 OR positionMs > 0")
+    suspend fun progressed(): List<EpisodeEntity>
+
+    @Query("SELECT * FROM podcast_episode WHERE podcastId = :podcastId AND played = 0 ORDER BY publishedAtMs DESC LIMIT :n")
+    suspend fun latestUnplayed(podcastId: String, n: Int): List<EpisodeEntity>
+}

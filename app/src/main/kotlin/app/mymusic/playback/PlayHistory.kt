@@ -52,6 +52,7 @@ class PlayHistory(private val container: AppContainer, private val player: Playe
         playingSince?.let { playedMs += SystemClock.elapsedRealtime() - it }
         playingSince = null
         trackId = null
+        if (id.startsWith("ep:")) return // podcasts keep their own progress; they don't shape your music taste
         val listened = playedMs
         if (listened < 2_000) return // a few seconds is browsing, not listening
         val event = ListeningEventEntity(

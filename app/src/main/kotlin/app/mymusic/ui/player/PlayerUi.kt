@@ -120,6 +120,7 @@ fun NowPlayingScreen(vm: PlayerViewModel, onClose: () -> Unit, onRadio: (String)
     val suggestion by vm.suggestPlaylist.collectAsStateWithLifecycle()
     LaunchedEffect(suggestion) { if (suggestion != null) { delay(8000); vm.suggestPlaylist.value = null } }
     val sleepAt by vm.sleepEndsAt.collectAsStateWithLifecycle()
+    val isEpisode = s.mediaId?.startsWith("ep:") == true
     val sleepEnd by vm.sleepEndOfTrack.collectAsStateWithLifecycle()
     var menu by remember { mutableStateOf(false) }
     var sleepDialog by remember { mutableStateOf(false) }
@@ -162,7 +163,7 @@ fun NowPlayingScreen(vm: PlayerViewModel, onClose: () -> Unit, onRadio: (String)
                 Row(Modifier.fillMaxWidth().height(56.dp).padding(horizontal = 4.dp), verticalAlignment = Alignment.CenterVertically) {
                     IconButton(onClick = onClose) { Icon(AppIcons.Collapse, "Schließen") }
                     Column(Modifier.weight(1f)) {
-                        Text("Läuft gerade", style = MaterialTheme.typography.titleMedium)
+                        Text(if (isEpisode) "Podcast" else "Läuft gerade", style = MaterialTheme.typography.titleMedium)
                         val sub = listOfNotNull(
                             if (s.queueSize > 1) "${s.queueIndex + 1} von ${s.queueSize}" else null,
                             sleepAt?.let { "⏾ ${((it - System.currentTimeMillis()) / 60_000 + 1).coerceAtLeast(1)} min" },
@@ -170,11 +171,11 @@ fun NowPlayingScreen(vm: PlayerViewModel, onClose: () -> Unit, onRadio: (String)
                         ).joinToString(" · ")
                         if (sub.isNotEmpty()) Text(sub, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                     }
-                    if (s.mediaId != null) IconButton(onClick = { vm.toggleFavorite() }) {
+                    if (s.mediaId != null && !isEpisode) IconButton(onClick = { vm.toggleFavorite() }) {
                         Icon(if (starred) AppIcons.Favorite else AppIcons.FavoriteBorder, if (starred) "Favorit entfernen" else "Als Favorit markieren",
                             tint = if (starred) MaterialTheme.colorScheme.secondary else MaterialTheme.colorScheme.onSurface)
                     }
-                    IconButton(onClick = { panel = if (showLyrics) "" else "lyrics" }) {
+                    if (!isEpisode) IconButton(onClick = { panel = if (showLyrics) "" else "lyrics" }) {
                         Icon(AppIcons.Lyrics, "Songtext", tint = if (showLyrics) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface)
                     }
                     if (!wide) IconButton(onClick = { panel = if (showQueue) "" else "queue" }) {
@@ -183,7 +184,7 @@ fun NowPlayingScreen(vm: PlayerViewModel, onClose: () -> Unit, onRadio: (String)
                     Box {
                         IconButton(onClick = { menu = true }) { Icon(AppIcons.More, "Mehr") }
                         androidx.compose.material3.DropdownMenu(expanded = menu, onDismissRequest = { menu = false }) {
-                            s.mediaId?.let { id ->
+                            s.mediaId?.takeIf { !isEpisode }?.let { id ->
                                 androidx.compose.material3.DropdownMenuItem(text = { Text("Mix aus diesem Titel") }, leadingIcon = { Icon(AppIcons.Spark, null) },
                                     onClick = { menu = false; onRadio(id) })
                                 androidx.compose.material3.DropdownMenuItem(text = { Text("Als Playlist speichern") }, leadingIcon = { Icon(AppIcons.PlaylistAdd, null) },
@@ -287,17 +288,27 @@ private fun Progress(s: NowPlaying, vm: PlayerViewModel) {
 private fun Controls(s: NowPlaying, vm: PlayerViewModel) {
     val active = MaterialTheme.colorScheme.primary
     val idle = MaterialTheme.colorScheme.onSurfaceVariant
+    val isEpisode = s.mediaId?.startsWith("ep:") == true
+    Column(horizontalAlignment = Alignment.CenterHorizontally) {
     Row(Modifier.fillMaxWidth().padding(vertical = 8.dp), horizontalArrangement = Arrangement.SpaceEvenly, verticalAlignment = Alignment.CenterVertically) {
-        IconButton(onClick = vm::toggleShuffle) { Icon(AppIcons.Shuffle, "Zufall", tint = if (s.shuffle) active else idle) }
+        if (isEpisode) IconButton(onClick = { vm.skipBy(-15_000) }) { Icon(AppIcons.Replay, "15 Sekunden zurück", tint = idle) }
+        else IconButton(onClick = vm::toggleShuffle) { Icon(AppIcons.Shuffle, "Zufall", tint = if (s.shuffle) active else idle) }
         IconButton(onClick = vm::previous, modifier = Modifier.size(56.dp)) { Icon(AppIcons.Previous, "Vorheriger Titel", Modifier.size(34.dp)) }
         FilledIconButton(onClick = vm::togglePlay, modifier = Modifier.size(76.dp)) {
             Icon(if (s.isPlaying) AppIcons.Pause else AppIcons.Play, if (s.isPlaying) "Pause" else "Abspielen", Modifier.size(42.dp))
         }
         IconButton(onClick = vm::next, modifier = Modifier.size(56.dp)) { Icon(AppIcons.Next, "Nächster Titel", Modifier.size(34.dp)) }
-        IconButton(onClick = vm::cycleRepeat) {
+        if (isEpisode) IconButton(onClick = { vm.skipBy(30_000) }) { Icon(AppIcons.Forward, "30 Sekunden vor", tint = idle) }
+        else IconButton(onClick = vm::cycleRepeat) {
             Icon(if (s.repeatMode == Player.REPEAT_MODE_ONE) AppIcons.RepeatOne else AppIcons.Repeat, "Wiederholen",
                 tint = if (s.repeatMode != Player.REPEAT_MODE_OFF) active else idle)
         }
+    }
+    if (isEpisode || s.speed != 1f) {
+        TextButton(onClick = vm::cycleSpeed) {
+            Text("Tempo ${"%.2f".format(s.speed).trimEnd('0').trimEnd('.', ',')}×", style = MaterialTheme.typography.labelLarge)
+        }
+    }
     }
 }
 

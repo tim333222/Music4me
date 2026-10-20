@@ -201,3 +201,40 @@ data class AlbumCheckEntity(
     /** The user chose to show the MusicBrainz cover instead of the server's. */
     val useMbCover: Boolean = false,
 )
+
+// ---------------------------------------------------------------- v6: podcasts
+
+@Entity(tableName = "podcast")
+data class PodcastEntity(
+    @PrimaryKey val id: String,
+    val feedUrl: String,
+    val title: String,
+    val author: String?,
+    val description: String?,
+    val imageUrl: String?,
+    val subscribedAtMs: Long,
+    val lastRefreshMs: Long,
+    /** HTTP caching: refreshes only download the feed when it changed. */
+    val etag: String?,
+    val lastModified: String?,
+    /** Download new episodes automatically (Wi-Fi rules of the download settings apply). */
+    val autoDownload: Boolean = false,
+)
+
+@Entity(tableName = "podcast_episode", indices = [Index("podcastId"), Index("publishedAtMs")])
+data class EpisodeEntity(
+    @PrimaryKey val id: String,
+    val podcastId: String,
+    val guid: String,
+    val title: String,
+    val description: String?,
+    val audioUrl: String,
+    val mimeType: String?,
+    val publishedAtMs: Long?,
+    val durationSec: Int?,
+    val imageUrl: String?,
+    /** Where you stopped listening; kept across feed refreshes. */
+    val positionMs: Long = 0,
+    val played: Boolean = false,
+    val addedAtMs: Long,
+)

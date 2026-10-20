@@ -17,6 +17,7 @@ import app.mymusic.data.settings.SyncSummary
 import app.mymusic.download.DownloadSnapshot
 import app.mymusic.download.OfflineManager
 import app.mymusic.backup.AutoBackupWorker
+import app.mymusic.podcast.PodcastRefreshWorker
 import app.mymusic.data.sync.LibrarySync
 import app.mymusic.data.sync.SyncWorker
 import app.mymusic.data.sync.WeeklyPlaylistsWorker
@@ -99,6 +100,7 @@ class LibraryViewModel(private val app: Application) : AndroidViewModel(app) {
             SyncWorker.schedule(app, p.autoSyncHours)
             AutoBackupWorker.schedule(app, if (p.autoBackupFolder == null) "off" else p.autoBackup)
             WeeklyPlaylistsWorker.schedule(app, p.weeklyPlaylists)
+            PodcastRefreshWorker.schedule(app)
             // First time: create the weekly playlists right away instead of waiting a week.
             if (p.weeklyPlaylists && p.weeklyUpdatedAtMs == 0L && container.settings.lastSync.first() != null) WeeklyPlaylistsWorker.runNow(app)
         }
