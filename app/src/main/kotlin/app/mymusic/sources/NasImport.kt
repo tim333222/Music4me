@@ -36,7 +36,7 @@ class NasImport(private val context: Context, private val container: AppContaine
         val server = container.config()
         val sameHost = server != null && runCatching { Uri.parse(server.baseUrl).host == Uri.parse(d.url).host }.getOrDefault(false)
         // Same NAS as your music server → reuse its trust settings (e.g. your own certificate).
-        val base = if (sameHost && server != null) container.http(server) else SubsonicClient.defaultHttp
+        val base = if (sameHost) container.http(server) else SubsonicClient.defaultHttp
         return base.newBuilder().readTimeout(120, TimeUnit.SECONDS).writeTimeout(120, TimeUnit.SECONDS).followRedirects(false).build()
     }
 
