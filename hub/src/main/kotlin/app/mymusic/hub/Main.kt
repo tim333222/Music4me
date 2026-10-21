@@ -60,8 +60,19 @@ private fun HttpExchange.send(code: Int, json: String) {
 
 private fun HttpExchange.error(code: Int, message: String) = send(code, JSONObject().put("error", message).toString())
 
-fun startServer(port: Int, key: String, hub: SyncHub, seq: () -> Long, files: MusicFiles? = null): HttpServer {
+fun startServer(port: Int, key: String, hub: SyncHub, seq: () -> Long, files: MusicFiles? = null, status: () -> String = { "" }): HttpServer {
     val server = HttpServer.create(InetSocketAddress(port), 0)
+    // Status page for the browser (read-only, no key, no data): "is it running, does it see my music?"
+    server.createContext("/") { ex ->
+        if (ex.requestURI.path != "/") return@createContext ex.error(404, "Nicht gefunden")
+        val html = """<!doctype html><html lang="de"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+            <title>MyMusic Hub</title><style>body{font-family:system-ui,sans-serif;max-width:560px;margin:40px auto;padding:0 16px;color:#222}
+            h1{font-size:22px}td{padding:6px 12px 6px 0}.ok{color:#1a7f37;font-weight:600}</style></head><body>
+            <h1>MyMusic Hub</h1><p class="ok">Läuft ✓</p><table>${status()}</table>
+            <p style="color:#666;font-size:13px">Den Kopplungsschlüssel findest du im Protokoll (Log) des Containers.</p></body></html>""".trimIndent()
+        val b = html.toByteArray()
+        ex.responseHeaders.add("Content-Type", "text/html; charset=utf-8"); ex.sendResponseHeaders(200, b.size.toLong()); ex.responseBody.use { it.write(b) }
+    }
     server.createContext("/api/v1/health") { ex ->
         ex.send(200, JSONObject().put("ok", true).put("app", "MyMusic Hub").put("version", VERSION).put("seq", seq()).toString())
     }
@@ -99,7 +110,18 @@ fun main() {
     music.purge(trash)
     // A song deleted on a device ("file" record removed) is moved to the recycle bin on the NAS.
     val hub = SyncHub(store, onApplied = { r -> if (r.collection == "file" && r.data == null && music.recycle(r.id, trash)) println("Gelöscht (Papierkorb): ${r.id}") })
-    startServer(port, key, hub, { store.maxSeq() }, music)
+    // File count is cached for a minute: large music folders take a moment to walk through.
+    var cached = 0 to 0L
+    fun fileCount(): Int { if (System.currentTimeMillis() - cached.second > 60_000) cached = music.list().size to System.currentTimeMillis(); return cached.first }
+    startServer(port, key, hub, { store.maxSeq() }, music) {
+        val esc = { s: String -> s.replace("&", "&amp;").replace("<", "&lt;") }
+        "<tr><td>Version</td><td>$VERSION</td></tr>" +
+            "<tr><td>Musikordner</td><td>${esc(music.root.path)}</td></tr>" +
+            "<tr><td>Musikdateien</td><td>${fileCount()}</td></tr>" +
+            "<tr><td>Synchronisierte Änderungen</td><td>${store.maxSeq()}</td></tr>" +
+            "<tr><td>Geräte</td><td>${store.deviceCount()}</td></tr>" +
+            "<tr><td>Papierkorb</td><td>${trash.listFiles()?.size ?: 0} Dateien (werden nach 30 Tagen gelöscht)</td></tr>"
+    }
     println("MyMusic Hub $VERSION läuft auf Port $port · Musikordner: ${music.root} (${music.list().size} Dateien)")
     println("Kopplungsschlüssel für die Apps: $key")
 }

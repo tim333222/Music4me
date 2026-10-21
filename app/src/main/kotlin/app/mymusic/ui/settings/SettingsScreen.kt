@@ -244,7 +244,7 @@ fun SettingsScreen(onBack: () -> Unit, onEditServer: () -> Unit, onOpen: (String
                     Action("Musik auf den Hub hochladen", if (up != null) "Läuft: ${up.first} von ${up.second} Titeln" else
                         "Lädt nur, was dem Hub fehlt – nur im WLAN, setzt nach Unterbrechungen fort") { vm.hubUploadMusic() }
                 }
-                item { Info("Was synchronisiert wird", "Korrigierte Angaben, 😊/🙁-Bewertungen und gelöschte Songs – automatisch im Heimnetz. Gelöschte Songs landen auf dem NAS 30 Tage im Papierkorb.") }
+                item { Info("Was synchronisiert wird", "Musikdateien (Erstbefüllung), korrigierte Angaben, 😊/🙁-Bewertungen, Hörverlauf und gelöschte Songs – automatisch im Heimnetz. Gelöschte Songs landen auf dem NAS 30 Tage im Papierkorb.") }
             }
 
             // ------------------------------------------------ library

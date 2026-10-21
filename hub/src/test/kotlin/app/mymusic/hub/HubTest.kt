@@ -31,6 +31,8 @@ class HubTest {
         val port = server.address.port
         try {
             assertEquals(401, post(port, "wrong-key-wrong-key", """{"deviceId":"x","since":0,"changes":[]}""").first, "no data without the key")
+            val page = URI("http://127.0.0.1:$port/").toURL().readText()
+            assertTrue(page.contains("Läuft") && !page.contains(key), "status page works and never shows the key")
             val (code, _) = post(port, key, """{"deviceId":"titan","since":0,"changes":[{"c":"playlist","id":"p1","d":"{\"name\":\"Gym\"}","t":100}]}""")
             assertEquals(200, code)
             val mac = JSONObject(post(port, key, """{"deviceId":"mac","since":0,"changes":[]}""").second)

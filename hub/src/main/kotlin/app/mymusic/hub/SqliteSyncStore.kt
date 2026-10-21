@@ -66,5 +66,9 @@ class SqliteSyncStore(file: File) : SyncStore, AutoCloseable {
         }
     }
 
+    /** How many devices have synced so far (for the status page). */
+    @Synchronized
+    fun deviceCount(): Int = conn.createStatement().use { s -> s.executeQuery("SELECT COUNT(DISTINCT deviceId) FROM records").use { it.next(); it.getInt(1) } }
+
     override fun close() = conn.close()
 }

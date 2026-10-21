@@ -327,6 +327,9 @@ interface UserDao {
     @Insert
     suspend fun insertListeningEvent(e: ListeningEventEntity)
 
+    @Query("SELECT COUNT(*) FROM listening_event WHERE trackId = :trackId AND startedAtMs = :startedAtMs")
+    suspend fun listeningExists(trackId: String, startedAtMs: Long): Int
+
     @Query("SELECT * FROM listening_event")
     suspend fun allListeningEvents(): List<ListeningEventEntity>
 

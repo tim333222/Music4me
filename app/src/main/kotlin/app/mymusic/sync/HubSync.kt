@@ -130,6 +130,15 @@ class HubSync(private val context: Context, private val container: AppContainer)
             }
             false
         }
+        "listening" -> {
+            data?.let { JSONObject(it) }?.let { o ->
+                val u = container.db.user()
+                if (u.listeningExists(o.getString("trackId"), o.getLong("startedAtMs")) == 0)
+                    u.insertListeningEvent(app.mymusic.data.db.ListeningEventEntity(trackId = o.getString("trackId"), startedAtMs = o.getLong("startedAtMs"),
+                        listenedMs = o.getLong("listenedMs"), durationMs = o.getLong("durationMs"), skippedByUser = o.optBoolean("skipped")))
+            }
+            false
+        }
         "deleted" -> {
             dao.markDeleted(DeletedTrackEntity(id, data?.let { JSONObject(it).optString("path") }, System.currentTimeMillis()))
             container.db.library().hideDeleted()
@@ -143,6 +152,9 @@ class HubSync(private val context: Context, private val container: AppContainer)
         if (prefs.getBoolean("seeded", false)) return
         container.db.trackMeta().matched().forEach { m -> dao.put(SyncChangeEntity("meta", m.trackId, metaJson(m.title, m.artist, m.album, m.year, m.mbRecordingId), m.checkedAtMs)) }
         container.db.feedback().all().forEach { f -> dao.put(SyncChangeEntity("feedback", "${f.trackId}@${f.atMs}", feedbackJson(f.trackId, f.value, f.context, f.atMs), f.atMs)) }
+        container.db.user().allListeningEvents().forEach { e ->
+            dao.put(SyncChangeEntity("listening", "${e.trackId}@${e.startedAtMs}", listeningJson(e.trackId, e.startedAtMs, e.listenedMs, e.durationMs, e.skippedByUser), e.startedAtMs))
+        }
         prefs.edit().putBoolean("seeded", true).apply()
     }
 
@@ -203,6 +215,8 @@ class HubSync(private val context: Context, private val container: AppContainer)
     companion object {
         fun metaJson(title: String?, artist: String?, album: String?, year: Int?, mbid: String?) =
             JSONObject().put("title", title ?: "").put("artist", artist ?: "").put("album", album ?: "").put("year", year ?: 0).put("mbid", mbid ?: "").toString()
+        fun listeningJson(trackId: String, startedAtMs: Long, listenedMs: Long, durationMs: Long, skipped: Boolean) =
+            JSONObject().put("trackId", trackId).put("startedAtMs", startedAtMs).put("listenedMs", listenedMs).put("durationMs", durationMs).put("skipped", skipped).toString()
         fun feedbackJson(trackId: String, value: Int, context: String?, atMs: Long) =
             JSONObject().put("trackId", trackId).put("value", value).put("context", context ?: "").put("atMs", atMs).toString()
     }

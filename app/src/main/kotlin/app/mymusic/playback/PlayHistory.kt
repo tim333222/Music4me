@@ -64,6 +64,8 @@ class PlayHistory(private val container: AppContainer, private val player: Playe
         container.appScope.launch {
             container.db.user().insertListeningEvent(event)
             container.brain.tasteChanged()
+            // Home sync: the Mac (and every other device) learns what you listened to.
+            container.hubSync.record("listening", "$id@$started", app.mymusic.sync.HubSync.listeningJson(id, started, listened, durationMs, skipped))
             // Queued: also counts listens made offline (e.g. in the car) once the server is back.
             if (fullListen && container.prefs.scrobble) container.outbox.scrobble(id, started)
         }
