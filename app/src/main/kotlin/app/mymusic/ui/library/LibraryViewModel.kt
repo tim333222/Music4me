@@ -1,3 +1,5 @@
+@file:androidx.annotation.OptIn(androidx.media3.common.util.UnstableApi::class)
+
 package app.mymusic.ui.library
 
 import app.mymusic.sync.HubSyncWorker
