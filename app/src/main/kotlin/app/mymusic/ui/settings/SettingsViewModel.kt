@@ -212,7 +212,6 @@ class SettingsViewModel(private val app: Application) : AndroidViewModel(app) {
         settings.clearSyncState()
         settings.forgetServer()
         settings.saveHub(null) // also forget the hub: a full reset starts at the hub setup again
-        settings.saveHub(null) // the app asks for the hub again
         container.brain.catalogChanged()
         "Alle Daten auf diesem Gerät gelöscht – deine Musik und Daten auf dem NAS bleiben"
     }
