@@ -205,13 +205,21 @@ class LocalIntentParser(
             Triple(arrayOf("k-pop", "kpop", "koreanisch", "korean"), null, "ko"),
             Triple(arrayOf("j-pop", "jpop", "japanisch", "japanese", "anime"), null, "ja"),
         )
+        // "nichts Englisches", "ohne deutsche Songs", "no german" → leave a language out (checked before the positive forms).
+        val negLang = Regex("${WB}(ohne|kein|keine|keinen|nichts|nicht|no|without|außer|ausser)\\s+(auf\\s+)?(\\p{L}+)").findAll(lower)
+            .mapNotNull { m -> m.groupValues[3].let { w -> when {
+                w.startsWith("englisch") || w == "english" -> "en"; w.startsWith("deutsch") || w == "german" -> "de"
+                w.startsWith("französisch") || w.startsWith("franzoesisch") || w == "french" -> "fr"; w.startsWith("spanisch") || w == "spanish" -> "es"
+                w.startsWith("italienisch") || w == "italian" -> "it"; else -> null } } }.toSet()
         val compound = compounds.firstOrNull { (words, _, _) -> has(*words) }
         compound?.second?.let { g -> if (genres.keys.none { GenreVocabulary.matches(g, it) || it == g }) genres = genres + (g to 1.0) }
-        val language = compound?.third ?: when {
+        val languageRaw = compound?.third ?: when {
             has("deutschsprachig", "auf deutsch", "deutsche musik", "deutsche lieder", "deutsche songs", "deutsche hits", "german") || hasWord("deutsch", "deutsche") -> "de"
             has("englischsprachig", "auf englisch", "english") || hasWord("englisch", "englische") -> "en"
             else -> null
         }
+        val language = languageRaw?.takeIf { it !in negLang }
+        if (negLang.isNotEmpty()) notes += "Ohne " + negLang.joinToString { LanguageGuess.label(it) } + "e Titel"
         if (language != null) {
             notes += "Sprache: ${LanguageGuess.label(language)} – geschätzt aus Titeln, Genres und Künstlern, weil Dateien selten eine Sprache angeben"
             if (titleOverride == null) titleOverride = when {
@@ -221,6 +229,44 @@ class LocalIntentParser(
                 else -> "Musik: ${LanguageGuess.label(language)}"
             }
         }
+        // ---- Larger vocabulary: moods, times of day, weather, activities (also Swiss German), tolerant to typos.
+        val words = tokens.map { it.lower }
+        fun hasFuzzy(vararg w: String): Boolean = has(*w) || w.any { target -> target.length >= 6 && !target.contains(' ') &&
+            words.any { it.length >= 5 && TextNormalizer.editDistance(it, target, 1) <= 1 } }
+        data class Concept(val words: Array<String>, val energy: EnergyPreference? = null, val curve: EnergyCurve? = null,
+                           val familiar: Double? = null, val title: String? = null)
+        val lexicon = listOf(
+            Concept(arrayOf("aufwachen", "guten morgen", "frühstück", "zmorge", "morgens", "morning", "wake up", "breakfast"), EnergyPreference.NONE, EnergyCurve.ASCENDING, 0.6, "Guten Morgen"),
+            Concept(arrayOf("feierabend", "nach der arbeit", "after work", "afterwork"), EnergyPreference.NONE, EnergyCurve.STEADY, 0.65, "Feierabend"),
+            Concept(arrayOf("abends", "am abend", "abendstimmung", "evening", "znacht", "sonnenuntergang", "sunset", "golden hour"), EnergyPreference.LOW, EnergyCurve.STEADY, null, "Abendstimmung"),
+            Concept(arrayOf("mitternacht", "spät nachts", "late night", "midnight", "nachts", "night drive"), EnergyPreference.LOW, EnergyCurve.STEADY, null, "Late Night"),
+            Concept(arrayOf("regen", "regnerisch", "regentag", "rainy", "rain", "grau", "herbst", "autumn", "nebel"), EnergyPreference.LOW, EnergyCurve.STEADY, null, "Regentag"),
+            Concept(arrayOf("winter", "schnee", "kalt", "kamin", "cozy", "gemütlich", "gmüetlich", "kuschelig", "hygge"), EnergyPreference.LOW, EnergyCurve.STEADY, 0.6, "Gemütlich"),
+            Concept(arrayOf("frühling", "spring", "frisch in den tag", "aufbruch"), EnergyPreference.HIGH, EnergyCurve.ASCENDING, null, "Frühling"),
+            Concept(arrayOf("joggen", "laufen gehen", "rennen", "running", "jogging", "velo", "radfahren", "biken", "cycling", "spinning"), EnergyPreference.HIGH, EnergyCurve.ASCENDING, null, "Laufen"),
+            Concept(arrayOf("wandern", "hiking", "spaziergang", "spazieren", "walk", "natur"), EnergyPreference.NONE, EnergyCurve.STEADY, null, "Unterwegs"),
+            Concept(arrayOf("yoga", "meditation", "meditieren", "achtsam", "atmen", "spa", "badewanne", "sauna", "massage"), EnergyPreference.LOW, EnergyCurve.DESCENDING, null, "Zur Ruhe kommen"),
+            Concept(arrayOf("zocken", "gaming", "gamen", "game", "zocke"), EnergyPreference.HIGH, EnergyCurve.STEADY, null, "Gaming"),
+            Concept(arrayOf("lesen", "reading", "buch", "bibliothek", "schreiben", "programmieren", "coden", "coding", "hausaufgaben"), EnergyPreference.LOW, EnergyCurve.STEADY, null, "Konzentriert"),
+            Concept(arrayOf("chillen", "chille", "chill", "entspannen", "entspannt", "relax", "abschalten", "abschalte", "runterkommen", "lofi", "lo-fi"), EnergyPreference.LOW, EnergyCurve.STEADY, null, "Chill"),
+            Concept(arrayOf("motivation", "motiviert", "pushen", "pump", "power", "energie", "hype", "aufdrehen", "gas geben"), EnergyPreference.HIGH, EnergyCurve.ASCENDING, null, "Power"),
+            Concept(arrayOf("wütend", "wuetend", "wut", "aggressiv", "frust", "angry", "rage"), EnergyPreference.HIGH, EnergyCurve.STEADY, null, "Dampf ablassen"),
+            Concept(arrayOf("glücklich", "gute laune", "happy", "fröhlich", "froh", "sonnig", "feelgood", "feel good"), EnergyPreference.HIGH, EnergyCurve.STEADY, 0.6, "Gute Laune"),
+            Concept(arrayOf("einsam", "sehnsucht", "nachdenklich", "melancholie", "verträumt", "dreamy", "lonely"), EnergyPreference.LOW, EnergyCurve.STEADY, null, "Nachdenklich"),
+            Concept(arrayOf("episch", "epic", "gänsehaut", "hymne", "hymnen", "stadion", "anthem"), EnergyPreference.HIGH, EnergyCurve.ASCENDING, 0.7, "Gänsehaut"),
+            Concept(arrayOf("fiire", "fiiren", "usgang", "ausgang", "clubbing", "tanzen", "dance floor", "tanzfläche"), EnergyPreference.HIGH, EnergyCurve.ASCENDING, 0.6, "Tanzen"),
+            Concept(arrayOf("roadtrip", "autobahn", "lange fahrt", "pendeln", "zugfahrt", "flug", "reise", "unterwegs sein"), EnergyPreference.NONE, EnergyCurve.STEADY, 0.6, "Auf Reisen"),
+        )
+        val hit = lexicon.firstOrNull { c -> hasFuzzy(*c.words) }
+        if (hit != null) {
+            if (energyPref == EnergyPreference.NONE && hit.energy != null && hit.energy != EnergyPreference.NONE) energyPref = hit.energy
+            if (curve == EnergyCurve.NONE && hit.curve != null) curve = hit.curve
+            hit.familiar?.let { familiarity = maxOf(familiarity, it) }
+            if (titleOverride == null) titleOverride = hit.title
+        }
+        val excludedGenres = negatedGenres.get().toSet()
+        if (excludedGenres.isNotEmpty()) notes += "Ohne: " + excludedGenres.joinToString()
+
         if (preferPopular) notes += "Bevorzugt, was in deiner Bibliothek beliebt ist"
         if (energyPref != EnergyPreference.NONE || curve == EnergyCurve.ASCENDING || curve == EnergyCurve.DESCENDING)
             notes += "Energie wird aus BPM bzw. gemessener Energie beurteilt, wenn vorhanden – sonst aus Hörverhalten und Genre"
@@ -274,7 +320,8 @@ class LocalIntentParser(
 
         val understoodSomething = artists.isNotEmpty() || genres.isNotEmpty() || years != null || duration != null ||
             mode != MixMode.GENERAL || moodWords.isNotEmpty() || excludeWindow != null || curve != EnergyCurve.NONE || wantsFamiliar || wantsDiscovery ||
-            keywords.isNotEmpty() || preferPopular || titleOverride != null || energyPref != EnergyPreference.NONE || language != null
+            keywords.isNotEmpty() || preferPopular || titleOverride != null || energyPref != EnergyPreference.NONE || language != null ||
+            negLang.isNotEmpty() || negatedGenres.get().isNotEmpty()
         if (!understoodSomething) {
             // Free text: maybe it's a song title ("Wake Me Up") → radio from that song.
             titleMatch(text)?.let { hit ->
@@ -310,6 +357,7 @@ class LocalIntentParser(
             excludeTrackIds = if (mode == MixMode.REMIXES && current != null) setOf(current.id) else emptySet(),
             randomSeed = ctx.nowMs / 60_000,
             keywords = keywords, preferPopular = preferPopular, language = language,
+            excludeGenres = negatedGenres.get().toSet(), excludeLanguages = negLang,
         )
         return IntentResult(IntentKind.PLAYLIST, spec, notes.distinct())
     }
@@ -325,10 +373,14 @@ class LocalIntentParser(
         return pool.minWithOrNull(compareBy<CatalogTrack> { it.versionTags.size }.thenByDescending { it.serverPlayCount ?: 0 }.thenBy { it.id })
     }
 
+    /** Genres the user asked to leave out ("ohne Trap"), collected by [scanEntities]. */
+    private val negatedGenres = ThreadLocal.withInitial { mutableListOf<String>() }
+
     private fun scanEntities(tokens: List<Token>): Triple<List<CanonicalArtist>, List<CanonicalArtist>, List<String>> {
         val found = mutableListOf<CanonicalArtist>()
         val excluded = mutableListOf<CanonicalArtist>()
         val genres = mutableListOf<String>()
+        val noGenres = negatedGenres.get().apply { clear() }
         var i = 0
         while (i < tokens.size) {
             var matched = 0
@@ -338,8 +390,10 @@ class LocalIntentParser(
                 val key = TextNormalizer.matchKey(slice.joinToString(" ") { it.raw })
                 val genreKey = GenreVocabulary.synonyms[key] ?: key
                 val precededByBy = i > 0 && tokens[i - 1].lower == "by"
-                if (key in genreKeys && !precededByBy && n <= 3) {
-                    genres += genreKey; matched = n; break
+                if ((key in genreKeys || key in GenreVocabulary.families || key in GenreVocabulary.synonyms) && !precededByBy && n <= 3) {
+                    val negated = (maxOf(0, i - 2) until i).any { tokens[it].lower in negators }
+                    if (negated) noGenres += genreKey else genres += genreKey
+                    matched = n; break
                 }
                 val a = artistByKey[key]
                 if (a != null && !(n == 1 && slice[0].lower in stop)) {

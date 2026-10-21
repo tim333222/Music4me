@@ -27,17 +27,10 @@ import coil3.request.crossfade
  * stable ("cover-ID-SIZE"), so covers come from the disk cache next time — also offline.
  */
 @Composable
-fun Cover(coverArt: String?, modifier: Modifier = Modifier, size: Int = 300, shape: Shape = MaterialTheme.shapes.small) {
+fun Cover(coverArt: String?, modifier: Modifier = Modifier, size: Int = 300, shape: Shape = MaterialTheme.shapes.small, title: String? = null) {
     val context = LocalContext.current
     val container = remember { (context.applicationContext as MyMusicApp).container }
-    val placeholder = @Composable {
-        Box(
-            Modifier.fillMaxSize().background(
-                Brush.linearGradient(listOf(MaterialTheme.colorScheme.primaryContainer, MaterialTheme.colorScheme.secondaryContainer))
-            ),
-            contentAlignment = Alignment.Center,
-        ) { Icon(AppIcons.Note, null, tint = MaterialTheme.colorScheme.onPrimaryContainer, modifier = Modifier.size(28.dp)) }
-    }
+    val placeholder = @Composable { GeneratedCover(title) }
     Box(modifier.clip(shape)) {
         if (coverArt == null) { placeholder(); return@Box }
         val request = remember(coverArt, size) {
@@ -60,4 +53,36 @@ fun Cover(coverArt: String?, modifier: Modifier = Modifier, size: Int = 300, sha
 val LocalCoverOverrides = androidx.compose.runtime.compositionLocalOf<Map<String, String>> { emptyMap() }
 
 @Composable
-fun albumCover(albumId: String?, coverArt: String?): String? = albumId?.let { LocalCoverOverrides.current[it] } ?: coverArt
+fun albumCover(albumId: String?, coverArt: String?): String? {
+    val override = albumId?.let { LocalCoverOverrides.current[it] }
+    if (override != null) return override
+    return if (albumId != null && albumId in LocalMissingCovers.current) null else coverArt
+}
+
+/** Albums whose server cover is only Navidrome's placeholder — shown with MusicBrainz or a generated cover instead. */
+val LocalMissingCovers = androidx.compose.runtime.compositionLocalOf<Set<String>> { emptySet() }
+
+private val coverPalette = listOf(
+    androidx.compose.ui.graphics.Color(0xFF5B3CC4) to androidx.compose.ui.graphics.Color(0xFFE13300),
+    androidx.compose.ui.graphics.Color(0xFF1E3264) to androidx.compose.ui.graphics.Color(0xFF509BF5),
+    androidx.compose.ui.graphics.Color(0xFF148A08) to androidx.compose.ui.graphics.Color(0xFF1E3264),
+    androidx.compose.ui.graphics.Color(0xFFDC148C) to androidx.compose.ui.graphics.Color(0xFF8D67AB),
+    androidx.compose.ui.graphics.Color(0xFFBA5D07) to androidx.compose.ui.graphics.Color(0xFFDC148C),
+    androidx.compose.ui.graphics.Color(0xFF477D95) to androidx.compose.ui.graphics.Color(0xFF148A08),
+    androidx.compose.ui.graphics.Color(0xFFB8336A) to androidx.compose.ui.graphics.Color(0xFFFFB45C),
+    androidx.compose.ui.graphics.Color(0xFF27856A) to androidx.compose.ui.graphics.Color(0xFF5B3CC4),
+)
+
+/** A colourful cover with the initials of the album — always the same for the same name. */
+@Composable
+fun GeneratedCover(title: String?) {
+    val (from, to) = coverPalette[((title ?: "").hashCode() and 0x7fffffff) % coverPalette.size]
+    androidx.compose.foundation.layout.BoxWithConstraints(
+        Modifier.fillMaxSize().background(Brush.linearGradient(listOf(from, to))), contentAlignment = Alignment.Center,
+    ) {
+        val initials = title?.split(Regex("[^\\p{L}\\p{N}]+"))?.filter { it.isNotBlank() }?.take(2)?.joinToString("") { it.take(1).uppercase() }
+        if (initials.isNullOrEmpty()) Icon(AppIcons.Note, null, tint = androidx.compose.ui.graphics.Color.White, modifier = Modifier.size(maxWidth * 0.4f))
+        else androidx.compose.material3.Text(initials, color = androidx.compose.ui.graphics.Color.White, fontWeight = androidx.compose.ui.text.font.FontWeight.ExtraBold,
+            fontSize = with(androidx.compose.ui.platform.LocalDensity.current) { (maxWidth * 0.36f).toSp() })
+    }
+}

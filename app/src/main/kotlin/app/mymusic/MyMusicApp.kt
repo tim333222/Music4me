@@ -52,6 +52,11 @@ class AppContainer(private val context: Context) {
     val lyrics: app.mymusic.lyrics.LyricsRepository by lazy { app.mymusic.lyrics.LyricsRepository(context, this) }
     val backup: app.mymusic.backup.BackupManager by lazy { app.mymusic.backup.BackupManager(context, this) }
     val sleep = app.mymusic.playback.SleepTimer(appScope)
+
+    /** Albums whose server "cover" is just Navidrome's placeholder (found by the collection check). */
+    val missingCovers = kotlinx.coroutines.flow.MutableStateFlow<Set<String>>(emptySet())
+    private val missingFile = java.io.File(context.filesDir, "missing_covers.txt")
+    fun saveMissingCovers(ids: Set<String>) { missingCovers.value = ids; runCatching { missingFile.writeText(ids.joinToString("\n")) } }
     val outbox: app.mymusic.data.outbox.Outbox by lazy { app.mymusic.data.outbox.Outbox(context, this) }
     val podcasts: app.mymusic.podcast.PodcastRepository by lazy { app.mymusic.podcast.PodcastRepository(context, this) }
     val sources: app.mymusic.sources.SourceRegistry by lazy { app.mymusic.sources.SourceRegistry(this) }
@@ -74,6 +79,9 @@ class AppContainer(private val context: Context) {
     init {
         appScope.launch { settings.config.collect { cachedConfig = it } }
         appScope.launch { settings.prefs.collect { prefs = it } }
+        appScope.launch(kotlinx.coroutines.Dispatchers.IO) {
+            runCatching { missingCovers.value = missingFile.takeIf { it.exists() }?.readLines()?.filter { it.isNotBlank() }?.toSet() ?: emptySet() }
+        }
         appScope.launch { settings.aiKey.collect { aiKey = it } }
     }
 

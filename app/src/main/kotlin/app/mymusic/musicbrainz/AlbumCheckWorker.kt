@@ -87,6 +87,26 @@ class AlbumCheckWorker(context: Context, params: WorkerParameters) : CoroutineWo
         }
 
         try {
+            // 0) Which albums only have Navidrome's placeholder as cover? (identical image for many albums; fast, local)
+            if (System.currentTimeMillis() - container.settings.currentPrefs().coverAuditAtMs > 3 * DAY) {
+                setProgress(workDataOf(KEY_PHASE to "Cover", KEY_DONE to 0, KEY_TOTAL to albums.size))
+                val missing = CoverAudit.findPlaceholders(container, albums.map { it.id to it.coverArt })
+                container.saveMissingCovers(missing)
+                missing.chunked(500).forEach { checks.useMbCoverFor(it) }
+                container.settings.updatePrefs { it.copy(coverAuditAtMs = System.currentTimeMillis()) }
+            }
+            // 0b) Albums recognised earlier but without a cover: try the release group once.
+            if (!container.settings.currentPrefs().mbGroupCoversDone) {
+                for (row in checks.matchedWithoutCover()) {
+                    if (System.currentTimeMillis() - started > BUDGET) return continueLater(learned)
+                    val group = try { mb { api.releaseGroupOf(row.mbReleaseId!!) } } catch (e: MusicBrainz.Rejected) { null }
+                    group?.let { g -> runCatching { api.groupCover(g) }.getOrNull() }?.let { url ->
+                        checks.setCover(row.albumId, url)
+                        if (row.albumId in container.missingCovers.value) checks.setUseMbCover(row.albumId, true)
+                    }
+                }
+                container.settings.updatePrefs { it.copy(mbGroupCoversDone = true) }
+            }
             // 1) Albums: release, cover, track count — and the album artists' origin.
             val todo = albums.filter { it.id !in doneAlbums }
             for ((i, a) in todo.withIndex()) {
@@ -101,7 +121,8 @@ class AlbumCheckWorker(context: Context, params: WorkerParameters) : CoroutineWo
                     if (best?.level == ReleaseMatcher.Level.SURE) break
                 }
                 val c = best?.candidate
-                val cover = c?.let { runCatching { api.frontCover(it.id) }.getOrNull() } // Cover Art Archive: no rate limit
+                // Cover Art Archive (no rate limit): this edition, otherwise any edition of the album.
+                val cover = c?.let { runCatching { api.frontCover(it.id) ?: it.groupId?.let(api::groupCover) }.getOrNull() }
                 checks.upsert(AlbumCheckEntity(
                     albumId = a.id, mbReleaseId = c?.id, mbTitle = c?.title, mbArtist = c?.artistCredit,
                     mbYear = c?.year, mbTrackCount = c?.trackCount, coverUrl = cover,
@@ -109,6 +130,7 @@ class AlbumCheckWorker(context: Context, params: WorkerParameters) : CoroutineWo
                     score = best?.let { it.confidence + if (it.level == ReleaseMatcher.Level.SURE) 1.0 else 0.0 } ?: 0.0,
                     checkedAtMs = System.currentTimeMillis(),
                 ))
+                if (cover != null && a.id in container.missingCovers.value) checks.setUseMbCover(a.id, true)
                 c?.let { api.lastArtistIds[it.id] }?.forEach { (id, name) -> try { learnArtist(id, name) } catch (e: MusicBrainz.Rejected) { } }
                 api.lastArtistIds.clear()
             }

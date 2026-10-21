@@ -319,7 +319,7 @@ private fun AlbumsGrid(vm: LibraryViewModel, open: (String) -> Unit) {
 @Composable
 private fun AlbumCard(a: AlbumEntity, modifier: Modifier, onClick: () -> Unit) {
     Column(modifier.clickable(onClick = onClick)) {
-        Cover(app.mymusic.ui.components.albumCover(a.id, a.coverArt), Modifier.fillMaxWidth().aspectRatio(1f), size = 300, shape = MaterialTheme.shapes.medium)
+        Cover(app.mymusic.ui.components.albumCover(a.id, a.coverArt), Modifier.fillMaxWidth().aspectRatio(1f), size = 300, shape = MaterialTheme.shapes.medium, title = a.name)
         Spacer(Modifier.height(6.dp))
         Text(a.name, style = MaterialTheme.typography.titleSmall, maxLines = 2, overflow = TextOverflow.Ellipsis)
         Text(listOfNotNull(a.artistCredit, a.year?.toString()).joinToString(" · "), style = MaterialTheme.typography.bodySmall,
@@ -643,7 +643,7 @@ private fun TrackRow(
     val menu = app.mymusic.ui.components.LocalTrackMenu.current
     Row(Modifier.fillMaxWidth().combinedClickable(onClick = onClick, onLongClick = { menu?.track = t }).padding(start = 16.dp, end = 4.dp, top = 6.dp, bottom = 6.dp), verticalAlignment = Alignment.CenterVertically) {
         when {
-            cover -> Cover(t.coverArt, Modifier.size(46.dp), size = 128)
+            cover -> Cover(app.mymusic.ui.components.albumCover(t.albumId, t.coverArt), Modifier.size(46.dp), size = 128, title = t.albumTitle ?: t.title)
             else -> Text(number?.toString() ?: "–", style = MaterialTheme.typography.titleMedium, color = MaterialTheme.colorScheme.onSurfaceVariant,
                 modifier = Modifier.width(32.dp))
         }

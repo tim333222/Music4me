@@ -52,6 +52,10 @@ data class PlaylistSpec(
     val preferPopular: Boolean = false,
     /** "de" / "en": only tracks whose language is (estimated to be) that one. */
     val language: String? = null,
+    /** "ohne Trap", "kein Schlager": genres that must not appear. */
+    val excludeGenres: Set<String> = emptySet(),
+    /** "nichts Englisches": languages that must not appear. */
+    val excludeLanguages: Set<String> = emptySet(),
     val genreBoosts: Map<String, Double> = emptyMap(),
     val randomSeed: Long = 0,
 )

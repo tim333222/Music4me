@@ -130,6 +130,8 @@ class PlaylistEngine(
             if (spec.requireVersionTags.isNotEmpty() && t.versionTags.none { it in spec.requireVersionTags } && t.remixerArtistIds.isEmpty()) return@filter false
             if (spec.baseTitleKey != null && t.baseTitleKey != spec.baseTitleKey) return@filter false
             if (spec.language != null && catalog.languageOf(t) != spec.language) return@filter false
+            if (spec.excludeLanguages.isNotEmpty() && catalog.languageOf(t) in spec.excludeLanguages) return@filter false
+            if (spec.excludeGenres.isNotEmpty() && t.genres.any { g -> spec.excludeGenres.any { x -> x == g || GenreVocabulary.matches(x, g) } }) return@filter false
             if (spec.keywords.isNotEmpty()) {
                 val hay = TextNormalizer.matchKey(t.title + " " + (t.albumTitle ?: "")) + " " + t.genres.joinToString(" ")
                 if (spec.keywords.none { k -> hay.contains(TextNormalizer.matchKey(k)) }) return@filter false
@@ -469,6 +471,8 @@ class PlaylistEngine(
         if (spec.keywords.isNotEmpty()) add("Stichworte in Titel, Album oder Genre: ${spec.keywords.joinToString()}")
         if (spec.preferPopular) add("Bevorzugt, was in deiner Bibliothek beliebt ist")
         spec.language?.let { add("Sprache: ${LanguageGuess.label(it)} (geschätzt aus Titeln, Genres und Künstlern)") }
+        if (spec.excludeGenres.isNotEmpty()) add("Ohne: ${spec.excludeGenres.joinToString()}")
+        if (spec.excludeLanguages.isNotEmpty()) add("Ohne ${spec.excludeLanguages.joinToString { LanguageGuess.label(it) }}e Titel")
         val boosted = spec.artistBoosts.filterValues { it > 1.0 }.keys
         if (boosted.isNotEmpty()) add("Bevorzugt: ${boosted.joinToString { artistName(it) }}")
         if (spec.pinnedTrackIds.isNotEmpty()) add("${spec.pinnedTrackIds.size} angepinnte(r) Titel behalten")

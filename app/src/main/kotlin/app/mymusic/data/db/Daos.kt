@@ -365,6 +365,15 @@ interface AlbumCheckDao {
     @Query("SELECT * FROM album_check")
     fun all(): Flow<List<AlbumCheckEntity>>
 
+    @Query("UPDATE album_check SET useMbCover = 1 WHERE coverUrl IS NOT NULL AND albumId IN (:ids)")
+    suspend fun useMbCoverFor(ids: List<String>)
+
+    @Query("SELECT * FROM album_check WHERE mbReleaseId IS NOT NULL AND coverUrl IS NULL")
+    suspend fun matchedWithoutCover(): List<AlbumCheckEntity>
+
+    @Query("UPDATE album_check SET coverUrl = :url WHERE albumId = :albumId")
+    suspend fun setCover(albumId: String, url: String)
+
     @Query("DELETE FROM album_check WHERE mbReleaseId IS NULL")
     suspend fun clearUnmatched()
 
@@ -462,6 +471,7 @@ interface PodcastDao {
 }
 
 data class NameCountry(val nameKey: String, val country: String)
+data class ArtistKnowledge(val nameKey: String, val country: String?, val tags: String?)
 
 @Dao
 interface ArtistInfoDao {
@@ -473,6 +483,9 @@ interface ArtistInfoDao {
 
     @Query("SELECT nameKey FROM artist_info WHERE checkedAtMs > :since")
     suspend fun knownSince(since: Long): List<String>
+
+    @Query("SELECT nameKey, country, tags FROM artist_info")
+    suspend fun knowledge(): List<ArtistKnowledge>
 
     @Query("SELECT COUNT(*) FROM artist_info WHERE country IS NOT NULL")
     fun knownCount(): Flow<Int>

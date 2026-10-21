@@ -332,6 +332,31 @@ class IntentParserTest {
     }
 
     @Test
+    fun negationsAndBigVocabulary() {
+        // "ohne" turns a genre into an exclusion instead of a wish
+        val noHouse = spec("Elektronisch aber ohne House")
+        assertTrue("house" in noHouse.excludeGenres, "excluded: ${noHouse.excludeGenres}")
+        assertTrue(engine.generate(noHouse).trackIds.none { id -> catalog.byId[id]!!.genres.contains("house") }, "no house in the mix")
+        assertTrue(spec("Kein House bitte").genreWeights.keys.none { it == "house" }, "a negated genre is never a wish")
+        // languages can be left out too
+        assertEquals(setOf("en"), spec("Etwas Ruhiges, nichts Englisches").excludeLanguages)
+        assertNull(spec("ohne englisch").language, "a negated language is not the requested one")
+        // moods, times of day, activities — also Swiss German and with typos
+        assertEquals("Regentag", spec("Musik für einen Regentag").title)
+        assertEquals(EnergyPreference.LOW, spec("zum Chille am Abig").energyPreference)
+        assertEquals(EnergyPreference.HIGH, spec("Joggen gehen").energyPreference)
+        assertEquals(EnergyCurve.ASCENDING, spec("Motivation fürs Gym").energyCurve)
+        assertEquals("Gemütlich", spec("öppis gmüetlichs").title)
+        assertEquals("Feierabend", spec("Feierabnd").title, "typo tolerant")
+    }
+
+    @Test
+    fun songsWithoutGenreGetTheirArtistsGenre() {
+        assertEquals(setOf("hiphop"), Catalog.genresFromTags(listOf("german hip hop", "rap", "male vocalists")).let { g -> g.filter { it == "hiphop" }.toSet() })
+        assertTrue(Catalog.genresFromTags(listOf("seen live", "german")).isEmpty(), "non-genre tags are ignored")
+    }
+
+    @Test
     fun smarterFreeTextAndComparisons() {
         spec("Etwas wie Kite Runner, aber ruhiger").let {
             assertEquals(MixMode.ARTIST_RADIO, it.mode); assertEquals(listOf(id("Kite Runner")), it.seedArtistIds); assertEquals(EnergyPreference.LOW, it.energyPreference)

@@ -133,10 +133,12 @@ private fun MainUi() {
 
     val coverOverrides by library.coverOverrides.collectAsStateWithLifecycle()
     val trackMenu = remember { app.mymusic.ui.components.TrackMenuState() }
+    val missingCovers by (androidx.compose.ui.platform.LocalContext.current.applicationContext as MyMusicApp).container.missingCovers.collectAsStateWithLifecycle()
     androidx.compose.runtime.CompositionLocalProvider(
         app.mymusic.ui.components.LocalTrackActions provides trackActions,
         app.mymusic.ui.components.LocalCoverOverrides provides coverOverrides,
         app.mymusic.ui.components.LocalTrackMenu provides trackMenu,
+        app.mymusic.ui.components.LocalMissingCovers provides missingCovers,
     ) {
     app.mymusic.ui.components.TrackMenuSheet()
     Surface(Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {

@@ -96,6 +96,8 @@ object GenreEnergy {
 }
 
 class Catalog(tracks: List<CatalogTrack>, artistCountry: Map<String, String> = emptyMap()) {
+    /** Country of origin per artist ID (kept so derived catalogs can carry it along). */
+    val artistCountryById: Map<String, String> = artistCountry
     val tracks: List<CatalogTrack> = tracks
     val byId: Map<String, CatalogTrack> = tracks.associateBy { it.id }
     val byArtist: Map<String, List<CatalogTrack>> = HashMap<String, MutableList<CatalogTrack>>().also { m ->
@@ -200,7 +202,37 @@ class Catalog(tracks: List<CatalogTrack>, artistCountry: Map<String, String> = e
 
     companion object {
         /** [artistCountries]: ISO country per artist name key (from MusicBrainz), used for language estimates. */
-        fun from(raw: List<RawTrack>, resolution: Resolution, availableIds: Set<String>? = null, artistCountries: Map<String, String> = emptyMap()): Catalog = Catalog(raw.map { r ->
+        /** Every genre word the vocabulary knows (families, members, synonyms). */
+        private val knownGenreKeys: Set<String> by lazy {
+            GenreVocabulary.families.keys + GenreVocabulary.families.values.flatten() + GenreVocabulary.synonyms.keys + GenreVocabulary.synonyms.values
+        }
+
+        /** MusicBrainz tags of an artist → genre keys we understand ("german hip hop" → germanhiphop/hiphop). */
+        fun genresFromTags(tags: List<String>): Set<String> = tags.asSequence()
+            .map { TextNormalizer.matchKey(it) }.filter { it.isNotEmpty() }
+            .mapNotNull { k -> GenreVocabulary.synonyms[k] ?: k.takeIf { it in knownGenreKeys } ?: knownGenreKeys.filter { it.length >= 4 && k.contains(it) }.maxByOrNull { it.length } }
+            .distinct().take(3).toSet()
+
+        /**
+         * [artistCountries] and [artistTags] come from MusicBrainz (by artist name key). Countries help estimate the
+         * language; tags give songs without genre information a genre (from their artist).
+         */
+        fun from(raw: List<RawTrack>, resolution: Resolution, availableIds: Set<String>? = null, artistCountries: Map<String, String> = emptyMap(),
+                 artistTags: Map<String, List<String>> = emptyMap()): Catalog = fromInternal(raw, resolution, availableIds, artistCountries, artistTags)
+
+        private fun fromInternal(raw: List<RawTrack>, resolution: Resolution, availableIds: Set<String>?, artistCountries: Map<String, String>,
+                                 artistTags: Map<String, List<String>>): Catalog {
+            val tagGenresByArtist: Map<String, Set<String>> = if (artistTags.isEmpty()) emptyMap() else resolution.artists.values.mapNotNull { a ->
+                (artistTags[a.matchKey] ?: artistTags[TextNormalizer.matchKey(a.displayName)])?.let { a.id to genresFromTags(it) }
+            }.filter { it.second.isNotEmpty() }.toMap()
+            val base = fromBase(raw, resolution, availableIds, artistCountries)
+            if (tagGenresByArtist.isEmpty()) return base
+            return Catalog(base.tracks.map { t ->
+                if (t.genres.isNotEmpty()) t else t.copy(genres = t.primaryArtistIds.flatMap { tagGenresByArtist[it] ?: emptySet() }.toSet())
+            }, base.artistCountryById)
+        }
+
+        private fun fromBase(raw: List<RawTrack>, resolution: Resolution, availableIds: Set<String>?, artistCountries: Map<String, String>): Catalog = Catalog(raw.map { r ->
             val ti = resolution.titles[r.serverId] ?: TitleParser.parse(r.title)
             CatalogTrack(
                 id = r.serverId, title = r.title, baseTitleKey = ti.baseKey, albumId = r.albumId,

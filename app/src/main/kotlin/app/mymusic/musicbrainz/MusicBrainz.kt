@@ -43,7 +43,8 @@ class MusicBrainz(base: OkHttpClient) {
             val ids = credits?.let { a -> (0 until a.length()).mapNotNull { i -> a.getJSONObject(i).optJSONObject("artist")?.let { ar -> ar.optString("id").takeIf { it.isNotEmpty() }?.let { it to ar.optString("name") } } } } ?: emptyList()
             lastArtistIds[r.optString("id")] = ids
             app.mymusic.core.meta.ReleaseCandidate(r.optString("id"), r.optString("title"), credit, names, r.optInt("score"),
-                r.optInt("track-count", -1).takeIf { it > 0 }, r.optString("date").take(4).toIntOrNull())
+                r.optInt("track-count", -1).takeIf { it > 0 }, r.optString("date").take(4).toIntOrNull(),
+                r.optJSONObject("release-group")?.optString("id")?.takeIf { it.isNotEmpty() })
         }
     }
 
@@ -87,6 +88,19 @@ class MusicBrainz(base: OkHttpClient) {
         val hasFront = (0 until images.length()).any { images.getJSONObject(it).optBoolean("front") }
         return if (hasFront) "https://coverartarchive.org/release/$releaseId/front-500" else null
     }
+
+    /** Front cover of the release group (any edition of the album) — many more albums have one there. */
+    fun groupCover(groupId: String): String? {
+        val json = get("https://coverartarchive.org/release-group/$groupId", allow404 = true) ?: return null
+        val images = json.optJSONArray("images") ?: return null
+        val hasFront = (0 until images.length()).any { images.getJSONObject(it).optBoolean("front") }
+        return if (hasFront) "https://coverartarchive.org/release-group/$groupId/front-500" else null
+    }
+
+    /** Release group of a release (one MusicBrainz request). */
+    fun releaseGroupOf(releaseId: String): String? =
+        get("https://musicbrainz.org/ws/2/release/$releaseId?fmt=json&inc=release-groups", allow404 = true)
+            ?.optJSONObject("release-group")?.optString("id")?.takeIf { it.isNotEmpty() }
 
     /** Artist details by MusicBrainz ID. */
     fun artist(mbid: String): ArtistInfo? = get("https://musicbrainz.org/ws/2/artist/$mbid?fmt=json&inc=tags", allow404 = true)?.let(::parseArtist)

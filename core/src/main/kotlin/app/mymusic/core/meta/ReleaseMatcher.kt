@@ -14,6 +14,8 @@ data class ReleaseCandidate(
     val score: Int = 100,
     val trackCount: Int? = null,
     val year: Int? = null,
+    /** The "release group" (all editions of an album) — the Cover Art Archive often has a cover there. */
+    val groupId: String? = null,
 )
 
 /**

@@ -1,5 +1,6 @@
 package app.mymusic.ui.smart
 
+import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.draw.clip
 import androidx.compose.foundation.combinedClickable
 import app.mymusic.ui.sources.externalResults
@@ -95,7 +96,8 @@ private val presetCards = listOf(
     PresetCard(SmartViewModel.Preset.FLOW, "Flow 60", "Eine Stunde ohne Brüche", Color(0xFF11998E), Color(0xFF38EF7D)),
 )
 
-private val djExamples = listOf("Überrasch mich", "Vergessene Lieblingssongs", "45 Minuten Workout", "Mehr wie das hier", "Ruhige Musik zum Einschlafen", "Euphorisches aus den 2010ern")
+private val djExamples = listOf("Deutschrap fürs Auto", "Chillen am Abend, ohne Rap", "Oldies mit Papa", "Gute Laune zum Putzen",
+    "Regentag", "Mehr wie das hier", "Überrasch mich", "Vergessene Lieblingssongs")
 
 @Composable
 fun HomeScreen(smart: SmartViewModel, currentTrackId: () -> String?, open: (String) -> Unit, onPlay: Play) {
@@ -168,7 +170,7 @@ fun HomeScreen(smart: SmartViewModel, currentTrackId: () -> String?, open: (Stri
                         keyboardOptions = KeyboardOptions(imeAction = ImeAction.Send),
                         keyboardActions = KeyboardActions(onSend = { submit(input) }),
                         shape = MaterialTheme.shapes.large,
-                        modifier = Modifier.fillMaxWidth(),
+                        modifier = Modifier.fillMaxWidth().onFocusChanged { if (it.isFocused && !busy) input = "" }, // tap → fresh start
                     )
                     message?.let { Text(it, color = MaterialTheme.colorScheme.primary, style = MaterialTheme.typography.bodyMedium, modifier = Modifier.padding(top = 8.dp)) }
                     LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.padding(top = 8.dp)) {
@@ -222,7 +224,7 @@ fun HomeScreen(smart: SmartViewModel, currentTrackId: () -> String?, open: (Stri
             LazyRow(contentPadding = PaddingValues(horizontal = 16.dp), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                 itemsIndexed(recent, key = { _, t -> t.id }) { i, t ->
                     Column(Modifier.width(128.dp).clickable { onPlay(recent, i, false) }) {
-                        Cover(t.coverArt, Modifier.size(128.dp), size = 300, shape = MaterialTheme.shapes.medium)
+                        Cover(app.mymusic.ui.components.albumCover(t.albumId, t.coverArt), Modifier.size(128.dp), size = 300, shape = MaterialTheme.shapes.medium, title = t.albumTitle ?: t.title)
                         Text(t.title, style = MaterialTheme.typography.titleSmall, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = 6.dp))
                         Text(t.artistCredit ?: "", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
                     }
@@ -264,7 +266,7 @@ private fun ArtistBubble(a: ArtistEntity, caption: String?, onClick: () -> Unit)
 @Composable
 private fun AlbumTile(a: AlbumEntity, onClick: () -> Unit) {
     Column(Modifier.width(140.dp).clickable(onClick = onClick)) {
-        Cover(app.mymusic.ui.components.albumCover(a.id, a.coverArt), Modifier.size(140.dp), size = 300, shape = MaterialTheme.shapes.medium)
+        Cover(app.mymusic.ui.components.albumCover(a.id, a.coverArt), Modifier.size(140.dp), size = 300, shape = MaterialTheme.shapes.medium, title = a.name)
         Text(a.name, style = MaterialTheme.typography.titleSmall, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = 6.dp))
         Text(a.artistCredit ?: "", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
     }
@@ -355,7 +357,7 @@ fun MixScreen(smart: SmartViewModel, onBack: () -> Unit, onPlay: Play) {
 fun SmartTrackRow(t: TrackEntity, reason: String?, onClick: () -> Unit) = app.mymusic.ui.components.SwipeToQueue(t) {
     val menu = app.mymusic.ui.components.LocalTrackMenu.current
     Row(Modifier.fillMaxWidth().combinedClickable(onClick = onClick, onLongClick = { menu?.track = t }).padding(start = 16.dp, end = 4.dp, top = 6.dp, bottom = 6.dp), verticalAlignment = Alignment.CenterVertically) {
-        Cover(t.coverArt, Modifier.size(48.dp), size = 128)
+        Cover(app.mymusic.ui.components.albumCover(t.albumId, t.coverArt), Modifier.size(48.dp), size = 128, title = t.albumTitle ?: t.title)
         Column(Modifier.weight(1f).padding(start = 12.dp)) {
             Text(t.title, style = MaterialTheme.typography.bodyLarge, maxLines = 1, overflow = TextOverflow.Ellipsis)
             Text(t.artistCredit ?: "", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
