@@ -341,6 +341,10 @@ class PlaylistEngine(
         t.artistIds.mapNotNull { spec.artistBoosts[it] }.maxOrNull()?.let { s *= it }
         t.genres.mapNotNull { spec.genreBoosts[it] }.maxOrNull()?.let { s *= it }
         if (taste.playedWithin(t.id, day)) s -= 0.3
+        if (spec.preferGenres.isNotEmpty() && t.genres.any { g -> spec.preferGenres.any { p -> p == g || GenreVocabulary.matches(p, g) } }) {
+            s += 0.45
+            reasons += "passt zur Stimmung"
+        }
         if (spec.preferPopular) {
             val plays = (t.serverPlayCount ?: 0) + taste.statsOf(t.id).plays * 2
             val pop = if (catalog.maxServerPlays > 0 || plays > 0) kotlin.math.ln(1.0 + plays) / kotlin.math.ln(2.0 + maxOf(catalog.maxServerPlays, plays)) else 0.0
@@ -472,6 +476,7 @@ class PlaylistEngine(
         if (spec.preferPopular) add("Bevorzugt, was in deiner Bibliothek beliebt ist")
         spec.language?.let { add("Sprache: ${LanguageGuess.label(it)} (geschätzt aus Titeln, Genres und Künstlern)") }
         if (spec.excludeGenres.isNotEmpty()) add("Ohne: ${spec.excludeGenres.joinToString()}")
+        if (spec.preferGenres.isNotEmpty()) add("Bevorzugt: ${spec.preferGenres.joinToString()}")
         if (spec.excludeLanguages.isNotEmpty()) add("Ohne ${spec.excludeLanguages.joinToString { LanguageGuess.label(it) }}e Titel")
         val boosted = spec.artistBoosts.filterValues { it > 1.0 }.keys
         if (boosted.isNotEmpty()) add("Bevorzugt: ${boosted.joinToString { artistName(it) }}")

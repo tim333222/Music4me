@@ -113,6 +113,7 @@ class LocalIntentParser(
 
         // ---- Concepts: eras, people, occasions. Mapped to constraints, adapted to *your* library. ------
         var keywords = emptySet<String>()
+        var preferGenres = emptySet<String>()
         var preferPopular = false
         var titleOverride: String? = null
         val thisYear = java.time.Instant.ofEpochMilli(ctx.nowMs).atZone(java.time.ZoneOffset.UTC).year
@@ -174,8 +175,10 @@ class LocalIntentParser(
                 energyPref = EnergyPreference.LOW
                 if (titleOverride == null) titleOverride = "Für schwere Tage"
             }
-            has("arbeit", "büro", "buero", "homeoffice", "lernen", "fokus", "konzentr", "study") || hasWord("work", "working") -> {
-                energyPref = EnergyPreference.LOW; curve = EnergyCurve.STEADY; variety = minOf(variety, 0.4)
+            has("arbeit", "büro", "buero", "homeoffice", "lernen", "fokus", "focus", "konzentr", "study") || hasWord("work", "working") -> {
+                // Calm and even, but varied — and instrumental styles favoured, not forced (one pianist must not fill the mix).
+                energyPref = EnergyPreference.LOW; curve = EnergyCurve.STEADY; variety = maxOf(variety, 0.6)
+                preferGenres = FOCUS_GENRES
                 if (titleOverride == null) titleOverride = "Fokus"
             }
             has("putzen", "aufräumen", "aufraeumen", "haushalt", "cleaning") -> {
@@ -357,7 +360,7 @@ class LocalIntentParser(
             excludeTrackIds = if (mode == MixMode.REMIXES && current != null) setOf(current.id) else emptySet(),
             randomSeed = ctx.nowMs / 60_000,
             keywords = keywords, preferPopular = preferPopular, language = language,
-            excludeGenres = negatedGenres.get().toSet(), excludeLanguages = negLang,
+            excludeGenres = negatedGenres.get().toSet(), excludeLanguages = negLang, preferGenres = preferGenres,
         )
         return IntentResult(IntentKind.PLAYLIST, spec, notes.distinct())
     }
@@ -506,5 +509,11 @@ class LocalIntentParser(
             else -> if (artists.isNotEmpty()) artists.joinToString(", ") { it.displayName } + "-Mix" else "Mix"
         }
         return (parts + subject).joinToString(" ").replaceFirstChar { it.uppercase() }
+    }
+
+    private companion object {
+        /** Styles that help concentration: favoured in focus mixes. */
+        val FOCUS_GENRES = setOf("lofi", "chillhop", "jazzhop", "ambient", "downtempo", "chillout", "instrumental", "idm", "postrock",
+            "soundtrack", "jazz", "electronic", "triphop")
     }
 }

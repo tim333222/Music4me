@@ -59,8 +59,38 @@ class OnDeviceLlm(private val model: File, private val scope: CoroutineScope, pr
     }
 
     override fun draftSpec(envelope: AiRequestEnvelope): AiSpecDraft {
-        val text = ask(LlmProvider.userMessage(envelope) + "\n\nAntworte nur mit dem JSON-Objekt. /no_think")
+        // The model on the phone has a limited window (~4000 tokens): a compact request with a fixed budget, and if it's
+        // still too long, a second, minimal try instead of giving up.
+        val text = try {
+            ask(compactMessage(envelope, MAX_CHARS))
+        } catch (e: Exception) {
+            if (e.message?.contains("too long", ignoreCase = true) == true || e.message?.contains("INVALID_ARGUMENT") == true)
+                ask(compactMessage(envelope.copy(artistHints = emptyList()), MAX_CHARS / 3))
+            else throw e
+        }
         return LlmProvider.parseDraft(text)
+    }
+
+    /** Request text within [maxChars]: artists that match the wish first, then the most present ones. */
+    private fun compactMessage(e: AiRequestEnvelope, maxChars: Int): String {
+        val wishKeys = e.requestText.lowercase().split(Regex("[^\\p{L}\\p{N}]+")).filter { it.length >= 3 }
+            .map { app.mymusic.core.text.TextNormalizer.matchKey(it) }
+        val (matching, others) = e.artistHints.partition { h -> val k = app.mymusic.core.text.TextNormalizer.matchKey(h); wishKeys.any { k.contains(it) } }
+        val head = buildString {
+            appendLine("Heute: ${e.today}")
+            appendLine("Bibliothek: ${e.librarySummary.take(maxChars / 4)}")
+            e.currentTrack?.let { appendLine("Gerade läuft: $it") }
+            if (e.mentionedArtists.isNotEmpty()) appendLine("Genannte Künstler: ${e.mentionedArtists.joinToString()}")
+        }
+        val tail = "\nWunsch: ${e.requestText}\nAntworte nur mit dem JSON-Objekt. /no_think"
+        val budget = maxChars - SYSTEM_LOCAL.length - head.length - tail.length
+        val artists = StringBuilder()
+        for (h in matching + others) {
+            if (artists.length + h.length + 2 > budget) break
+            if (artists.isNotEmpty()) artists.append("; ")
+            artists.append(h)
+        }
+        return head + (if (artists.isNotEmpty()) "Künstler (Genre, Sprache, Jahre): $artists" else "") + tail
     }
 
     /** One question, one answer — a fresh conversation each time, so requests never influence each other. */
@@ -75,8 +105,8 @@ class OnDeviceLlm(private val model: File, private val scope: CoroutineScope, pr
         idleJob?.cancel()
         val conversation = engine().createConversation(
             ConversationConfig(
-                systemInstruction = Contents.of(LlmProvider.SYSTEM),
-                maxOutputToken = 600,
+                systemInstruction = Contents.of(SYSTEM_LOCAL),
+                maxOutputToken = 500,
                 thinkingConfig = ThinkingConfig(false),
             )
         )
@@ -91,4 +121,25 @@ class OnDeviceLlm(private val model: File, private val scope: CoroutineScope, pr
     }
 
     val backend: String get() = backendName
+
+    companion object {
+        /** ~3 characters per token: stays well inside the model's window together with the answer. */
+        private const val MAX_CHARS = 7000
+
+        /** Short instructions with one example — small models follow these much more reliably. */
+        val SYSTEM_LOCAL = """
+            Du bist der DJ einer Musik-App und planst Playlists aus der Bibliothek des Nutzers.
+            Antworte NUR mit einem JSON-Objekt. Felder (alle optional):
+            title, mode (GENERAL|REDISCOVER|FORGOTTEN_GEMS|DEEP_CUTS|SURPRISE|FLOW), yearFrom, yearTo, durationMinutes,
+            energy (HIGH|LOW|NONE), curve (ASCENDING|DESCENDING|STEADY|NONE), familiarity (0..1), variety (0..1),
+            genres {"genre":1.0} nur wenn ein Genre ausdrücklich verlangt ist, preferGenres [] für Stimmungen,
+            suggestedArtists [] nur aus der Künstlerliste, keywords [], preferPopular (true/false),
+            explanation (ein kurzer deutscher Satz).
+            Regeln: Stimmungen und Tätigkeiten über energy, curve und preferGenres ausdrücken, nicht über harte genres.
+            Fokus/Lernen: energy LOW, curve STEADY, variety 0.6, preferGenres lofi, ambient, instrumental, downtempo.
+            Eltern: Musik ihrer Jugend (etwa 1965–1995), bekannt. Sprache und Genre der Künstler stehen in Klammern.
+            Beispiel – Wunsch: "Oldies mit Papa im Auto" →
+            {"title":"Mit Papa unterwegs","yearFrom":1965,"yearTo":1995,"familiarity":0.8,"curve":"STEADY","preferPopular":true,"explanation":"Bekannte Hits aus Papas Jugend für die Fahrt."}
+        """.trimIndent()
+    }
 }

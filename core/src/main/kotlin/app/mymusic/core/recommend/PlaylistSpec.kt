@@ -56,6 +56,8 @@ data class PlaylistSpec(
     val excludeGenres: Set<String> = emptySet(),
     /** "nichts Englisches": languages that must not appear. */
     val excludeLanguages: Set<String> = emptySet(),
+    /** Soft wish: these genres are favoured, others still allowed (unlike [genreWeights], which filters). */
+    val preferGenres: Set<String> = emptySet(),
     val genreBoosts: Map<String, Double> = emptyMap(),
     val randomSeed: Long = 0,
 )

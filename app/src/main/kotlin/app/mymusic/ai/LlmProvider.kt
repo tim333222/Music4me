@@ -113,6 +113,7 @@ class LlmProvider(
             energy = str("energy"), curve = str("curve"), mode = str("mode"),
             suggestedArtists = strings("suggestedArtists").take(25),
             keywords = strings("keywords").take(15),
+            preferGenres = strings("preferGenres").take(10),
             preferPopular = if (o.has("preferPopular")) o.optBoolean("preferPopular") else null,
             explanation = str("explanation"),
         )
@@ -139,6 +140,7 @@ class LlmProvider(
               "energy": "HIGH | LOW | NONE",
               "curve": "ASCENDING | DESCENDING | STEADY | NONE",
               "keywords": ["Wörter, die in Titel/Album vorkommen sollen, z. B. für Weihnachten"],
+              "preferGenres": ["Genres, die bevorzugt werden sollen, ohne andere auszuschließen – ideal für Stimmungen"],
               "preferPopular": true,
               "explanation": "ein kurzer deutscher Satz, wie du die Anfrage verstanden hast"
             }

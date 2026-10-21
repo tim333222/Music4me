@@ -351,6 +351,18 @@ class IntentParserTest {
     }
 
     @Test
+    fun focusIsCalmButVaried() {
+        val f = spec("Musik für Fokus")
+        assertEquals(EnergyPreference.LOW, f.energyPreference)
+        assertTrue(f.variety >= 0.6, "varied, not one artist")
+        assertTrue("lofi" in f.preferGenres && "ambient" in f.preferGenres, "instrumental styles favoured")
+        assertTrue(f.genreWeights.isEmpty(), "favoured, not forced: other calm music stays possible")
+        val mix = engine.generate(f)
+        val artists = mix.trackIds.flatMap { catalog.byId[it]!!.primaryArtistIds }.toSet()
+        assertTrue(mix.trackIds.isEmpty() || artists.size >= 2 || mix.trackIds.size <= 2, "more than one artist: $artists")
+    }
+
+    @Test
     fun songsWithoutGenreGetTheirArtistsGenre() {
         assertEquals(setOf("hiphop"), Catalog.genresFromTags(listOf("german hip hop", "rap", "male vocalists")).let { g -> g.filter { it == "hiphop" }.toSet() })
         assertTrue(Catalog.genresFromTags(listOf("seen live", "german")).isEmpty(), "non-genre tags are ignored")

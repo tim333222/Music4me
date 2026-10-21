@@ -42,6 +42,8 @@ data class AiSpecDraft(
     /** Artists the model thinks fit; only those that exist in the library are used (as a preference). */
     val suggestedArtists: List<String> = emptyList(),
     val keywords: List<String> = emptyList(),
+    /** Genres to favour without excluding others. */
+    val preferGenres: List<String> = emptyList(),
     val preferPopular: Boolean? = null,
     /** One short sentence for the user: how the request was understood. */
     val explanation: String? = null,
@@ -147,6 +149,7 @@ class AssistedIntentInterpreter(
             artistBoosts = base.artistBoosts + suggested.associate { it.id to 1.6 },
             keywords = (base.keywords + d.keywords.map { it.trim() }.filter { it.length >= 3 }).toSet(),
             preferPopular = d.preferPopular ?: base.preferPopular,
+            preferGenres = base.preferGenres + d.preferGenres.map { GenreVocabulary.key(it) }.map { GenreVocabulary.synonyms[it] ?: it }.filter { it.isNotEmpty() },
             targetDurationSec = d.durationMinutes?.takeIf { it in 1..1440 }?.times(60) ?: base.targetDurationSec,
             familiarity = d.familiarity?.coerceIn(0.0, 1.0) ?: base.familiarity,
             variety = d.variety?.coerceIn(0.0, 1.0) ?: base.variety,
