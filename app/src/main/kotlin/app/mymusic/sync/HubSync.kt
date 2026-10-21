@@ -168,49 +168,85 @@ class HubSync(private val context: Context, private val container: AppContainer)
         return "${clean(t.artistCredit)}/${clean(t.albumTitle)}/$nn${clean(t.title)}.${t.suffix ?: "mp3"}"
     }
 
+    /** Result of an upload stage: uploaded now, unavailable (neither on the phone nor on a server), not reached yet. */
+    data class UploadResult(val uploaded: Int, val unavailable: Int, val remaining: Int, val total: Int)
+
     /**
-     * Uploads every song the hub doesn't have yet, straight from the music server to the hub (nothing is stored on
-     * the phone). Resumes where it stopped; returns (uploaded, still missing).
+     * Uploads every song the hub doesn't have yet — straight from this phone's offline downloads (read piece by piece,
+     * no copy); only songs that aren't on the phone come from the old server, while it is still connected.
+     * Resumes where it stopped. Songs available nowhere are counted, never retried forever.
      */
-    suspend fun uploadMissing(budgetMs: Long, progress: suspend (Int, Int) -> Unit): Pair<Int, Int> = withContext(Dispatchers.IO) {
+    @androidx.annotation.OptIn(androidx.media3.common.util.UnstableApi::class)
+    suspend fun uploadMissing(budgetMs: Long, progress: suspend (Int, Int) -> Unit): UploadResult = withContext(Dispatchers.IO) {
         val h = container.settings.hub.first() ?: throw IOException("Kein Hub eingerichtet")
-        val config = container.config() ?: throw IOException("Kein Musikserver eingerichtet")
         val deleted = dao.deletedIds().toHashSet()
         val files = dao.files().filter { it.id !in deleted }
         val missing = ArrayList<TrackFile>()
         for (chunk in files.chunked(500)) {
-            val body = JSONObject().put("files", JSONArray().apply { chunk.forEach { put(JSONObject().put("path", relativePath(it)).put("size", it.sizeBytes ?: 0)) } })
+            // size 0 = "is it there?" — offline copies may differ in size from the server's file
+            val body = JSONObject().put("files", JSONArray().apply { chunk.forEach { put(JSONObject().put("path", relativePath(it)).put("size", 0)) } })
             val miss = http.newCall(req(h, "/api/v1/files/check").post(body.toString().toRequestBody(json)).build()).execute().use { r ->
+                if (r.code == 401) throw IOException("Kopplungsschlüssel stimmt nicht")
                 if (!r.isSuccessful) throw IOException("Hub antwortet mit HTTP ${r.code}")
                 JSONObject(r.body.string()).getJSONArray("missing").let { a -> (0 until a.length()).map { a.getString(it) }.toHashSet() }
             }
             missing += chunk.filter { relativePath(it) in miss }
         }
+        val cache = container.downloads.cache
+        val config = container.config()
         val started = System.currentTimeMillis()
-        var done = 0
-        val server = container.http(config)
+        var done = 0; var unavailable = 0; var reached = 0
         for (t in missing) {
             if (System.currentTimeMillis() - started > budgetMs) break
+            reached++
             progress(done, missing.size)
-            val src = container.requests(config).url("download", listOf("id" to t.id))
-            server.newCall(Request.Builder().url(src).build()).execute().use { r ->
-                if (!r.isSuccessful) return@use // e.g. no download right: skip this one
-                val length = r.body.contentLength()
+            val path = URLEncoder.encode(relativePath(t), "UTF-8").replace("+", "%20")
+            val key = AppContainer.trackUri(t.id).toString()
+            val cachedLength = androidx.media3.datasource.cache.ContentMetadata.getContentLength(cache.getContentMetadata(key))
+            val ok = if (cachedLength > 0 && cache.isCached(key, 0, cachedLength)) {
+                // 1) from the phone: read the offline copy straight out of the download store
                 val stream = object : RequestBody() {
                     override fun contentType() = "application/octet-stream".toMediaType()
-                    override fun contentLength() = length
-                    override fun writeTo(sink: BufferedSink) { sink.writeAll(r.body.source()) }
+                    override fun contentLength() = cachedLength
+                    override fun writeTo(sink: BufferedSink) {
+                        val source = androidx.media3.datasource.cache.CacheDataSource(cache, null)
+                        try {
+                            source.open(androidx.media3.datasource.DataSpec.Builder().setUri(key).setKey(key).build())
+                            val buf = ByteArray(64 * 1024)
+                            while (true) { val n = source.read(buf, 0, buf.size); if (n < 0) break; sink.write(buf, 0, n) }
+                        } finally { source.close() }
+                    }
                 }
-                val path = URLEncoder.encode(relativePath(t), "UTF-8").replace("+", "%20")
-                http.newCall(req(h, "/api/v1/files/content?path=$path").put(stream).build()).execute().use { up ->
-                    if (up.code == 401) throw IOException("Kopplungsschlüssel stimmt nicht")
-                    if (up.isSuccessful) done++
-                }
-            }
+                put(h, path, stream)
+            } else if (config != null) {
+                // 2) not on the phone: once more from the old server, while it is connected
+                runCatching {
+                    container.http(config).newCall(Request.Builder().url(container.requests(config).url("download", listOf("id" to t.id))).build()).execute().use { r ->
+                        if (!r.isSuccessful) false else {
+                            val length = r.body.contentLength()
+                            put(h, path, object : RequestBody() {
+                                override fun contentType() = "application/octet-stream".toMediaType()
+                                override fun contentLength() = length
+                                override fun writeTo(sink: BufferedSink) { sink.writeAll(r.body.source()) }
+                            })
+                        }
+                    }
+                }.getOrDefault(false)
+            } else false
+            if (ok) done++ else unavailable++
         }
         progress(done, missing.size)
-        done to (missing.size - done)
+        UploadResult(done, unavailable, missing.size - reached, missing.size).also {
+            setStatus("Musik-Upload: ${it.uploaded} hochgeladen" + (if (it.unavailable > 0) ", ${it.unavailable} nicht verfügbar" else "") +
+                (if (it.remaining > 0) ", ${it.remaining} folgen" else " – fertig ✓"))
+        }
     }
+
+    private fun put(h: ServerSettings.Hub, encodedPath: String, body: RequestBody): Boolean =
+        http.newCall(req(h, "/api/v1/files/content?path=$encodedPath").put(body).build()).execute().use { up ->
+            if (up.code == 401) throw IOException("Kopplungsschlüssel stimmt nicht")
+            up.isSuccessful
+        }
 
     companion object {
         fun metaJson(title: String?, artist: String?, album: String?, year: Int?, mbid: String?) =
@@ -244,8 +280,8 @@ class HubUploadWorker(context: Context, params: WorkerParameters) : CoroutineWor
     override suspend fun doWork(): Result {
         val sync = (applicationContext as MyMusicApp).container.hubSync
         return try {
-            val (_, left) = sync.uploadMissing(8 * 60_000L) { d, t -> setProgress(workDataOf("done" to d, "total" to t)) }
-            if (left > 0) start(applicationContext, append = true)
+            val r = sync.uploadMissing(8 * 60_000L) { d, t -> setProgress(workDataOf("done" to d, "total" to t)) }
+            if (r.remaining > 0) start(applicationContext, append = true) // time ran out: next stage continues
             Result.success()
         } catch (e: Exception) { Result.retry() }
     }
