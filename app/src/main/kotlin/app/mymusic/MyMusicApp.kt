@@ -73,6 +73,7 @@ class AppContainer(private val context: Context) {
     @Volatile private var aiKey: String? = null
 
     val localModel = app.mymusic.ai.LocalModel(context)
+    val hubSync: app.mymusic.sync.HubSync by lazy { app.mymusic.sync.HubSync(context, this) }
     private var onDevice: app.mymusic.ai.OnDeviceLlm? = null
 
     /** The model on the phone, if downloaded (started lazily, released when idle). */

@@ -83,6 +83,29 @@ fun SettingsScreen(onBack: () -> Unit, onEditServer: () -> Unit, onOpen: (String
     val pending by vm.pendingOps.collectAsStateWithLifecycle()
     val modelState by vm.modelState.collectAsStateWithLifecycle()
     val feedbackCount by vm.feedbackCount.collectAsStateWithLifecycle()
+    val hub by vm.hub.collectAsStateWithLifecycle()
+    val hubStatus by vm.hubStatus.collectAsStateWithLifecycle()
+    val hubPending by vm.hubPending.collectAsStateWithLifecycle()
+    val hubUpload by vm.hubUpload.collectAsStateWithLifecycle()
+    var hubDialog by remember { mutableStateOf(false) }
+    if (hubDialog) {
+        var url by remember { mutableStateOf(hub?.url ?: "") }
+        var key by remember { mutableStateOf(hub?.key ?: "") }
+        AlertDialog(
+            onDismissRequest = { hubDialog = false },
+            title = { Text("MyMusic Hub (NAS)") },
+            text = {
+                Column {
+                    Text("Adresse deines NAS (Port 8723) und der Kopplungsschlüssel aus dem Log des Hub-Containers.", style = MaterialTheme.typography.bodySmall)
+                    androidx.compose.material3.OutlinedTextField(url, { url = it }, singleLine = true, label = { Text("z. B. 192.168.1.20") }, modifier = Modifier.fillMaxWidth().padding(top = 8.dp))
+                    androidx.compose.material3.OutlinedTextField(key, { key = it }, singleLine = true, label = { Text("Kopplungsschlüssel") },
+                        visualTransformation = androidx.compose.ui.text.input.PasswordVisualTransformation(), modifier = Modifier.fillMaxWidth().padding(top = 8.dp))
+                }
+            },
+            confirmButton = { TextButton(onClick = { hubDialog = false; vm.saveHub(url, key) }, enabled = url.isNotBlank() && key.length >= 16) { Text("Speichern & testen") } },
+            dismissButton = { TextButton(onClick = { hubDialog = false }) { Text("Abbrechen") } },
+        )
+    }
 
     var choice by remember { mutableStateOf<ChoiceDialog?>(null) }
     var confirm by remember { mutableStateOf<ConfirmDialog?>(null) }
@@ -208,6 +231,21 @@ fun SettingsScreen(onBack: () -> Unit, onEditServer: () -> Unit, onOpen: (String
             }
             item { Action("Verbindung testen", "Prüft Erreichbarkeit und Fähigkeiten des Servers", onClick = { vm.testConnection() }) }
             item { Action("Zugangsdaten ändern", "Adresse, Benutzername oder Passwort", onClick = onEditServer) }
+
+            // ------------------------------------------------ home sync
+            item { Header("Heim-Sync (NAS)") }
+            item { Action("MyMusic Hub", hub?.url ?: "Nicht eingerichtet – tippen zum Verbinden") { hubDialog = true } }
+            if (hub != null) {
+                item {
+                    Action("Jetzt synchronisieren", (hubStatus ?: "Noch nicht synchronisiert") + if (hubPending > 0) " · $hubPending Änderungen warten" else "") { vm.hubSyncNow() }
+                }
+                item {
+                    val up = hubUpload
+                    Action("Musik auf den Hub hochladen", if (up != null) "Läuft: ${up.first} von ${up.second} Titeln" else
+                        "Lädt nur, was dem Hub fehlt – nur im WLAN, setzt nach Unterbrechungen fort") { vm.hubUploadMusic() }
+                }
+                item { Info("Was synchronisiert wird", "Korrigierte Angaben, 😊/🙁-Bewertungen und gelöschte Songs – automatisch im Heimnetz. Gelöschte Songs landen auf dem NAS 30 Tage im Papierkorb.") }
+            }
 
             // ------------------------------------------------ library
             item { Header("Bibliothek") }

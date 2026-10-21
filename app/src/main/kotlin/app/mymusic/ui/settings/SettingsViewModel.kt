@@ -1,5 +1,8 @@
 package app.mymusic.ui.settings
 
+import app.mymusic.data.settings.ServerSettings
+import app.mymusic.sync.HubUploadWorker
+import app.mymusic.sync.HubSyncWorker
 import android.app.Application
 import android.content.Intent
 import android.net.Uri
@@ -135,6 +138,28 @@ class SettingsViewModel(private val app: Application) : AndroidViewModel(app) {
 
     val feedbackCount: StateFlow<Int> = container.db.feedback().count().stateIn(viewModelScope, SharingStarted.Eagerly, 0)
     fun clearFeedback() = work("Bewertungen werden gelöscht …") { container.db.feedback().clear(); container.brain.tasteChanged(); "Bewertungen gelöscht – der DJ lernt neu" }
+
+    // ---- home sync with the MyMusic Hub
+    val hub = settings.hub.stateIn(viewModelScope, SharingStarted.Eagerly, null)
+    val hubStatus = container.hubSync.status
+    val hubPending: StateFlow<Int> = container.hubSync.pending.stateIn(viewModelScope, SharingStarted.Eagerly, 0)
+    val hubUpload: StateFlow<Pair<Int, Int>?> = androidx.work.WorkManager.getInstance(app).getWorkInfosForUniqueWorkFlow(HubUploadWorker.NAME)
+        .map { l -> l.firstOrNull { it.state == androidx.work.WorkInfo.State.RUNNING }?.let { it.progress.getInt("done", 0) to it.progress.getInt("total", 0) } }
+        .stateIn(viewModelScope, SharingStarted.Eagerly, null)
+
+    fun saveHub(url: String, key: String) = work("Hub wird geprüft …") {
+        val clean = url.trim().trimEnd('/').let { if (it.contains("://")) it else "http://$it" }.let { if (Regex(":\\d+$").containsMatchIn(it)) it else "$it:8723" }
+        val h = ServerSettings.Hub(clean, key.trim())
+        settings.saveHub(h)
+        HubSyncWorker.schedule(app)
+        container.hubSync.test(h)
+    }
+
+    fun hubSyncNow() = work("Synchronisiere mit dem Hub …") {
+        try { container.hubSync.syncNow() } catch (e: Exception) { "Sync fehlgeschlagen: ${e.message ?: e.javaClass.simpleName}" }
+    }
+
+    fun hubUploadMusic() { HubUploadWorker.start(app); message.value = "Musik wird auf den Hub geladen (nur im WLAN, läuft im Hintergrund weiter) …" }
 
     fun syncNow() { SyncWorker.start(app); message.value = "Bibliothek wird aktualisiert …" }
 

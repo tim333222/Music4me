@@ -59,4 +59,14 @@ class SyncTest {
         assertEquals(250, got); assertEquals(3, pages)
         assertEquals(0, hub.handle(SyncRequest("bad", 0, listOf(rec("", "x", "{}", 1), rec("c", "", "{}", 1)))).applied, "invalid records are ignored")
     }
+
+    @Test
+    fun deletingASongOnThePhoneReachesTheHub() {
+        val deleted = mutableListOf<String>()
+        val hub = SyncHub(InMemorySyncStore(), onApplied = { r -> if (r.collection == "file" && r.data == null) deleted += r.id })
+        hub.handle(SyncRequest("titan", 0, listOf(rec("file", "ABBA/Gold/Waterloo.mp3", null, 100))))
+        assertEquals(listOf("ABBA/Gold/Waterloo.mp3"), deleted)
+        hub.handle(SyncRequest("mac", 0, listOf(rec("file", "ABBA/Gold/Waterloo.mp3", null, 50))))
+        assertEquals(1, deleted.size, "an older, repeated deletion isn't applied twice")
+    }
 }

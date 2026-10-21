@@ -46,6 +46,19 @@ class MusicFiles(root: File) {
         return "stored"
     }
 
+    /** A song deleted on a device: moved to /data/papierkorb (kept 30 days), never destroyed right away. */
+    fun recycle(relative: String, trash: File): Boolean {
+        val f = resolve(relative)?.takeIf { it.isFile } ?: return false
+        val target = File(trash, System.currentTimeMillis().toString() + "_" + relative.replace('/', '_').take(180))
+        trash.mkdirs()
+        return runCatching { Files.move(f.toPath(), target.toPath(), StandardCopyOption.REPLACE_EXISTING); true }.getOrDefault(false)
+    }
+
+    /** Empties recycle-bin entries older than 30 days. */
+    fun purge(trash: File, maxAgeMs: Long = 30L * 86_400_000) {
+        trash.listFiles()?.filter { System.currentTimeMillis() - it.lastModified() > maxAgeMs }?.forEach { it.delete() }
+    }
+
     /** All files (path, size, last change), sorted — for devices to compare with what they have. */
     fun list(): List<Triple<String, Long, Long>> = root.walkTopDown()
         .filter { it.isFile && !it.name.startsWith(".") && it.extension.lowercase() in ALLOWED }

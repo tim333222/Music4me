@@ -108,7 +108,7 @@ fun MiniPlayer(vm: PlayerViewModel, onOpen: () -> Unit, modifier: Modifier = Mod
 }
 
 @Composable
-fun NowPlayingScreen(vm: PlayerViewModel, onClose: () -> Unit, onRadio: (String) -> Unit, onSaveFromTrack: (String, String) -> Unit) {
+fun NowPlayingScreen(vm: PlayerViewModel, onClose: () -> Unit, onEditInfo: (String) -> Unit = {}, onRadio: (String) -> Unit, onSaveFromTrack: (String, String) -> Unit) {
     BackHandler(onBack = onClose)
     val s by vm.state.collectAsStateWithLifecycle()
     var panel by rememberSaveable { mutableStateOf("") } // "" | "queue" | "lyrics"
@@ -192,6 +192,10 @@ fun NowPlayingScreen(vm: PlayerViewModel, onClose: () -> Unit, onRadio: (String)
                                     onClick = { menu = false; onRadio(id) })
                                 androidx.compose.material3.DropdownMenuItem(text = { Text("Als Playlist speichern") }, leadingIcon = { Icon(AppIcons.PlaylistAdd, null) },
                                     onClick = { menu = false; onSaveFromTrack(id, s.title ?: "") })
+                            }
+                            s.mediaId?.takeIf { !isEpisode && !it.startsWith("ext:") }?.let { id ->
+                                androidx.compose.material3.DropdownMenuItem(text = { Text("Angaben korrigieren") }, leadingIcon = { Icon(AppIcons.Settings, null) },
+                                    onClick = { menu = false; onEditInfo(id) })
                             }
                             androidx.compose.material3.DropdownMenuItem(text = { Text(if (sleepAt != null || sleepEnd) "Schlaftimer ändern" else "Schlaftimer") },
                                 leadingIcon = { Icon(AppIcons.Sleep, null) }, onClick = { menu = false; sleepDialog = true })

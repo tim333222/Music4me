@@ -47,14 +47,19 @@ interface SyncStore {
 }
 
 /** The hub's whole sync logic: apply what a device sends, return what it hasn't seen yet. */
-class SyncHub(private val store: SyncStore, private val pageSize: Int = 2000) {
+class SyncHub(
+    private val store: SyncStore,
+    private val pageSize: Int = 2000,
+    /** Called for every change that was taken over (e.g. the hub deletes a file when a "file" record is deleted). */
+    private val onApplied: (SyncRecord) -> Unit = {},
+) {
     @Synchronized
     fun handle(req: SyncRequest): SyncResponse = store.transaction {
         var applied = 0
         for (c in req.changes) {
             if (c.collection.isBlank() || c.id.isBlank() || c.collection.length > 64 || c.id.length > 512) continue
             val r = c.copy(deviceId = req.deviceId, seq = 0)
-            if (SyncRules.wins(r, store.get(r.collection, r.id))) { store.put(r); applied++ }
+            if (SyncRules.wins(r, store.get(r.collection, r.id))) { store.put(r); applied++; onApplied(r) }
         }
         val out = store.since(req.since, pageSize + 1)
         val page = out.take(pageSize)

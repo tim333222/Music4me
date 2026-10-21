@@ -226,6 +226,19 @@ class ServerSettings(private val context: Context) {
     fun unseal(stored: String): String? = runCatching { Crypto.decrypt(stored) }.getOrNull()
 
     /** WebDAV folder on your NAS where imports are stored. */
+    /** The MyMusic Hub on the NAS: address and pairing key (encrypted). */
+    data class Hub(val url: String, val key: String)
+
+    val hub: Flow<Hub?> = context.settings.data.map { p ->
+        val url = p[stringPreferencesKey("hub_url")] ?: return@map null
+        Hub(url, p[stringPreferencesKey("hub_key")]?.let { runCatching { Crypto.decrypt(it) }.getOrNull() }.orEmpty())
+    }
+
+    suspend fun saveHub(h: Hub?) = context.settings.edit { p ->
+        if (h == null) { p.remove(stringPreferencesKey("hub_url")); p.remove(stringPreferencesKey("hub_key")) }
+        else { p[stringPreferencesKey("hub_url")] = h.url.trim().trimEnd('/'); p[stringPreferencesKey("hub_key")] = Crypto.encrypt(h.key.trim()) }
+    }
+
     data class WebDav(val url: String, val user: String, val password: String)
 
     val webDav: Flow<WebDav?> = context.settings.data.map { p ->

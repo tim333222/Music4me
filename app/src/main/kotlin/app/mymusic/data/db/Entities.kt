@@ -288,3 +288,13 @@ data class TrackMetaEntity(
     val confidence: Double,
     val checkedAtMs: Long,
 )
+
+// ---------------------------------------------------------------- v10: home sync with the MyMusic Hub
+
+/** A local change waiting to go to the hub (newest per record; data null = deleted). */
+@Entity(tableName = "sync_change", primaryKeys = ["collection", "id"])
+data class SyncChangeEntity(val collection: String, val id: String, val data: String?, val updatedAt: Long)
+
+/** A song you deleted on this device: hidden here, and its file is removed on the NAS at the next sync. */
+@Entity(tableName = "deleted_track")
+data class DeletedTrackEntity(@PrimaryKey val trackId: String, val path: String?, val atMs: Long)

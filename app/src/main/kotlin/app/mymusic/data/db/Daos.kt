@@ -82,6 +82,9 @@ interface LibraryDao {
     @Query("SELECT * FROM track WHERE starred = 1 AND missing = 0 ORDER BY artistCredit COLLATE NOCASE, albumTitle COLLATE NOCASE, trackNumber")
     suspend fun starredTracksOnce(): List<TrackEntity>
 
+    @Query("UPDATE track SET missing = 1 WHERE id IN (SELECT trackId FROM deleted_track)")
+    suspend fun hideDeleted()
+
     @Query("SELECT starred FROM track WHERE id = :id")
     fun starred(id: String): Flow<Boolean?>
 
@@ -517,6 +520,9 @@ interface FeedbackDao {
     @Query("SELECT value FROM track_feedback WHERE trackId = :trackId AND ((:context IS NULL AND context IS NULL) OR context = :context) ORDER BY atMs DESC LIMIT 1")
     suspend fun latest(trackId: String, context: String?): Int?
 
+    @Query("SELECT COUNT(*) FROM track_feedback WHERE trackId = :trackId AND atMs = :atMs")
+    suspend fun existsAt(trackId: String, atMs: Long): Int
+
     @Query("DELETE FROM track_feedback")
     suspend fun clear()
 }
@@ -539,4 +545,31 @@ interface TrackMetaDao {
 
     @Query("SELECT * FROM track_meta WHERE mbRecordingId IS NOT NULL ORDER BY checkedAtMs DESC LIMIT :limit")
     fun recent(limit: Int): Flow<List<TrackMetaEntity>>
+}
+
+data class TrackFile(val id: String, val path: String?, val title: String, val artistCredit: String?, val albumTitle: String?,
+                     val trackNumber: Int?, val suffix: String?, val sizeBytes: Long?)
+
+@Dao
+interface SyncDao {
+    @Upsert
+    suspend fun put(c: SyncChangeEntity)
+
+    @Query("SELECT * FROM sync_change ORDER BY updatedAt LIMIT :limit")
+    suspend fun pending(limit: Int): List<SyncChangeEntity>
+
+    @Query("DELETE FROM sync_change WHERE collection = :collection AND id = :id AND updatedAt = :updatedAt")
+    suspend fun sent(collection: String, id: String, updatedAt: Long)
+
+    @Query("SELECT COUNT(*) FROM sync_change")
+    fun pendingCount(): Flow<Int>
+
+    @Upsert
+    suspend fun markDeleted(d: DeletedTrackEntity)
+
+    @Query("SELECT trackId FROM deleted_track")
+    suspend fun deletedIds(): List<String>
+
+    @Query("SELECT id, path, title, artistCredit, albumTitle, trackNumber, suffix, sizeBytes FROM track WHERE missing = 0")
+    suspend fun files(): List<TrackFile>
 }

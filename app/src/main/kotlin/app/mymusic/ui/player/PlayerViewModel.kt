@@ -304,7 +304,9 @@ class PlayerViewModel(app: Application) : AndroidViewModel(app) {
         val theme = themeOf(id)
         val themeName = if (theme != null) container.lastMixTitle.value ?: theme else null
         viewModelScope.launch {
-            container.db.feedback().insert(app.mymusic.data.db.TrackFeedbackEntity(trackId = id, value = value, context = theme, atMs = System.currentTimeMillis()))
+            val at = System.currentTimeMillis()
+            container.db.feedback().insert(app.mymusic.data.db.TrackFeedbackEntity(trackId = id, value = value, context = theme, atMs = at))
+            container.hubSync.record("feedback", "$id@$at", app.mymusic.sync.HubSync.feedbackJson(id, value, theme, at))
             container.brain.tasteChanged()
             rating.value = value
             ratingQuestion.value = null

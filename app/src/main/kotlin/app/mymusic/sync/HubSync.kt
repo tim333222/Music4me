@@ -1,0 +1,245 @@
+package app.mymusic.sync
+
+import android.content.Context
+import androidx.work.Constraints
+import androidx.work.CoroutineWorker
+import androidx.work.ExistingPeriodicWorkPolicy
+import androidx.work.ExistingWorkPolicy
+import androidx.work.NetworkType
+import androidx.work.OneTimeWorkRequestBuilder
+import androidx.work.PeriodicWorkRequestBuilder
+import androidx.work.WorkManager
+import androidx.work.WorkerParameters
+import androidx.work.workDataOf
+import app.mymusic.AppContainer
+import app.mymusic.MyMusicApp
+import app.mymusic.data.db.DeletedTrackEntity
+import app.mymusic.data.db.SyncChangeEntity
+import app.mymusic.data.db.TrackFile
+import app.mymusic.data.db.TrackMetaEntity
+import app.mymusic.data.settings.ServerSettings
+import app.mymusic.subsonic.SubsonicClient
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.withContext
+import okhttp3.MediaType.Companion.toMediaType
+import okhttp3.Request
+import okhttp3.RequestBody
+import okhttp3.RequestBody.Companion.toRequestBody
+import okio.BufferedSink
+import org.json.JSONArray
+import org.json.JSONObject
+import java.io.IOException
+import java.net.URLEncoder
+import java.util.UUID
+import java.util.concurrent.TimeUnit
+
+/**
+ * Home sync with the MyMusic Hub on the NAS. Every change on this phone (corrections, ratings, deleted songs …)
+ * is noted and sent; changes from other devices (later: the Mac) are fetched and applied. The first time,
+ * the phone also fills the hub with the music files it doesn't have yet.
+ */
+class HubSync(private val context: Context, private val container: AppContainer) {
+    private val dao get() = container.db.sync()
+    private val prefs = context.getSharedPreferences("hub_sync", Context.MODE_PRIVATE)
+    private val http = SubsonicClient.defaultHttp.newBuilder().connectTimeout(8, TimeUnit.SECONDS).readTimeout(5, TimeUnit.MINUTES).writeTimeout(5, TimeUnit.MINUTES).build()
+    private val json = "application/json".toMediaType()
+
+    val status = MutableStateFlow(prefs.getString("status", null))
+    val pending = container.db.sync().pendingCount()
+
+    /** This phone's ID in the sync (stays the same). */
+    val deviceId: String get() = prefs.getString("device", null) ?: UUID.randomUUID().toString().also { prefs.edit().putString("device", it).apply() }
+
+    private fun setStatus(s: String) { status.value = s; prefs.edit().putString("status", s).apply() }
+
+    /** Notes a change for the hub and starts a sync soon (in the home network). */
+    suspend fun record(collection: String, id: String, data: String?) {
+        dao.put(SyncChangeEntity(collection, id, data, System.currentTimeMillis()))
+        HubSyncWorker.kick(context)
+    }
+
+    private fun req(h: ServerSettings.Hub, path: String) = Request.Builder().url(h.url + path).header("Authorization", "Bearer ${h.key}")
+
+    suspend fun test(h: ServerSettings.Hub): String = withContext(Dispatchers.IO) {
+        try {
+            val health = http.newCall(Request.Builder().url(h.url + "/api/v1/health").build()).execute().use { r ->
+                if (!r.isSuccessful) return@withContext "Unter dieser Adresse antwortet kein MyMusic Hub (HTTP ${r.code})"
+                JSONObject(r.body.string())
+            }
+            val body = JSONObject().put("deviceId", deviceId).put("since", Long.MAX_VALUE).put("changes", JSONArray()).toString().toRequestBody(json)
+            http.newCall(req(h, "/api/v1/sync").post(body).build()).execute().use { r ->
+                if (r.code == 401) "Hub gefunden, aber der Kopplungsschlüssel stimmt nicht"
+                else if (!r.isSuccessful) "Hub antwortet mit HTTP ${r.code}"
+                else "Hub erreichbar ✓ (Version ${health.optString("version")})"
+            }
+        } catch (e: Exception) { "Hub nicht erreichbar: ${e.message ?: e.javaClass.simpleName} – bist du im Heimnetz?" }
+    }
+
+    /** One full sync: send what's pending, apply what's new on the hub. */
+    suspend fun syncNow(): String = withContext(Dispatchers.IO) {
+        val h = container.settings.hub.first() ?: return@withContext "Kein Hub eingerichtet"
+        seedOnce()
+        var since = prefs.getLong("seq", 0); var up = 0; var down = 0; var libraryChanged = false
+        while (true) {
+            val batch = dao.pending(500)
+            val body = JSONObject().put("deviceId", deviceId).put("since", since).put("changes", JSONArray().apply {
+                batch.forEach { c -> put(JSONObject().put("c", c.collection).put("id", c.id).put("d", c.data ?: JSONObject.NULL).put("t", c.updatedAt)) }
+            }).toString().toRequestBody(json)
+            val resp = http.newCall(req(h, "/api/v1/sync").post(body).build()).execute().use { r ->
+                if (r.code == 401) throw IOException("Kopplungsschlüssel stimmt nicht")
+                if (!r.isSuccessful) throw IOException("Hub antwortet mit HTTP ${r.code}")
+                JSONObject(r.body.string())
+            }
+            batch.forEach { dao.sent(it.collection, it.id, it.updatedAt) }
+            up += batch.size
+            val changes = resp.getJSONArray("changes")
+            for (i in 0 until changes.length()) {
+                val c = changes.getJSONObject(i)
+                if (c.optString("dev") == deviceId) continue
+                if (apply(c.getString("c"), c.getString("id"), if (c.isNull("d")) null else c.getString("d"))) libraryChanged = true
+                down++
+            }
+            since = resp.getLong("seq"); prefs.edit().putLong("seq", since).apply()
+            if (!resp.optBoolean("more") && batch.size < 500) break
+        }
+        if (libraryChanged) {
+            runCatching { app.mymusic.data.sync.LibrarySync(container.db, null).resolveArtists() }
+            container.brain.catalogChanged()
+        }
+        val time = java.text.DateFormat.getTimeInstance(java.text.DateFormat.SHORT).format(java.util.Date())
+        "Synchronisiert ✓ ($time) · $up gesendet, $down empfangen".also(::setStatus)
+    }
+
+    /** Applies a change from another device. Returns true if the library itself changed. */
+    private suspend fun apply(collection: String, id: String, data: String?): Boolean = when (collection) {
+        "meta" -> data?.let { JSONObject(it) }?.let { o ->
+            val t = container.db.library().tracksByIds(listOf(id)).firstOrNull()
+            container.db.trackMeta().upsert(TrackMetaEntity(id, o.optString("title").ifBlank { null }, o.optString("artist").ifBlank { null },
+                o.optString("album").ifBlank { null }, o.optInt("year").takeIf { it > 0 }, o.optString("mbid").ifBlank { "manual" }, null,
+                t?.title ?: o.optString("title"), t?.artistCredit, 1.0, System.currentTimeMillis()))
+            true
+        } ?: false
+        "feedback" -> {
+            data?.let { JSONObject(it) }?.let { o ->
+                val f = container.db.feedback()
+                if (f.existsAt(o.getString("trackId"), o.getLong("atMs")) == 0)
+                    f.insert(app.mymusic.data.db.TrackFeedbackEntity(trackId = o.getString("trackId"), value = o.getInt("value"),
+                        context = o.optString("context").ifBlank { null }, atMs = o.getLong("atMs")))
+            }
+            false
+        }
+        "deleted" -> {
+            dao.markDeleted(DeletedTrackEntity(id, data?.let { JSONObject(it).optString("path") }, System.currentTimeMillis()))
+            container.db.library().hideDeleted()
+            true
+        }
+        else -> false // collections newer apps may send (playlists, podcasts …) are kept for later versions
+    }
+
+    /** First sync: everything this phone already knows goes to the hub once. */
+    private suspend fun seedOnce() {
+        if (prefs.getBoolean("seeded", false)) return
+        container.db.trackMeta().matched().forEach { m -> dao.put(SyncChangeEntity("meta", m.trackId, metaJson(m.title, m.artist, m.album, m.year, m.mbRecordingId), m.checkedAtMs)) }
+        container.db.feedback().all().forEach { f -> dao.put(SyncChangeEntity("feedback", "${f.trackId}@${f.atMs}", feedbackJson(f.trackId, f.value, f.context, f.atMs), f.atMs)) }
+        prefs.edit().putBoolean("seeded", true).apply()
+    }
+
+    // ---------------------------------------------------------------- music files (first fill of the hub)
+
+    /** Path of a song in the hub's music folder: the real file path if known, otherwise Artist/Album/NN Title.ext. */
+    fun relativePath(t: TrackFile): String {
+        t.path?.trim()?.trimStart('/')?.takeIf { it.isNotEmpty() && '.' in it.substringAfterLast('/') }?.let { return it }
+        val clean = { s: String? -> (s ?: "Unbekannt").replace(Regex("[\\\\/:*?\"<>|\\u0000-\\u001F]"), " ").trim().trim('.').ifEmpty { "Unbekannt" }.take(120) }
+        val nn = t.trackNumber?.let { "%02d ".format(it) } ?: ""
+        return "${clean(t.artistCredit)}/${clean(t.albumTitle)}/$nn${clean(t.title)}.${t.suffix ?: "mp3"}"
+    }
+
+    /**
+     * Uploads every song the hub doesn't have yet, straight from the music server to the hub (nothing is stored on
+     * the phone). Resumes where it stopped; returns (uploaded, still missing).
+     */
+    suspend fun uploadMissing(budgetMs: Long, progress: suspend (Int, Int) -> Unit): Pair<Int, Int> = withContext(Dispatchers.IO) {
+        val h = container.settings.hub.first() ?: throw IOException("Kein Hub eingerichtet")
+        val config = container.config() ?: throw IOException("Kein Musikserver eingerichtet")
+        val deleted = dao.deletedIds().toHashSet()
+        val files = dao.files().filter { it.id !in deleted }
+        val missing = ArrayList<TrackFile>()
+        for (chunk in files.chunked(500)) {
+            val body = JSONObject().put("files", JSONArray().apply { chunk.forEach { put(JSONObject().put("path", relativePath(it)).put("size", it.sizeBytes ?: 0)) } })
+            val miss = http.newCall(req(h, "/api/v1/files/check").post(body.toString().toRequestBody(json)).build()).execute().use { r ->
+                if (!r.isSuccessful) throw IOException("Hub antwortet mit HTTP ${r.code}")
+                JSONObject(r.body.string()).getJSONArray("missing").let { a -> (0 until a.length()).map { a.getString(it) }.toHashSet() }
+            }
+            missing += chunk.filter { relativePath(it) in miss }
+        }
+        val started = System.currentTimeMillis()
+        var done = 0
+        val server = container.http(config)
+        for (t in missing) {
+            if (System.currentTimeMillis() - started > budgetMs) break
+            progress(done, missing.size)
+            val src = container.requests(config).url("download", listOf("id" to t.id))
+            server.newCall(Request.Builder().url(src).build()).execute().use { r ->
+                if (!r.isSuccessful) return@use // e.g. no download right: skip this one
+                val length = r.body.contentLength()
+                val stream = object : RequestBody() {
+                    override fun contentType() = "application/octet-stream".toMediaType()
+                    override fun contentLength() = length
+                    override fun writeTo(sink: BufferedSink) { sink.writeAll(r.body.source()) }
+                }
+                val path = URLEncoder.encode(relativePath(t), "UTF-8").replace("+", "%20")
+                http.newCall(req(h, "/api/v1/files/content?path=$path").put(stream).build()).execute().use { up ->
+                    if (up.code == 401) throw IOException("Kopplungsschlüssel stimmt nicht")
+                    if (up.isSuccessful) done++
+                }
+            }
+        }
+        progress(done, missing.size)
+        done to (missing.size - done)
+    }
+
+    companion object {
+        fun metaJson(title: String?, artist: String?, album: String?, year: Int?, mbid: String?) =
+            JSONObject().put("title", title ?: "").put("artist", artist ?: "").put("album", album ?: "").put("year", year ?: 0).put("mbid", mbid ?: "").toString()
+        fun feedbackJson(trackId: String, value: Int, context: String?, atMs: Long) =
+            JSONObject().put("trackId", trackId).put("value", value).put("context", context ?: "").put("atMs", atMs).toString()
+    }
+}
+
+/** Syncs data with the hub: soon after a change, and every hour while on Wi-Fi. */
+class HubSyncWorker(context: Context, params: WorkerParameters) : CoroutineWorker(context, params) {
+    override suspend fun doWork(): Result {
+        val c = (applicationContext as MyMusicApp).container
+        if (c.settings.hub.first() == null) return Result.success()
+        return try { c.hubSync.syncNow(); Result.success() } catch (e: Exception) { Result.retry() }
+    }
+
+    companion object {
+        private val wifi get() = Constraints.Builder().setRequiredNetworkType(NetworkType.UNMETERED).build()
+        fun kick(context: Context) = WorkManager.getInstance(context).enqueueUniqueWork("hub-sync-now", ExistingWorkPolicy.REPLACE,
+            OneTimeWorkRequestBuilder<HubSyncWorker>().setConstraints(wifi).setInitialDelay(20, TimeUnit.SECONDS).build())
+        fun schedule(context: Context) = WorkManager.getInstance(context).enqueueUniquePeriodicWork("hub-sync", ExistingPeriodicWorkPolicy.KEEP,
+            PeriodicWorkRequestBuilder<HubSyncWorker>(1, TimeUnit.HOURS).setConstraints(wifi).build())
+    }
+}
+
+/** First fill: uploads the music files in stages (Wi-Fi only), continuing by itself until the hub has everything. */
+class HubUploadWorker(context: Context, params: WorkerParameters) : CoroutineWorker(context, params) {
+    override suspend fun doWork(): Result {
+        val sync = (applicationContext as MyMusicApp).container.hubSync
+        return try {
+            val (_, left) = sync.uploadMissing(8 * 60_000L) { d, t -> setProgress(workDataOf("done" to d, "total" to t)) }
+            if (left > 0) start(applicationContext, append = true)
+            Result.success()
+        } catch (e: Exception) { Result.retry() }
+    }
+
+    companion object {
+        const val NAME = "hub-upload"
+        fun start(context: Context, append: Boolean = false) = WorkManager.getInstance(context).enqueueUniqueWork(NAME,
+            if (append) ExistingWorkPolicy.APPEND_OR_REPLACE else ExistingWorkPolicy.REPLACE,
+            OneTimeWorkRequestBuilder<HubUploadWorker>().setConstraints(Constraints.Builder().setRequiredNetworkType(NetworkType.UNMETERED).build()).build())
+    }
+}

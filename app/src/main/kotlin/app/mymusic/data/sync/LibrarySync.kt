@@ -131,6 +131,7 @@ class LibrarySync(private val db: MusicDatabase, private val client: SubsonicCli
         val lib = db.library()
         // The app's own corrections (identified songs) win over poor server tags — also after the server changed something.
         runCatching { db.trackMeta().matched().forEach { m -> lib.applyMeta(m.trackId, m.title, m.artist, m.album, m.year) } }
+        runCatching { lib.hideDeleted() } // songs you deleted stay deleted, even if the old server still lists them
         val albums = lib.presentAlbums().associateBy { it.id }
         val present = lib.presentTracks()
         val coverByTrack = present.associate { it.id to it.coverArt }

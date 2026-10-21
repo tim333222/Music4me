@@ -95,7 +95,11 @@ fun main() {
     val key = pairingKey(dataDir)
     val store = SqliteSyncStore(File(dataDir, "hub.db"))
     val music = MusicFiles(File(System.getenv("MYMUSIC_MUSIC") ?: "/music"))
-    startServer(port, key, SyncHub(store), { store.maxSeq() }, music)
+    val trash = File(dataDir, "papierkorb")
+    music.purge(trash)
+    // A song deleted on a device ("file" record removed) is moved to the recycle bin on the NAS.
+    val hub = SyncHub(store, onApplied = { r -> if (r.collection == "file" && r.data == null && music.recycle(r.id, trash)) println("Gelöscht (Papierkorb): ${r.id}") })
+    startServer(port, key, hub, { store.maxSeq() }, music)
     println("MyMusic Hub $VERSION läuft auf Port $port · Musikordner: ${music.root} (${music.list().size} Dateien)")
     println("Kopplungsschlüssel für die Apps: $key")
 }

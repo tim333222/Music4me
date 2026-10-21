@@ -1,5 +1,7 @@
 package app.mymusic
 
+import kotlinx.coroutines.launch
+import androidx.compose.runtime.rememberCoroutineScope
 import android.Manifest
 import android.content.pm.PackageManager
 import android.os.Build
@@ -121,8 +123,23 @@ private fun MainUi() {
         ) askNotifications.launch(Manifest.permission.POST_NOTIFICATIONS)
     }
 
+    // "Angaben korrigieren" / "Song löschen" — also over the player (that's where you notice a wrong label).
+    var editing by remember { mutableStateOf<app.mymusic.data.db.TrackEntity?>(null) }
+    var deleting by remember { mutableStateOf<app.mymusic.data.db.TrackEntity?>(null) }
+    val uiScope = rememberCoroutineScope()
+    editing?.let { t -> app.mymusic.ui.components.EditTrackDialog(t, library, onDismiss = { editing = null }) { msg -> editing = null; player.message.value = msg } }
+    deleting?.let { t ->
+        androidx.compose.material3.AlertDialog(
+            onDismissRequest = { deleting = null },
+            title = { Text("„${t.title}“ löschen?") },
+            text = { Text("Der Song verschwindet aus der App. Beim nächsten Heim-Sync wird die Datei auch auf dem NAS gelöscht (dort 30 Tage im Papierkorb).") },
+            confirmButton = { androidx.compose.material3.TextButton(onClick = { deleting = null; library.deleteTrack(t) { msg -> player.message.value = msg } }) { Text("Löschen", color = MaterialTheme.colorScheme.error) } },
+            dismissButton = { androidx.compose.material3.TextButton(onClick = { deleting = null }) { Text("Abbrechen") } },
+        )
+    }
+
     if (showPlayer) {
-        NowPlayingScreen(player, onClose = { showPlayer = false }, onRadio = { id ->
+        NowPlayingScreen(player, onClose = { showPlayer = false }, onEditInfo = { id -> uiScope.launch { library.trackById(id)?.let { editing = it } } }, onRadio = { id ->
             smart.trackRadio(id) { open("mix"); showPlayer = false }
         }, onSaveFromTrack = { id, title ->
             player.message.value = "Playlist wird gebaut …"
@@ -140,6 +157,8 @@ private fun MainUi() {
         radio = { t -> smart.trackRadio(t.id) { open("mix") } },
         openAlbum = { id -> open("album:$id") },
         toggleFavorite = { t -> player.toggleFavorite(t.id, t.starred) },
+        editInfo = { editing = it },
+        delete = { deleting = it },
     )
     val toast by player.message.collectAsStateWithLifecycle()
     LaunchedEffect(toast) { if (toast != null) { kotlinx.coroutines.delay(2500); player.message.value = null } }

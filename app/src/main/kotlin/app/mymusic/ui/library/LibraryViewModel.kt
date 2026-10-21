@@ -1,5 +1,17 @@
 package app.mymusic.ui.library
 
+import app.mymusic.sync.HubSyncWorker
+import kotlinx.coroutines.withContext
+import kotlinx.coroutines.Dispatchers
+import app.mymusic.download.MusicDownloadService
+import app.mymusic.sync.HubSync
+import app.mymusic.data.db.DeletedTrackEntity
+import app.mymusic.data.db.TrackFile
+import app.mymusic.data.db.TrackMetaEntity
+import app.mymusic.core.meta.TrackIdentifier
+import app.mymusic.core.meta.ReleaseMatcher
+import app.mymusic.subsonic.SubsonicClient
+import app.mymusic.musicbrainz.MusicBrainz
 import android.app.Application
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
@@ -62,6 +74,49 @@ class LibraryViewModel(private val app: Application) : AndroidViewModel(app) {
 
     fun topTracks(artistId: String): Flow<List<TrackEntity>> = container.db.derived().topTracksForArtist(artistId, 5)
 
+    suspend fun trackById(id: String): TrackEntity? = container.db.library().tracksByIds(listOf(id)).firstOrNull()
+
+    data class Suggestion(val title: String, val artist: String, val album: String?, val year: Int?)
+
+    /** Asks MusicBrainz which song this is (from what's in the fields now). */
+    suspend fun identify(trackId: String, title: String, artist: String): Suggestion? = withContext(Dispatchers.IO) {
+        val api = MusicBrainz(SubsonicClient.defaultHttp)
+        val duration = trackById(trackId)?.durationSec
+        val splits = buildList {
+            if (!ReleaseMatcher.isPlaceholderArtist(artist)) add(TrackIdentifier.Split(title, artist))
+            addAll(TrackIdentifier.splits(if (artist.isBlank()) title else "$title $artist"))
+        }.distinct().take(4)
+        for ((i, sp) in splits.withIndex()) {
+            if (i > 0) kotlinx.coroutines.delay(1100) // MusicBrainz: one request per second
+            val found = runCatching { api.searchRecordings(TrackIdentifier.query(sp)) }.getOrDefault(emptyList())
+            TrackIdentifier.best(sp, duration, found)?.candidate?.let { c -> return@withContext Suggestion(c.title, c.artistCredit, c.album, c.year) }
+        }
+        null
+    }
+
+    /** Your correction: applied at once everywhere in the app, kept across syncs, and sent to the hub. */
+    fun saveMeta(t: TrackEntity, title: String, artist: String, album: String, year: Int?) = viewModelScope.launch {
+        val m = TrackMetaEntity(t.id, title.trim().ifBlank { null }, artist.trim().ifBlank { null }, album.trim().ifBlank { null }, year,
+            "manual", null, t.title, t.artistCredit, 1.0, System.currentTimeMillis())
+        container.db.trackMeta().upsert(m)
+        container.db.library().applyMeta(t.id, m.title, m.artist, m.album, m.year)
+        runCatching { LibrarySync(container.db, null).resolveArtists() }
+        container.brain.catalogChanged()
+        container.hubSync.record("meta", t.id, HubSync.metaJson(m.title, m.artist, m.album, m.year, "manual"))
+    }
+
+    /** Deletes a song: gone here at once; at the next home sync also on the NAS (recycle bin there, 30 days). */
+    fun deleteTrack(t: TrackEntity, done: (String) -> Unit) = viewModelScope.launch {
+        val rel = container.hubSync.relativePath(TrackFile(t.id, t.path, t.title, t.artistCredit, t.albumTitle, t.trackNumber, t.suffix, t.sizeBytes))
+        container.db.sync().markDeleted(DeletedTrackEntity(t.id, rel, System.currentTimeMillis()))
+        container.db.library().hideDeleted()
+        runCatching { androidx.media3.exoplayer.offline.DownloadService.sendRemoveDownload(app, MusicDownloadService::class.java, t.id, false) }
+        container.hubSync.record("deleted", t.id, org.json.JSONObject().put("path", rel).toString())
+        container.hubSync.record("file", rel, null)
+        container.brain.catalogChanged()
+        done("„${t.title}“ gelöscht – beim nächsten Heim-Sync auch auf dem NAS")
+    }
+
     /** Album covers chosen from MusicBrainz (albumId → URL). */
     val coverOverrides: StateFlow<Map<String, String>> = container.db.checks().coverOverrides()
         .map { list -> list.associate { it.albumId to it.coverUrl } }
@@ -103,6 +158,7 @@ class LibraryViewModel(private val app: Application) : AndroidViewModel(app) {
             WeeklyPlaylistsWorker.schedule(app, p.weeklyPlaylists)
             PodcastRefreshWorker.schedule(app)
             AlbumCheckWorker.schedule(app, p.mbAuto)
+            if (container.settings.hub.first() != null) HubSyncWorker.schedule(app)
             // First time: create the weekly playlists right away instead of waiting a week.
             if (p.weeklyPlaylists && p.weeklyUpdatedAtMs == 0L && container.settings.lastSync.first() != null) WeeklyPlaylistsWorker.runNow(app)
         }

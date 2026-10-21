@@ -18,8 +18,9 @@ import androidx.sqlite.db.SupportSQLiteDatabase
         ArtistInfoEntity::class,
         TrackFeedbackEntity::class,
         TrackMetaEntity::class,
+        SyncChangeEntity::class, DeletedTrackEntity::class,
     ],
-    version = 9,
+    version = 10,
     exportSchema = true,
 )
 abstract class MusicDatabase : RoomDatabase() {
@@ -34,6 +35,7 @@ abstract class MusicDatabase : RoomDatabase() {
     abstract fun artistInfo(): ArtistInfoDao
     abstract fun feedback(): FeedbackDao
     abstract fun trackMeta(): TrackMetaDao
+    abstract fun sync(): SyncDao
 
     companion object {
         /** v1 → v2: playlists and offline rules. Additive only; no existing data is touched. */
@@ -137,9 +139,17 @@ abstract class MusicDatabase : RoomDatabase() {
             }
         }
 
+        /** v9 → v10: home sync (pending changes, deleted songs). Additive only. */
+        val MIGRATION_9_10 = object : Migration(9, 10) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL("CREATE TABLE IF NOT EXISTS `sync_change` (`collection` TEXT NOT NULL, `id` TEXT NOT NULL, `data` TEXT, `updatedAt` INTEGER NOT NULL, PRIMARY KEY(`collection`, `id`))")
+                db.execSQL("CREATE TABLE IF NOT EXISTS `deleted_track` (`trackId` TEXT NOT NULL, `path` TEXT, `atMs` INTEGER NOT NULL, PRIMARY KEY(`trackId`))")
+            }
+        }
+
         fun create(context: Context): MusicDatabase =
             Room.databaseBuilder(context, MusicDatabase::class.java, "mymusic.db")
-                .addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5, MIGRATION_5_6, MIGRATION_6_7, MIGRATION_7_8, MIGRATION_8_9)
+                .addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5, MIGRATION_5_6, MIGRATION_6_7, MIGRATION_7_8, MIGRATION_8_9, MIGRATION_9_10)
                 .build()
     }
 }

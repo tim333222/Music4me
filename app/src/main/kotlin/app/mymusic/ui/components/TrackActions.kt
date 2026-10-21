@@ -29,6 +29,8 @@ class TrackActions(
     val radio: (TrackEntity) -> Unit,
     val openAlbum: (String) -> Unit,
     val toggleFavorite: (TrackEntity) -> Unit,
+    val editInfo: (TrackEntity) -> Unit = {},
+    val delete: (TrackEntity) -> Unit = {},
 )
 
 val LocalTrackActions = staticCompositionLocalOf<TrackActions?> { null }
@@ -75,6 +77,8 @@ fun TrackMenuSheet() {
         item(AppIcons.Queue, "Zur Warteschlange hinzufügen") { actions.enqueue(t) }
         item(AppIcons.Spark, "Mix aus diesem Titel") { actions.radio(t) }
         t.albumId?.let { album -> item(AppIcons.Album, "Zum Album") { actions.openAlbum(album) } }
+        item(AppIcons.Settings, "Angaben korrigieren") { actions.editInfo(t) }
+        item(AppIcons.Close, "Song löschen") { actions.delete(t) }
         androidx.compose.foundation.layout.Spacer(Modifier.navigationBarsPadding().height(12.dp))
     }
 }
