@@ -212,6 +212,7 @@ class PlaybackService : MediaLibraryService() {
         override fun onPlaybackResumption(
             mediaSession: MediaSession,
             controller: MediaSession.ControllerInfo,
+            isForPlayback: Boolean,
         ): ListenableFuture<MediaSession.MediaItemsWithStartPosition> = scope.future {
             val container = (application as MyMusicApp).container
             val saved = QueueStore(java.io.File(filesDir, "queue.json")).read() ?: throw UnsupportedOperationException("Nichts zum Fortsetzen")

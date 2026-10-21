@@ -111,6 +111,7 @@ class PlayerViewModel(app: Application) : AndroidViewModel(app) {
             val token = SessionToken(app, ComponentName(app, PlaybackService::class.java))
             val c = MediaController.Builder(app, token).buildAsync().await()
             controller = c
+            pendingSearch?.let { q -> pendingSearch = null; playFromSearch(q) }
             c.addListener(listener)
             refresh()
             refreshQueue()
@@ -311,6 +312,17 @@ class PlayerViewModel(app: Application) : AndroidViewModel(app) {
                 else "Gemerkt – " + (themeName?.let { "kommt bei „$it“ nicht mehr" } ?: "kommt seltener")
             if (value < 0) c.seekToNext()
         }
+    }
+
+    private var pendingSearch: String? = null
+
+    /** Voice search ("Spiele …"): handled by the playback service like a request from the car. */
+    fun playFromSearch(query: String) {
+        val c = controller ?: run { pendingSearch = query; return }
+        val item = androidx.media3.common.MediaItem.Builder()
+            .setRequestMetadata(androidx.media3.common.MediaItem.RequestMetadata.Builder().setSearchQuery(query.ifBlank { "Überrasch mich" }).build())
+            .build()
+        c.setMediaItem(item); c.prepare(); c.play()
     }
 
     private fun lookupCover(id: String) {

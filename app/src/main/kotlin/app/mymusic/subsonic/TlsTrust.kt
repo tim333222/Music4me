@@ -39,6 +39,7 @@ object TlsTrust {
      * Reads the server's certificate so it can be SHOWN to the user. The capturing trust manager below
      * accepts anything, so this connection is closed right after the handshake and never carries data.
      */
+    @android.annotation.SuppressLint("TrustAllX509TrustManager", "CustomX509TrustManager") // reads the certificate only; connection closed after the handshake
     suspend fun fetchCertificate(host: String, port: Int): CertInfo = withContext(Dispatchers.IO) {
         val capture = object : X509TrustManager {
             override fun checkClientTrusted(chain: Array<X509Certificate>, authType: String) {}
@@ -70,6 +71,7 @@ object TlsTrust {
     }
 
     /** Normal validation, plus exactly the one certificate the user approved (also when its name doesn't match). */
+    @android.annotation.SuppressLint("CustomX509TrustManager") // system validation first, plus only the one approved certificate
     fun clientTrusting(approvedFingerprint: String, base: OkHttpClient): OkHttpClient {
         val system = systemTrustManager()
         val tm = object : X509TrustManager {

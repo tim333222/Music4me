@@ -58,9 +58,22 @@ import app.mymusic.ui.theme.MyMusicTheme
 import kotlinx.coroutines.flow.map
 
 class MainActivity : ComponentActivity() {
+    override fun onNewIntent(intent: android.content.Intent) {
+        super.onNewIntent(intent)
+        handleVoice(intent)
+    }
+
+    /** "Spiele … auf MyMusic": the query goes to the playback service, which asks the DJ (same as in the car). */
+    private fun handleVoice(intent: android.content.Intent?) {
+        if (intent?.action != android.provider.MediaStore.INTENT_ACTION_MEDIA_PLAY_FROM_SEARCH) return
+        val query = intent.getStringExtra(android.app.SearchManager.QUERY).orEmpty()
+        androidx.lifecycle.ViewModelProvider(this)[app.mymusic.ui.player.PlayerViewModel::class.java].playFromSearch(query)
+    }
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
+        handleVoice(intent)
         val container = (application as MyMusicApp).container
         setContent {
             val prefs by container.settings.prefs.collectAsStateWithLifecycle(initialValue = app.mymusic.data.settings.AppPrefs())
