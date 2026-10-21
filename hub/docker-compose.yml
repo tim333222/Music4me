@@ -8,5 +8,6 @@ services:
       - "8723:8723"
     volumes:
       - ./data:/data          # database + pairing key; include this folder in your NAS backups
+      - /volume1/Musik:/music # your music folder on the NAS (adjust the path); the Titan fills it on first sync
     environment:
       - TZ=Europe/Zurich

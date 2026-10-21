@@ -60,7 +60,7 @@ private fun HttpExchange.send(code: Int, json: String) {
 
 private fun HttpExchange.error(code: Int, message: String) = send(code, JSONObject().put("error", message).toString())
 
-fun startServer(port: Int, key: String, hub: SyncHub, seq: () -> Long): HttpServer {
+fun startServer(port: Int, key: String, hub: SyncHub, seq: () -> Long, files: MusicFiles? = null): HttpServer {
     val server = HttpServer.create(InetSocketAddress(port), 0)
     server.createContext("/api/v1/health") { ex ->
         ex.send(200, JSONObject().put("ok", true).put("app", "MyMusic Hub").put("version", VERSION).put("seq", seq()).toString())
@@ -78,7 +78,13 @@ fun startServer(port: Int, key: String, hub: SyncHub, seq: () -> Long): HttpServ
             ex.error(400, e.message ?: "Ungültige Anfrage")
         }
     }
-    server.executor = Executors.newFixedThreadPool(4)
+    files?.let { f ->
+        MusicFiles.register(server, f) { ex ->
+            val auth = ex.requestHeaders.getFirst("Authorization")?.removePrefix("Bearer ")?.trim().orEmpty()
+            MessageDigest.isEqual(auth.toByteArray(), key.toByteArray())
+        }
+    }
+    server.executor = Executors.newFixedThreadPool(8)
     server.start()
     return server
 }
@@ -88,7 +94,8 @@ fun main() {
     val port = System.getenv("MYMUSIC_PORT")?.toIntOrNull() ?: 8723
     val key = pairingKey(dataDir)
     val store = SqliteSyncStore(File(dataDir, "hub.db"))
-    startServer(port, key, SyncHub(store)) { store.maxSeq() }
-    println("MyMusic Hub $VERSION läuft auf Port $port")
+    val music = MusicFiles(File(System.getenv("MYMUSIC_MUSIC") ?: "/music"))
+    startServer(port, key, SyncHub(store), { store.maxSeq() }, music)
+    println("MyMusic Hub $VERSION läuft auf Port $port · Musikordner: ${music.root} (${music.list().size} Dateien)")
     println("Kopplungsschlüssel für die Apps: $key")
 }
