@@ -79,7 +79,7 @@ class MusicFiles(root: File) {
             .associate { URLDecoder.decode(it.substringBefore('='), "UTF-8") to URLDecoder.decode(it.substringAfter('='), "UTF-8") }
 
         /** Registers the file endpoints (all need the pairing key, checked by [authorized]). */
-        fun register(server: com.sun.net.httpserver.HttpServer, files: MusicFiles, authorized: (HttpExchange) -> Boolean) {
+        fun register(server: com.sun.net.httpserver.HttpServer, files: MusicFiles, authorized: (HttpExchange) -> Boolean, onChanged: () -> Unit = {}) {
             fun HttpExchange.json(code: Int, o: Any) {
                 val b = o.toString().toByteArray()
                 responseHeaders.add("Content-Type", "application/json; charset=utf-8"); sendResponseHeaders(code, b.size.toLong()); responseBody.use { it.write(b) }
@@ -102,7 +102,7 @@ class MusicFiles(root: File) {
                 val path = q["path"] ?: return@createContext ex.json(400, JSONObject().put("error", "path fehlt"))
                 try {
                     when (ex.requestMethod) {
-                        "PUT" -> ex.json(200, JSONObject().put("result", files.store(path, ex.requestBody, MAX_UPLOAD, q["overwrite"] == "true")))
+                        "PUT" -> { val r = files.store(path, ex.requestBody, MAX_UPLOAD, q["overwrite"] == "true"); if (r == "stored") onChanged(); ex.json(200, JSONObject().put("result", r)) }
                         "GET", "HEAD" -> {
                             val f = files.resolve(path)?.takeIf { it.isFile } ?: return@createContext ex.json(404, JSONObject().put("error", "Nicht gefunden"))
                             serve(ex, f)
@@ -114,7 +114,7 @@ class MusicFiles(root: File) {
         }
 
         /** Streams a file, with HTTP ranges so players can seek. */
-        private fun serve(ex: HttpExchange, f: File) {
+        fun serve(ex: HttpExchange, f: File) {
             val len = f.length()
             ex.responseHeaders.add("Content-Type", contentType(f))
             ex.responseHeaders.add("Accept-Ranges", "bytes")

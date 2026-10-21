@@ -47,8 +47,20 @@ class LyricsRepository(context: Context, private val container: AppContainer) {
         var hadError = false
         var chosen: Lyrics? = null
 
+        // 0. Your NAS: an .lrc file next to the song, or lyrics stored in the file
+        container.hub?.let { h ->
+            val path = container.db.library().tracksByIds(listOf(trackId)).firstOrNull()?.path
+            if (path != null) runCatching {
+                val url = "${h.url}/api/v1/lyrics?id=${app.mymusic.sync.HubLibrary.idOf(path)}&key=${android.net.Uri.encode(h.key)}"
+                app.mymusic.subsonic.SubsonicClient.defaultHttp.newCall(okhttp3.Request.Builder().url(url).build()).execute().use { r ->
+                    if (r.isSuccessful) r.body.string().takeIf { it.isNotBlank() }?.let { chosen = LrcParser.parse(it, LyricsSourceKind.SERVER_LEGACY).takeIf { l -> !l.isEmpty } }
+                }
+                trace += "NAS: " + if (chosen != null) (if (chosen!!.synced) "synchron" else "Text") else "keiner"
+            }
+        }
+
         // 1+2. Your server
-        val config = container.config()
+        val config = if (container.hub != null) null else container.config()
         if (config != null) {
             val client = container.client(config)
             try {

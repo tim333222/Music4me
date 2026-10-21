@@ -97,6 +97,8 @@ class AppContainer(private val context: Context) {
     init {
         appScope.launch { settings.config.collect { cachedConfig = it } }
         appScope.launch { settings.prefs.collect { prefs = it } }
+        appScope.launch { settings.hub.collect { hub = it?.takeIf { h -> h.key.isNotBlank() } } }
+        appScope.launch(kotlinx.coroutines.Dispatchers.IO) { runCatching { refreshTrackPaths() } }
         appScope.launch(kotlinx.coroutines.Dispatchers.IO) {
             runCatching { missingCovers.value = missingFile.takeIf { it.exists() }?.readLines()?.filter { it.isNotBlank() }?.toSet() ?: emptySet() }
         }
@@ -123,8 +125,28 @@ class AppContainer(private val context: Context) {
      * Internal URIs (mymusic://track/ID, mymusic://cover/ID) are turned into signed server URLs only here,
      * at load time, so the auth token never leaves the app (e.g. to lock screen, Bluetooth or car controllers).
      */
+    /** The hub, once set up: the app's only music server. */
+    @Volatile var hub: app.mymusic.data.settings.ServerSettings.Hub? = null
+        private set
+    /** Song ID → file path on the hub (for streaming). */
+    private val trackPaths = java.util.concurrent.ConcurrentHashMap<String, String>()
+
+    suspend fun refreshTrackPaths() {
+        val m = db.library().trackPaths().associate { it.id to it.path }
+        trackPaths.clear(); trackPaths.putAll(m)
+    }
+
     fun resolve(uri: Uri): String? {
         if (uri.scheme != SCHEME) return uri.toString()
+        hub?.let { h ->
+            val id = uri.lastPathSegment ?: return null
+            val k = Uri.encode(h.key)
+            return when (uri.host) {
+                "track" -> trackPaths[id]?.let { "${h.url}/api/v1/files/content?path=${Uri.encode(it)}&key=$k" }
+                "cover" -> "${h.url}/api/v1/cover?id=${Uri.encode(id)}&key=$k"
+                else -> null
+            }
+        }
         val c = config() ?: return null
         val id = uri.lastPathSegment ?: return null
         return when (uri.host) {

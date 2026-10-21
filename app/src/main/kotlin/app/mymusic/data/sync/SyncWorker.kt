@@ -1,5 +1,6 @@
 package app.mymusic.data.sync
 
+import kotlinx.coroutines.flow.first
 import android.content.Context
 import androidx.work.Constraints
 import androidx.work.CoroutineWorker
@@ -15,6 +16,11 @@ import app.mymusic.subsonic.SubsonicException
 /** Runs the library sync in the background; survives leaving the app and reports progress. */
 class SyncWorker(context: Context, params: WorkerParameters) : CoroutineWorker(context, params) {
     override suspend fun doWork(): Result {
+        val c = (applicationContext as app.mymusic.MyMusicApp).container
+        if (c.settings.hub.first() != null) {
+            // NAS only: the library comes from the MyMusic Hub.
+            return try { c.hubSync.syncNow(); c.offline.reconcile(); Result.success() } catch (e: Exception) { Result.retry() }
+        }
         val container = (applicationContext as MyMusicApp).container
         val config = container.settings.current() ?: return Result.failure(workDataOf(KEY_ERROR to "Kein Server eingerichtet."))
         return try {

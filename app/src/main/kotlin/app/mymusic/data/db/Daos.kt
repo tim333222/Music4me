@@ -85,6 +85,15 @@ interface LibraryDao {
     @Query("UPDATE track SET missing = 1 WHERE id IN (SELECT trackId FROM deleted_track)")
     suspend fun hideDeleted()
 
+    @Query("SELECT * FROM track")
+    suspend fun allTracks(): List<TrackEntity>
+
+    @Query("UPDATE track SET missing = 1 WHERE id IN (:ids)")
+    suspend fun setMissing(ids: List<String>)
+
+    @Query("SELECT id, path FROM track WHERE missing = 0 AND path IS NOT NULL")
+    suspend fun trackPaths(): List<TrackPath>
+
     @Query("SELECT starred FROM track WHERE id = :id")
     fun starred(id: String): Flow<Boolean?>
 
@@ -576,3 +585,5 @@ interface SyncDao {
     @Query("SELECT id, path, title, artistCredit, albumTitle, trackNumber, suffix, sizeBytes FROM track WHERE missing = 0")
     suspend fun files(): List<TrackFile>
 }
+
+data class TrackPath(val id: String, val path: String)

@@ -60,7 +60,13 @@ private fun HttpExchange.send(code: Int, json: String) {
 
 private fun HttpExchange.error(code: Int, message: String) = send(code, JSONObject().put("error", message).toString())
 
-fun startServer(port: Int, key: String, hub: SyncHub, seq: () -> Long, files: MusicFiles? = null, status: () -> String = { "" }, library: Library? = null): HttpServer {
+/** The pairing key from the "Authorization: Bearer" header or a "key" parameter (players and image loaders use the latter). */
+fun keyOf(ex: HttpExchange): String = ex.requestHeaders.getFirst("Authorization")?.removePrefix("Bearer ")?.trim()
+    ?: MusicFiles.query(ex)["key"].orEmpty()
+
+fun startServer(port: Int, key: String, hub: SyncHub, seq: () -> Long, files: MusicFiles? = null, status: () -> String = { "" },
+                library: Library? = null, onFilesChanged: () -> Unit = {}): HttpServer {
+    val authorized = { ex: HttpExchange -> MessageDigest.isEqual(keyOf(ex).toByteArray(), key.toByteArray()) }
     val server = HttpServer.create(InetSocketAddress(port), 0)
     // Status page for the browser (read-only, no key, no data): "is it running, does it see my music?"
     server.createContext("/") { ex ->
@@ -79,9 +85,8 @@ fun startServer(port: Int, key: String, hub: SyncHub, seq: () -> Long, files: Mu
     server.createContext("/api/v1/sync") { ex ->
         try {
             if (ex.requestMethod != "POST") return@createContext ex.error(405, "POST only")
-            val auth = ex.requestHeaders.getFirst("Authorization")?.removePrefix("Bearer ")?.trim().orEmpty()
             // constant-time comparison: the key can't be guessed character by character
-            if (!MessageDigest.isEqual(auth.toByteArray(), key.toByteArray())) return@createContext ex.error(401, "Falscher Kopplungsschlüssel")
+            if (!authorized(ex)) return@createContext ex.error(401, "Falscher Kopplungsschlüssel")
             val body = ex.requestBody.use { it.readNBytes(MAX_BODY + 1) }
             if (body.size > MAX_BODY) return@createContext ex.error(413, "Zu groß")
             ex.send(200, Protocol.response(hub.handle(Protocol.request(String(body)))))
@@ -90,18 +95,21 @@ fun startServer(port: Int, key: String, hub: SyncHub, seq: () -> Long, files: Mu
         }
     }
     files?.let { f ->
-        MusicFiles.register(server, f) { ex ->
-            val auth = ex.requestHeaders.getFirst("Authorization")?.removePrefix("Bearer ")?.trim().orEmpty()
-            MessageDigest.isEqual(auth.toByteArray(), key.toByteArray())
-        }
+        MusicFiles.register(server, f, authorized, onFilesChanged)
     }
     library?.let { lib ->
-        val ok = { ex: HttpExchange -> MessageDigest.isEqual((ex.requestHeaders.getFirst("Authorization")?.removePrefix("Bearer ")?.trim().orEmpty()).toByteArray(), key.toByteArray()) }
+        val ok = authorized
         fun HttpExchange.bytes(code: Int, b: ByteArray, type: String) { responseHeaders.add("Content-Type", type); responseHeaders.add("Cache-Control", "max-age=86400"); sendResponseHeaders(code, b.size.toLong()); responseBody.use { it.write(b) } }
         server.createContext("/api/v1/cover") { ex ->
             if (!ok(ex)) return@createContext ex.error(401, "Falscher Kopplungsschlüssel")
             val c = MusicFiles.query(ex)["id"]?.let(lib::cover) ?: return@createContext ex.error(404, "Kein Cover")
             ex.bytes(200, c.first, c.second)
+        }
+        server.createContext("/api/v1/stream") { ex ->
+            if (!ok(ex)) return@createContext ex.error(401, "Falscher Kopplungsschlüssel")
+            val f = MusicFiles.query(ex)["id"]?.let(lib::track)?.optString("path")?.let { files?.resolve(it) }?.takeIf { it.isFile }
+                ?: return@createContext ex.error(404, "Nicht gefunden")
+            MusicFiles.serve(ex, f)
         }
         server.createContext("/api/v1/lyrics") { ex ->
             if (!ok(ex)) return@createContext ex.error(401, "Falscher Kopplungsschlüssel")
@@ -131,7 +139,8 @@ fun main() {
     // Keep the library current: at start, every 10 minutes, and soon after uploads or deletions.
     val scanner = java.util.concurrent.Executors.newSingleThreadScheduledExecutor()
     scanner.scheduleWithFixedDelay({ runCatching { val n = library.scan(); if (n > 0) println("Bibliothek: $n Änderungen, ${library.count()} Titel") } }, 0, 10, java.util.concurrent.TimeUnit.MINUTES)
-    startServer(port, key, hub, { store.maxSeq() }, music, library = library, status = {
+    val rescanSoon = { scanner.schedule({ runCatching { library.scan() } }, 20, java.util.concurrent.TimeUnit.SECONDS); Unit }
+    startServer(port, key, hub, { store.maxSeq() }, music, library = library, onFilesChanged = rescanSoon, status = {
         val esc = { s: String -> s.replace("&", "&amp;").replace("<", "&lt;") }
         "<tr><td>Version</td><td>$VERSION</td></tr>" +
             "<tr><td>Musikordner</td><td>${esc(music.root.path)}</td></tr>" +

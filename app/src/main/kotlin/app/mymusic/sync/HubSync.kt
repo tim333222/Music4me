@@ -82,6 +82,7 @@ class HubSync(private val context: Context, private val container: AppContainer)
         val h = container.settings.hub.first() ?: return@withContext "Kein Hub eingerichtet"
         seedOnce()
         var since = prefs.getLong("seq", 0); var up = 0; var down = 0; var libraryChanged = false
+        val tracksChanged = ArrayList<JSONObject>(); val tracksRemoved = HashSet<String>()
         while (true) {
             val batch = dao.pending(500)
             val body = JSONObject().put("deviceId", deviceId).put("since", since).put("changes", JSONArray().apply {
@@ -98,13 +99,18 @@ class HubSync(private val context: Context, private val container: AppContainer)
             for (i in 0 until changes.length()) {
                 val c = changes.getJSONObject(i)
                 if (c.optString("dev") == deviceId) continue
+                if (c.getString("c") == "track") { // the hub's music library
+                    if (c.isNull("d")) tracksRemoved += c.getString("id") else tracksChanged += JSONObject(c.getString("d"))
+                    down++; continue
+                }
                 if (apply(c.getString("c"), c.getString("id"), if (c.isNull("d")) null else c.getString("d"))) libraryChanged = true
                 down++
             }
             since = resp.getLong("seq"); prefs.edit().putLong("seq", since).apply()
             if (!resp.optBoolean("more") && batch.size < 500) break
         }
-        if (libraryChanged) {
+        if (tracksChanged.isNotEmpty() || tracksRemoved.isNotEmpty()) HubLibrary(container).apply(tracksChanged, tracksRemoved)
+        else if (libraryChanged) {
             runCatching { app.mymusic.data.sync.LibrarySync(container.db, null).resolveArtists() }
             container.brain.catalogChanged()
         }
@@ -242,6 +248,53 @@ class HubSync(private val context: Context, private val container: AppContainer)
         }
     }
 
+    // ---------------------------------------------------------------- importing music from the phone
+
+    /** Audio files in a chosen folder (e.g. Download), including sub-folders. */
+    fun audioIn(tree: android.net.Uri): List<android.net.Uri> {
+        val out = ArrayList<android.net.Uri>()
+        fun walk(docId: String, depth: Int) {
+            if (depth > 4) return
+            val children = android.provider.DocumentsContract.buildChildDocumentsUriUsingTree(tree, docId)
+            context.contentResolver.query(children, arrayOf(android.provider.DocumentsContract.Document.COLUMN_DOCUMENT_ID,
+                android.provider.DocumentsContract.Document.COLUMN_MIME_TYPE, android.provider.DocumentsContract.Document.COLUMN_DISPLAY_NAME), null, null, null)?.use { c ->
+                while (c.moveToNext()) {
+                    val id = c.getString(0); val mime = c.getString(1).orEmpty(); val name = c.getString(2).orEmpty()
+                    if (mime == android.provider.DocumentsContract.Document.MIME_TYPE_DIR) walk(id, depth + 1)
+                    else if (mime.startsWith("audio/") || name.substringAfterLast('.', "").lowercase() in AUDIO) out += android.provider.DocumentsContract.buildDocumentUriUsingTree(tree, id)
+                }
+            }
+        }
+        walk(android.provider.DocumentsContract.getTreeDocumentId(tree), 0)
+        return out
+    }
+
+    /**
+     * Puts songs from the phone (e.g. purchases in Download) onto the hub under "Importiert/". The hub reads their
+     * tags; songs with poor tags are identified by the collection check. Already present files are skipped.
+     */
+    suspend fun importFiles(uris: List<android.net.Uri>): String = withContext(Dispatchers.IO) {
+        val h = container.settings.hub.first() ?: return@withContext "Zuerst den Hub einrichten"
+        var ok = 0; var skipped = 0
+        for (u in uris) {
+            val (name, size) = context.contentResolver.query(u, arrayOf(android.provider.OpenableColumns.DISPLAY_NAME, android.provider.OpenableColumns.SIZE), null, null, null)?.use { c ->
+                if (c.moveToFirst()) c.getString(0).orEmpty() to (if (c.isNull(1)) -1L else c.getLong(1)) else null
+            } ?: ("" to -1L)
+            if (name.substringAfterLast('.', "").lowercase() !in AUDIO) { skipped++; continue }
+            val safe = name.replace(Regex("[\\\\/:*?\"<>|\\u0000-\\u001F]"), " ").trim().trim('.').take(150)
+            val body = object : RequestBody() {
+                override fun contentType() = "application/octet-stream".toMediaType()
+                override fun contentLength() = size
+                override fun writeTo(sink: BufferedSink) {
+                    context.contentResolver.openInputStream(u)?.use { input -> val buf = ByteArray(64 * 1024); while (true) { val n = input.read(buf); if (n < 0) break; sink.write(buf, 0, n) } }
+                }
+            }
+            if (runCatching { put(h, URLEncoder.encode("Importiert/$safe", "UTF-8").replace("+", "%20"), body) }.getOrDefault(false)) ok++ else skipped++
+        }
+        HubSyncWorker.kickLater(context) // the hub reads the new files in ~20 s; then the app fetches them
+        "$ok Songs auf dein NAS geladen" + (if (skipped > 0) ", $skipped übersprungen" else "") + " – sie erscheinen in etwa einer Minute in der Bibliothek."
+    }
+
     private fun put(h: ServerSettings.Hub, encodedPath: String, body: RequestBody): Boolean =
         http.newCall(req(h, "/api/v1/files/content?path=$encodedPath").put(body).build()).execute().use { up ->
             if (up.code == 401) throw IOException("Kopplungsschlüssel stimmt nicht")
@@ -249,6 +302,7 @@ class HubSync(private val context: Context, private val container: AppContainer)
         }
 
     companion object {
+        val AUDIO = setOf("mp3", "flac", "m4a", "aac", "ogg", "opus", "wav", "aiff", "alac", "wma")
         fun metaJson(title: String?, artist: String?, album: String?, year: Int?, mbid: String?) =
             JSONObject().put("title", title ?: "").put("artist", artist ?: "").put("album", album ?: "").put("year", year ?: 0).put("mbid", mbid ?: "").toString()
         fun listeningJson(trackId: String, startedAtMs: Long, listenedMs: Long, durationMs: Long, skipped: Boolean) =
@@ -270,6 +324,9 @@ class HubSyncWorker(context: Context, params: WorkerParameters) : CoroutineWorke
         private val wifi get() = Constraints.Builder().setRequiredNetworkType(NetworkType.UNMETERED).build()
         fun kick(context: Context) = WorkManager.getInstance(context).enqueueUniqueWork("hub-sync-now", ExistingWorkPolicy.REPLACE,
             OneTimeWorkRequestBuilder<HubSyncWorker>().setConstraints(wifi).setInitialDelay(20, TimeUnit.SECONDS).build())
+        /** A sync about a minute from now (after the hub has read newly uploaded files). */
+        fun kickLater(context: Context) = WorkManager.getInstance(context).enqueueUniqueWork("hub-sync-later", ExistingWorkPolicy.REPLACE,
+            OneTimeWorkRequestBuilder<HubSyncWorker>().setConstraints(wifi).setInitialDelay(75, TimeUnit.SECONDS).build())
         fun schedule(context: Context) = WorkManager.getInstance(context).enqueueUniquePeriodicWork("hub-sync", ExistingPeriodicWorkPolicy.KEEP,
             PeriodicWorkRequestBuilder<HubSyncWorker>(1, TimeUnit.HOURS).setConstraints(wifi).build())
     }
