@@ -490,3 +490,21 @@ interface ArtistInfoDao {
     @Query("SELECT COUNT(*) FROM artist_info WHERE country IS NOT NULL")
     fun knownCount(): Flow<Int>
 }
+
+@Dao
+interface FeedbackDao {
+    @Insert
+    suspend fun insert(f: TrackFeedbackEntity)
+
+    @Query("SELECT * FROM track_feedback ORDER BY atMs")
+    suspend fun all(): List<TrackFeedbackEntity>
+
+    @Query("SELECT COUNT(*) FROM track_feedback")
+    fun count(): Flow<Int>
+
+    @Query("SELECT value FROM track_feedback WHERE trackId = :trackId AND ((:context IS NULL AND context IS NULL) OR context = :context) ORDER BY atMs DESC LIMIT 1")
+    suspend fun latest(trackId: String, context: String?): Int?
+
+    @Query("DELETE FROM track_feedback")
+    suspend fun clear()
+}

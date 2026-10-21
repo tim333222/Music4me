@@ -143,6 +143,7 @@ class PlayerViewModel(app: Application) : AndroidViewModel(app) {
             mediaId = c.currentMediaItem?.mediaId,
         )
         c.currentMediaItem?.mediaId?.let { id -> if (!coverFromDb.containsKey(id)) lookupCover(id) }
+        c.currentMediaItem?.mediaId?.let { id -> if (id != ratedTrack) onTrackChanged(id) }
         if (lyricsVisible && c.currentMediaItem?.mediaId != lyricsTrack) loadLyrics()
     }
 
@@ -271,6 +272,46 @@ class PlayerViewModel(app: Application) : AndroidViewModel(app) {
     // and unlike ConcurrentHashMap they never throw for a missing (null) key, e.g. when nothing is playing yet.
     private val coverFromDb = HashMap<String, String>()
     private val coverLookups = HashSet<String>()
+
+    // ---- learning from you: "passt" / "passt nicht"
+    /** Your rating of the current song in its mix theme: 1, -1 or 0. */
+    val rating = MutableStateFlow(0)
+    /** Set to the theme name when the app asks "Passt der Song zu …?" (now and then, in DJ mixes). */
+    val ratingQuestion = MutableStateFlow<String?>(null)
+    private var ratedTrack: String? = null
+
+    private fun themeOf(id: String): String? = container.lastMix.value?.takeIf { id in it.second }?.first
+
+    private fun onTrackChanged(id: String) {
+        ratedTrack = id
+        ratingQuestion.value = null
+        rating.value = 0
+        if (id.startsWith("ep:") || id.startsWith("ext:")) return
+        val theme = themeOf(id)
+        viewModelScope.launch {
+            rating.value = container.db.feedback().latest(id, theme) ?: 0
+            // Now and then (about every fifth song of a DJ mix), and only if not rated yet.
+            if (theme != null && rating.value == 0 && kotlin.random.Random.nextInt(5) == 0) ratingQuestion.value = container.lastMixTitle.value ?: theme
+        }
+    }
+
+    /** Learns from you: +1 "passt", -1 "passt nicht" (that one also skips to the next song). */
+    fun rate(value: Int) {
+        val c = controller ?: return
+        val id = c.currentMediaItem?.mediaId ?: return
+        if (id.startsWith("ep:") || id.startsWith("ext:")) return
+        val theme = themeOf(id)
+        val themeName = if (theme != null) container.lastMixTitle.value ?: theme else null
+        viewModelScope.launch {
+            container.db.feedback().insert(app.mymusic.data.db.TrackFeedbackEntity(trackId = id, value = value, context = theme, atMs = System.currentTimeMillis()))
+            container.brain.tasteChanged()
+            rating.value = value
+            ratingQuestion.value = null
+            message.value = if (value > 0) "Gemerkt 😊" + (themeName?.let { " – passt zu „$it“" } ?: "")
+                else "Gemerkt – " + (themeName?.let { "kommt bei „$it“ nicht mehr" } ?: "kommt seltener")
+            if (value < 0) c.seekToNext()
+        }
+    }
 
     private fun lookupCover(id: String) {
         if (id.startsWith("ep:")) return // episodes bring their artwork along

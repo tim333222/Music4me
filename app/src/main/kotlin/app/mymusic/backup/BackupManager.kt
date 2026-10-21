@@ -60,6 +60,9 @@ class BackupManager(private val context: Context, private val container: AppCont
                 events.forEach { e -> put(JSONArray().put(e.trackId).put(e.startedAtMs).put(e.listenedMs).put(e.durationMs).put(if (e.skippedByUser) 1 else 0)) }
             })
             .put("overrides", JSONArray(overrides.map { it.payload }))
+            .put("feedback", JSONArray().apply {
+                db.feedback().all().forEach { f -> put(JSONArray().put(f.trackId).put(f.value).put(f.context ?: "").put(f.atMs)) }
+            })
             .put("podcasts", JSONArray().apply {
                 db.podcasts().allPodcasts().forEach { p -> put(JSONObject().put("feedUrl", p.feedUrl).put("autoDownload", p.autoDownload)) }
             })
@@ -131,6 +134,17 @@ class BackupManager(private val context: Context, private val container: AppCont
         if (container.settings.current() == null && server != null && server.optString("url").isNotEmpty()) {
             container.settings.updatePrefs { it.copy(pendingServerUrl = server.optString("url"), pendingServerUser = server.optString("username")) }
             prefilled = true
+        }
+
+        // Ratings ("passt" / "passt nicht"): skip ones that are already there.
+        root.optJSONArray("feedback")?.let { arr ->
+            val known = db.feedback().all().map { "${it.trackId}|${it.context}|${it.atMs}" }.toHashSet()
+            for (i in 0 until arr.length()) {
+                val f = arr.getJSONArray(i)
+                val ctx = f.optString(2).ifEmpty { null }
+                if ("${f.getString(0)}|$ctx|${f.getLong(3)}" !in known)
+                    db.feedback().insert(app.mymusic.data.db.TrackFeedbackEntity(trackId = f.getString(0), value = f.getInt(1), context = ctx, atMs = f.getLong(3)))
+            }
         }
 
         // Podcasts: subscribe again (needs internet), then restore what you had heard.

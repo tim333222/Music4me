@@ -133,6 +133,9 @@ class SettingsViewModel(private val app: Application) : AndroidViewModel(app) {
         } catch (e: Throwable) { "KI-Test fehlgeschlagen: ${e.message ?: e.javaClass.simpleName}" }
     }
 
+    val feedbackCount: StateFlow<Int> = container.db.feedback().count().stateIn(viewModelScope, SharingStarted.Eagerly, 0)
+    fun clearFeedback() = work("Bewertungen werden gelöscht …") { container.db.feedback().clear(); container.brain.tasteChanged(); "Bewertungen gelöscht – der DJ lernt neu" }
+
     fun syncNow() { SyncWorker.start(app); message.value = "Bibliothek wird aktualisiert …" }
 
     fun rebuildArtists() = work("Künstler werden neu berechnet …") {

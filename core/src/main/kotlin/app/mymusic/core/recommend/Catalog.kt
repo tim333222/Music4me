@@ -282,13 +282,78 @@ data class TrackStats(
  * Explainable preference model built only from local data: favourites, ratings, completions, skips
  * and their recency. No network, no hidden state.
  */
-class TasteProfile(private val catalog: Catalog, events: List<ListeningEvent>, val nowMs: Long, halfLifeDays: Double = 90.0) {
+/** Your rating of a song: +1 "passt", -1 "passt nicht"; [context] = the mix theme it was given in ("fokus"), null = in general. */
+data class Feedback(val trackId: String, val value: Int, val context: String?, val atMs: Long)
+
+/** Parts of the day the app learns your habits for. */
+enum class Daypart(val label: String) { MORNING("morgen"), AFTERNOON("nachmittag"), EVENING("abend"), NIGHT("nacht") }
+
+class TasteProfile(
+    private val catalog: Catalog, events: List<ListeningEvent>, val nowMs: Long, halfLifeDays: Double = 90.0,
+    feedback: List<Feedback> = emptyList(),
+    /** Time zone for "morning/evening" (the phone's own zone in the app; UTC in tests). */
+    private val zone: java.time.ZoneId = java.time.ZoneOffset.UTC,
+) {
     val stats: Map<String, TrackStats>
     private val allEvents = events
 
     /**
      * Your most-played tracks since [sinceMs]: full listens count, skips subtract. Ties go to the more recent listen.
      */
+    // ---- What you told the app ("passt" / "passt nicht"), newest rating per song and theme wins.
+    private val feedbackByTrack: Map<String, Map<String?, Int>> = feedback.sortedBy { it.atMs }
+        .groupBy { it.trackId }.mapValues { (_, list) -> list.associate { it.context to it.value } }
+    val feedbackCount: Int = feedback.size
+
+    /** +1 / -1 / 0 for a song in a theme: a rating for that theme counts first, then a general one. */
+    fun feedbackFor(trackId: String, context: String?): Int {
+        val m = feedbackByTrack[trackId] ?: return 0
+        return (context?.let { m[it] } ?: m[null] ?: 0).coerceIn(-1, 1)
+    }
+
+    /** Sum of your ratings for an artist's songs in a theme (e.g. Einaudi -2 in "fokus"). */
+    fun artistFeedbackIn(artistId: String, context: String?): Int = artistFeedback[artistId]?.let { (context?.let { c -> it[c] } ?: 0) + (it[null] ?: 0) } ?: 0
+
+    private val artistFeedback: Map<String, Map<String?, Int>> by lazy {
+        val out = HashMap<String, HashMap<String?, Int>>()
+        for ((trackId, byCtx) in feedbackByTrack) {
+            val t = catalog.byId[trackId] ?: continue
+            for (a in t.primaryArtistIds) for ((ctx, v) in byCtx) out.getOrPut(a) { HashMap() }.merge(ctx, v, Int::plus)
+        }
+        out
+    }
+
+    /** Short notes for the AI: which artists fit or don't fit which theme, learned from your ratings. */
+    fun learnedNotes(name: (String) -> String?, limit: Int = 12): List<String> = artistFeedback.entries
+        .flatMap { (a, byCtx) -> byCtx.entries.filter { it.value != 0 }.map { Triple(a, it.key, it.value) } }
+        .sortedByDescending { kotlin.math.abs(it.third) }.take(limit)
+        .mapNotNull { (a, ctx, v) -> name(a)?.let { n -> "$n " + (if (v > 0) "passt" else "passt nicht") + (ctx?.let { " bei „$it“" } ?: "") } }
+
+    // ---- When you listen to what: morning / afternoon / evening / night.
+    fun daypartOf(ms: Long): Daypart = when (java.time.Instant.ofEpochMilli(ms).atZone(zone).hour) {
+        in 5..10 -> Daypart.MORNING; in 11..16 -> Daypart.AFTERNOON; in 17..21 -> Daypart.EVENING; else -> Daypart.NIGHT
+    }
+    val nowDaypart: Daypart get() = daypartOf(nowMs)
+    val nowIsWeekend: Boolean get() = java.time.Instant.ofEpochMilli(nowMs).atZone(zone).dayOfWeek.value >= 6
+
+    private val artistDayparts: Map<String, IntArray> by lazy {
+        val out = HashMap<String, IntArray>()
+        for (e in allEvents) {
+            if (e.skippedByUser) continue
+            val t = catalog.byId[e.trackId] ?: continue
+            val d = daypartOf(e.startedAtMs).ordinal
+            for (a in t.primaryArtistIds) out.getOrPut(a) { IntArray(4) }[d]++
+        }
+        out
+    }
+
+    /** How much more than usual you listen to this song's artist at this time of day (0 = no habit, 1 = strong). */
+    fun daypartAffinity(t: CatalogTrack): Double = t.primaryArtistIds.maxOfOrNull { a ->
+        val counts = artistDayparts[a] ?: return@maxOfOrNull 0.0
+        val total = counts.sum()
+        if (total < 5) 0.0 else ((counts[nowDaypart.ordinal].toDouble() / total) - 0.25).coerceAtLeast(0.0) / 0.75
+    } ?: 0.0
+
     fun topPlayed(sinceMs: Long, limit: Int): List<Pair<String, Int>> {
         val score = HashMap<String, Int>()
         val last = HashMap<String, Long>()

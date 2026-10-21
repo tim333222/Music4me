@@ -53,6 +53,11 @@ class AppContainer(private val context: Context) {
     val backup: app.mymusic.backup.BackupManager by lazy { app.mymusic.backup.BackupManager(context, this) }
     val sleep = app.mymusic.playback.SleepTimer(appScope)
 
+    /** The DJ mix shown last: its theme and songs (so "passt / passt nicht" is learned for the right theme). */
+    val lastMix = kotlinx.coroutines.flow.MutableStateFlow<Pair<String?, Set<String>>?>(null)
+    /** Readable name of that theme ("Fokus"), for the question in the player. */
+    val lastMixTitle = kotlinx.coroutines.flow.MutableStateFlow<String?>(null)
+
     /** Albums whose server "cover" is just Navidrome's placeholder (found by the collection check). */
     val missingCovers = kotlinx.coroutines.flow.MutableStateFlow<Set<String>>(emptySet())
     private val missingFile = java.io.File(context.filesDir, "missing_covers.txt")

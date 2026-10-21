@@ -47,4 +47,17 @@ class SmartMixes(private val taste: TasteProfile, private val catalog: Catalog) 
     /** Loved in the past, not heard for a long time. */
     fun longTimeNoHear() = PlaylistSpec("Long Time No Hear", MixMode.REDISCOVER, maxTracks = 40, familiarity = 0.85, variety = 0.4,
         preferNeglected = true, randomSeed = daySeed / 7)
+
+    /** "Für jetzt": what you usually like at this time of day, in a matching energy. */
+    fun forNow(): PlaylistSpec {
+        val d = taste.nowDaypart
+        val day = java.time.Instant.ofEpochMilli(taste.nowMs).atZone(java.time.ZoneId.systemDefault()).dayOfWeek
+        val dayName = listOf("Montag", "Dienstag", "Mittwoch", "Donnerstag", "Freitag", "Samstag", "Sonntag")[day.value - 1]
+        return PlaylistSpec(
+            title = "Für jetzt · $dayName${d.label}", context = "für jetzt ${d.label}", useDaypart = true, maxTracks = 30, familiarity = 0.6, variety = 0.6,
+            energyPreference = if (d == Daypart.NIGHT) EnergyPreference.LOW else EnergyPreference.NONE,
+            energyCurve = when (d) { Daypart.MORNING -> EnergyCurve.ASCENDING; Daypart.NIGHT -> EnergyCurve.DESCENDING; else -> EnergyCurve.STEADY },
+            randomSeed = daySeed,
+        )
+    }
 }

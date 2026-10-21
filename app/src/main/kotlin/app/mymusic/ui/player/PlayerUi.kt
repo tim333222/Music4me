@@ -119,6 +119,8 @@ fun NowPlayingScreen(vm: PlayerViewModel, onClose: () -> Unit, onRadio: (String)
     LaunchedEffect(showLyrics) { vm.setLyricsVisible(showLyrics) }
     LaunchedEffect(message) { if (message != null) { delay(2500); vm.message.value = null } }
     val suggestion by vm.suggestPlaylist.collectAsStateWithLifecycle()
+    val ratingQuestion by vm.ratingQuestion.collectAsStateWithLifecycle()
+    LaunchedEffect(ratingQuestion) { if (ratingQuestion != null) { delay(12_000); vm.ratingQuestion.value = null } }
     LaunchedEffect(suggestion) { if (suggestion != null) { delay(8000); vm.suggestPlaylist.value = null } }
     val sleepAt by vm.sleepEndsAt.collectAsStateWithLifecycle()
     val isEpisode = s.mediaId?.startsWith("ep:") == true
@@ -235,6 +237,17 @@ fun NowPlayingScreen(vm: PlayerViewModel, onClose: () -> Unit, onRadio: (String)
             }
         }
         // After a ♥: "Gefällt dir? Playlist daraus machen" — drawn on top of the player.
+        // Now and then in DJ mixes: "Passt der Song zu „Fokus“?"
+        ratingQuestion?.let { theme ->
+            Surface(color = MaterialTheme.colorScheme.tertiaryContainer, shape = MaterialTheme.shapes.large,
+                modifier = Modifier.align(Alignment.BottomCenter).navigationBarsPadding().padding(bottom = 120.dp, start = 16.dp, end = 16.dp)) {
+                Row(Modifier.padding(horizontal = 16.dp, vertical = 10.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Text("Passt der Song zu „$theme“?", style = MaterialTheme.typography.titleSmall, color = MaterialTheme.colorScheme.onTertiaryContainer, modifier = Modifier.weight(1f))
+                    TextButton(onClick = { vm.rate(1) }) { Text("😊", style = MaterialTheme.typography.titleLarge) }
+                    TextButton(onClick = { vm.rate(-1) }) { Text("🙁", style = MaterialTheme.typography.titleLarge) }
+                }
+            }
+        }
         suggestion?.let { (id, title) ->
             Surface(color = MaterialTheme.colorScheme.secondaryContainer, shape = MaterialTheme.shapes.large,
                 modifier = Modifier.align(Alignment.BottomCenter).navigationBarsPadding().padding(bottom = 120.dp, start = 16.dp, end = 16.dp)) {
@@ -290,7 +303,13 @@ private fun Controls(s: NowPlaying, vm: PlayerViewModel) {
     val active = MaterialTheme.colorScheme.primary
     val idle = MaterialTheme.colorScheme.onSurfaceVariant
     val isEpisode = s.mediaId?.startsWith("ep:") == true
+    val rating by vm.rating.collectAsStateWithLifecycle()
     Column(horizontalAlignment = Alignment.CenterHorizontally) {
+    // Teach the DJ: does this song fit? (learned per mix theme)
+    if (!isEpisode && s.mediaId?.startsWith("ext:") != true) Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        androidx.compose.material3.FilterChip(selected = rating < 0, onClick = { vm.rate(-1) }, label = { Text("🙁 passt nicht") })
+        androidx.compose.material3.FilterChip(selected = rating > 0, onClick = { vm.rate(1) }, label = { Text("😊 passt") })
+    }
     Row(Modifier.fillMaxWidth().padding(vertical = 8.dp), horizontalArrangement = Arrangement.SpaceEvenly, verticalAlignment = Alignment.CenterVertically) {
         if (isEpisode) IconButton(onClick = { vm.skipBy(-15_000) }) { Icon(AppIcons.Replay, "15 Sekunden zurück", tint = idle) }
         else IconButton(onClick = vm::toggleShuffle) { Icon(AppIcons.Shuffle, "Zufall", tint = if (s.shuffle) active else idle) }

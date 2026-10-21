@@ -16,8 +16,9 @@ import androidx.sqlite.db.SupportSQLiteDatabase
         PendingOpEntity::class, AlbumCheckEntity::class,
         PodcastEntity::class, EpisodeEntity::class,
         ArtistInfoEntity::class,
+        TrackFeedbackEntity::class,
     ],
-    version = 7,
+    version = 8,
     exportSchema = true,
 )
 abstract class MusicDatabase : RoomDatabase() {
@@ -30,6 +31,7 @@ abstract class MusicDatabase : RoomDatabase() {
     abstract fun checks(): AlbumCheckDao
     abstract fun podcasts(): PodcastDao
     abstract fun artistInfo(): ArtistInfoDao
+    abstract fun feedback(): FeedbackDao
 
     companion object {
         /** v1 → v2: playlists and offline rules. Additive only; no existing data is touched. */
@@ -111,9 +113,20 @@ abstract class MusicDatabase : RoomDatabase() {
             }
         }
 
+        /** v7 → v8: your ratings ("passt" / "passt nicht"). Additive only. */
+        val MIGRATION_7_8 = object : Migration(7, 8) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL(
+                    "CREATE TABLE IF NOT EXISTS `track_feedback` (`id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL, `trackId` TEXT NOT NULL, " +
+                        "`value` INTEGER NOT NULL, `context` TEXT, `atMs` INTEGER NOT NULL)"
+                )
+                db.execSQL("CREATE INDEX IF NOT EXISTS `index_track_feedback_trackId` ON `track_feedback` (`trackId`)")
+            }
+        }
+
         fun create(context: Context): MusicDatabase =
             Room.databaseBuilder(context, MusicDatabase::class.java, "mymusic.db")
-                .addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5, MIGRATION_5_6, MIGRATION_6_7)
+                .addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5, MIGRATION_5_6, MIGRATION_6_7, MIGRATION_7_8)
                 .build()
     }
 }

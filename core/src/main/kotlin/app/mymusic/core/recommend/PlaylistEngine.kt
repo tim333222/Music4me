@@ -111,6 +111,7 @@ class PlaylistEngine(
         val seeds = spec.seedTrackIds.mapNotNull { catalog.byId[it] }
         val seedArtistIds = (spec.seedArtistIds + seeds.flatMap { it.primaryArtistIds }).toSet()
         val requestedGenres = spec.genreWeights.filterValues { it > 0 }.keys
+        val ctxKey = contextKey(spec) // theme of this playlist (for learned ratings)
 
         // ---- Hard filters
         var undatedSkipped = 0
@@ -131,6 +132,8 @@ class PlaylistEngine(
             if (spec.baseTitleKey != null && t.baseTitleKey != spec.baseTitleKey) return@filter false
             if (spec.language != null && catalog.languageOf(t) != spec.language) return@filter false
             if (spec.excludeLanguages.isNotEmpty() && catalog.languageOf(t) in spec.excludeLanguages) return@filter false
+            // You said "passt nicht" (here or in general): not again — unless you asked for exactly this song.
+            if (t.id !in spec.seedTrackIds && taste.feedbackFor(t.id, ctxKey) < 0) return@filter false
             if (spec.excludeGenres.isNotEmpty() && t.genres.any { g -> spec.excludeGenres.any { x -> x == g || GenreVocabulary.matches(x, g) } }) return@filter false
             if (spec.keywords.isNotEmpty()) {
                 val hay = TextNormalizer.matchKey(t.title + " " + (t.albumTitle ?: "")) + " " + t.genres.joinToString(" ")
@@ -166,7 +169,7 @@ class PlaylistEngine(
         }
 
         // ---- Scoring
-        val scored = pool.map { score(it, spec, seeds, seedArtistIds, genreBucket[it.id]) }
+        val scored = pool.map { score(it, spec, seeds, seedArtistIds, genreBucket[it.id], ctxKey) }
 
         // ---- Selection
         val avgDur = pool.map { it.durationSec }.filter { it > 0 }.average().takeIf { !it.isNaN() } ?: 210.0
@@ -314,7 +317,7 @@ class PlaylistEngine(
 
     // ---------------------------------------------------------------- internals
 
-    private fun score(t: CatalogTrack, spec: PlaylistSpec, seeds: List<CatalogTrack>, seedArtists: Set<String>, bucket: String?): Scored {
+    private fun score(t: CatalogTrack, spec: PlaylistSpec, seeds: List<CatalogTrack>, seedArtists: Set<String>, bucket: String?, ctxKey: String? = contextKey(spec)): Scored {
         val reasons = mutableListOf<String>()
         val aff = taste.trackAffinity(t)
         val fam = taste.familiarity(t)
@@ -341,6 +344,17 @@ class PlaylistEngine(
         t.artistIds.mapNotNull { spec.artistBoosts[it] }.maxOrNull()?.let { s *= it }
         t.genres.mapNotNull { spec.genreBoosts[it] }.maxOrNull()?.let { s *= it }
         if (taste.playedWithin(t.id, day)) s -= 0.3
+        // Learned from your ratings: this song, and how this artist fits this theme.
+        when (taste.feedbackFor(t.id, ctxKey)) {
+            1 -> { s += 0.7; reasons += "von dir als passend markiert" }
+        }
+        val artistFb = t.primaryArtistIds.sumOf { taste.artistFeedbackIn(it, ctxKey) }
+        if (artistFb < 0) s -= 0.4 * minOf(3, -artistFb) else if (artistFb > 0) s += 0.15 * minOf(3, artistFb)
+        if (spec.useDaypart) {
+            val d = taste.daypartAffinity(t)
+            s += 0.5 * d
+            if (d > 0.35) reasons += "hörst du oft am ${taste.nowDaypart.label}"
+        }
         if (spec.preferGenres.isNotEmpty() && t.genres.any { g -> spec.preferGenres.any { p -> p == g || GenreVocabulary.matches(p, g) } }) {
             s += 0.45
             reasons += "passt zur Stimmung"
@@ -503,5 +517,10 @@ class PlaylistEngine(
 
     companion object {
         fun fmt(sec: Int): String = if (sec >= 3600) "%d h %02d min".format(sec / 3600, (sec % 3600) / 60) else "${(sec / 60.0).roundToInt()} min"
+
+        /** "60 Min. · Fokus" and "Fokus" are the same theme: ratings are stored and found under this key. */
+        fun contextKey(spec: PlaylistSpec): String? = contextKey(spec.context ?: spec.title)
+        fun contextKey(title: String?): String? =
+            title?.replace(Regex("^\\d+\\s*Min\\.?\\s*·\\s*"), "")?.let { app.mymusic.core.text.TextNormalizer.matchKey(it) }?.takeIf { it.isNotEmpty() }
     }
 }

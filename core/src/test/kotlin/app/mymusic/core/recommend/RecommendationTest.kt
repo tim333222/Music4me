@@ -363,6 +363,41 @@ class IntentParserTest {
     }
 
     @Test
+    fun learnsFromRatingsPerTheme() {
+        val focus = spec("Musik für Fokus")
+        val baseMix = engine.generate(focus).trackIds
+        if (baseMix.isEmpty()) return // the fixture library has nothing calm enough — nothing to rate
+        val disliked = baseMix.first()
+        val key = PlaylistEngine.contextKey(focus)
+        assertEquals(PlaylistEngine.contextKey("60 Min. · Fokus"), key, "duration prefix doesn't change the theme")
+        val learnedTaste = TasteProfile(catalog, Fixtures.events, Fixtures.NOW, feedback = listOf(Feedback(disliked, -1, key, Fixtures.NOW)))
+        val learnedEngine = PlaylistEngine(catalog, learnedTaste)
+        assertTrue(disliked !in learnedEngine.generate(focus).trackIds, "'passt nicht' in Fokus → not in Fokus mixes anymore")
+        assertEquals(0, learnedTaste.feedbackFor(disliked, "regentag"), "…but other themes are not affected")
+        val artist = catalog.byId[disliked]!!.primaryArtistIds.first()
+        assertTrue(learnedTaste.artistFeedbackIn(artist, key) < 0, "the artist fits Fokus less from now on")
+        assertTrue(learnedTaste.learnedNotes({ "Künstler" }).any { it.contains("passt nicht") }, "the AI is told what was learned")
+    }
+
+    @Test
+    fun learnsWhenYouListenToWhat() {
+        val now = Fixtures.NOW
+        val evening = java.time.Instant.ofEpochMilli(now).atZone(java.time.ZoneOffset.UTC).withHour(20).toInstant().toEpochMilli()
+        val morning = java.time.Instant.ofEpochMilli(now).atZone(java.time.ZoneOffset.UTC).withHour(8).toInstant().toEpochMilli()
+        val a = track("Kite Line"); val b = catalog.tracks.first { it.primaryArtistIds.isNotEmpty() && it.primaryArtistIds.none { x -> x in a.primaryArtistIds } }
+        val events = (1..8).map { ListeningEvent(a.id, evening - it * 86_400_000L, 200_000, 200_000, false) } +
+            (1..8).map { ListeningEvent(b.id, morning - it * 86_400_000L, 200_000, 200_000, false) }
+        val atEvening = TasteProfile(catalog, events, evening)
+        assertEquals(Daypart.EVENING, atEvening.nowDaypart)
+        assertTrue(atEvening.daypartAffinity(a) > atEvening.daypartAffinity(b), "in the evening, what you hear in the evening")
+        val atMorning = TasteProfile(catalog, events, morning)
+        assertTrue(atMorning.daypartAffinity(b) > atMorning.daypartAffinity(a), "in the morning, your morning music")
+        val forNow = SmartMixes(atEvening, catalog).forNow()
+        assertTrue(forNow.title.startsWith("Für jetzt") && forNow.useDaypart)
+        assertTrue(PlaylistEngine(catalog, atEvening).generate(forNow).trackIds.isNotEmpty())
+    }
+
+    @Test
     fun songsWithoutGenreGetTheirArtistsGenre() {
         assertEquals(setOf("hiphop"), Catalog.genresFromTags(listOf("german hip hop", "rap", "male vocalists")).let { g -> g.filter { it == "hiphop" }.toSet() })
         assertTrue(Catalog.genresFromTags(listOf("seen live", "german")).isEmpty(), "non-genre tags are ignored")

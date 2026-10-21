@@ -86,6 +86,7 @@ private fun Title(text: String) {
 private data class PresetCard(val preset: SmartViewModel.Preset, val title: String, val subtitle: String, val from: Color, val to: Color)
 
 private val presetCards = listOf(
+    PresetCard(SmartViewModel.Preset.FOR_NOW, "Für jetzt", "Was du um diese Zeit gern hörst", Color(0xFF1DB954), Color(0xFF0B6E99)),
     PresetCard(SmartViewModel.Preset.DAILY1, "Daily Mix 1", "Deine Favoriten & Verwandtes", Color(0xFFFF8A3D), Color(0xFFB8336A)),
     PresetCard(SmartViewModel.Preset.DAILY2, "Daily Mix 2", "Noch mehr von dir", Color(0xFF7B5CFF), Color(0xFF2E9BFF)),
     PresetCard(SmartViewModel.Preset.DAILY3, "Daily Mix 3", "Deine dritte Seite", Color(0xFF00B894), Color(0xFF0B6E99)),

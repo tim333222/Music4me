@@ -121,10 +121,23 @@ class SmartViewModel(app: Application) : AndroidViewModel(app) {
 
     // ---------------------------------------------------------------- mixes
 
-    enum class Preset { DAILY1, DAILY2, DAILY3, REDISCOVER, GEMS, DEEP_CUTS, SURPRISE, FLOW }
+    enum class Preset { FOR_NOW, DAILY1, DAILY2, DAILY3, REDISCOVER, GEMS, DEEP_CUTS, SURPRISE, FLOW }
+
+    init {
+        // Remember the theme of the mix being shown, so ratings in the player are learned for it.
+        viewModelScope.launch {
+            mix.collect { m ->
+                if (m != null) {
+                    container.lastMix.value = app.mymusic.core.recommend.PlaylistEngine.contextKey(m.playlist.spec) to m.playlist.trackIds.toSet()
+                    container.lastMixTitle.value = (m.playlist.spec.context ?: m.playlist.spec.title).replace(Regex("^\\d+\\s*Min\\.?\\s*·\\s*"), "")
+                }
+            }
+        }
+    }
 
     fun openPreset(p: Preset, then: () -> Unit) = generate(then) { m ->
         when (p) {
+            Preset.FOR_NOW -> m.forNow()
             Preset.DAILY1 -> m.dailyMix(0)
             Preset.DAILY2 -> m.dailyMix(1)
             Preset.DAILY3 -> m.dailyMix(2)
@@ -203,7 +216,7 @@ class SmartViewModel(app: Application) : AndroidViewModel(app) {
             val r = if (provider != null) {
                 // Language model interprets, the local DJ is the fallback; everything is checked against the library.
                 withContext(Dispatchers.IO) {
-                    app.mymusic.core.recommend.AssistedIntentInterpreter(b.library.parser, b.catalog, b.library.resolution.artists.values, provider) {
+                    app.mymusic.core.recommend.AssistedIntentInterpreter(b.library.parser, b.catalog, b.library.resolution.artists.values, provider, b.taste) {
                         app.mymusic.core.recommend.AiConsent(true, provider.displayName)
                     }.interpret(text, context)
                 }

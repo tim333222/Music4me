@@ -255,3 +255,15 @@ data class ArtistInfoEntity(
     val tags: String?,
     val checkedAtMs: Long,
 )
+
+// ---------------------------------------------------------------- v8: what you told the DJ
+
+/** "passt" (+1) / "passt nicht" (-1) for a song, in the theme of the mix it played in (null = in general). */
+@Entity(tableName = "track_feedback", indices = [Index("trackId")])
+data class TrackFeedbackEntity(
+    @PrimaryKey(autoGenerate = true) val id: Long = 0,
+    val trackId: String,
+    val value: Int,
+    val context: String?,
+    val atMs: Long,
+)

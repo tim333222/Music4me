@@ -82,6 +82,7 @@ fun SettingsScreen(onBack: () -> Unit, onEditServer: () -> Unit, onOpen: (String
     val crash by vm.crashReport.collectAsStateWithLifecycle()
     val pending by vm.pendingOps.collectAsStateWithLifecycle()
     val modelState by vm.modelState.collectAsStateWithLifecycle()
+    val feedbackCount by vm.feedbackCount.collectAsStateWithLifecycle()
 
     var choice by remember { mutableStateOf<ChoiceDialog?>(null) }
     var confirm by remember { mutableStateOf<ConfirmDialog?>(null) }
@@ -339,6 +340,14 @@ fun SettingsScreen(onBack: () -> Unit, onEditServer: () -> Unit, onOpen: (String
             // ------------------------------------------------ intelligence & privacy
             item { Header("Intelligenz & Privatsphäre") }
             item { Info("Alles bleibt auf deinem Gerät", "Empfehlungen, DJ und Suche laufen offline. Einzige Ausnahme, abschaltbar: Songtext-Anfragen an LRCLIB (nur Künstler, Titel, Album, Länge). Keine Werbung, kein Tracking.") }
+            item {
+                Info("Was der DJ von dir gelernt hat", "$feedbackCount Bewertungen (😊/🙁 im Player) · dazu dein Hörverlauf: was du wann hörst, komplett hörst oder überspringst. Alles bleibt auf dem Gerät.")
+            }
+            if (feedbackCount > 0) item {
+                Danger("Bewertungen zurücksetzen", "Der DJ vergisst deine 😊/🙁 und lernt neu") {
+                    confirm = ConfirmDialog("Bewertungen zurücksetzen?", "Alle $feedbackCount Bewertungen werden gelöscht. Tipp: Vorher eine Sicherung erstellen.", "Zurücksetzen") { vm.clearFeedback() }
+                }
+            }
             item { Toggle("Hörverlauf für Empfehlungen nutzen", "$history Hörereignisse gespeichert", prefs.useHistory) { v -> vm.update { it.copy(useHistory = v) } } }
             item {
                 Danger("Hörverlauf löschen", "Empfehlungen starten danach wieder bei null") {

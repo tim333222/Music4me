@@ -81,6 +81,7 @@ class OnDeviceLlm(private val model: File, private val scope: CoroutineScope, pr
             appendLine("Bibliothek: ${e.librarySummary.take(maxChars / 4)}")
             e.currentTrack?.let { appendLine("Gerade läuft: $it") }
             if (e.mentionedArtists.isNotEmpty()) appendLine("Genannte Künstler: ${e.mentionedArtists.joinToString()}")
+            if (e.learned.isNotEmpty()) appendLine("Gelernt aus Bewertungen (beachten!): ${e.learned.joinToString("; ").take(maxChars / 6)}")
         }
         val tail = "\nWunsch: ${e.requestText}\nAntworte nur mit dem JSON-Objekt. /no_think"
         val budget = maxChars - SYSTEM_LOCAL.length - head.length - tail.length

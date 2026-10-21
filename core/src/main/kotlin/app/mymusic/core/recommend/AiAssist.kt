@@ -22,6 +22,8 @@ data class AiRequestEnvelope(
     val currentTrack: String? = null,
     /** Only for on-device models: main artists of the library with genre and language, e.g. "Apache 207 (hiphop, de)". */
     val artistHints: List<String> = emptyList(),
+    /** Only for on-device models: learned from your ratings, e.g. "Ludovico Einaudi passt nicht bei „fokus“". */
+    val learned: List<String> = emptyList(),
 )
 
 /** What the provider must return (decoded from JSON by the provider adapter in the app layer). */
@@ -69,6 +71,8 @@ class AssistedIntentInterpreter(
     private val catalog: Catalog,
     private val artists: Collection<CanonicalArtist>,
     private val provider: AiProvider?,
+    /** What was learned from your ratings — only shared with on-device models. */
+    private val taste: TasteProfile? = null,
     private val consent: () -> AiConsent,
 ) {
     fun interpret(text: String, ctx: IntentContext): IntentResult {
@@ -108,7 +112,11 @@ class AssistedIntentInterpreter(
                 name + listOfNotNull(genre, lang, years).joinToString(", ").let { if (it.isEmpty()) "" else " ($it)" }
             }
         }
-        return AiRequestEnvelope(text.take(500), catalog.genreKeys.sorted().take(200), mentioned, summary, today, current, hints)
+        val learned = if (provider?.isLocal != true || taste == null) emptyList() else {
+            val byId = artists.associateBy { it.id }
+            taste.learnedNotes({ id -> byId[id]?.displayName })
+        }
+        return AiRequestEnvelope(text.take(500), catalog.genreKeys.sorted().take(200), mentioned, summary, today, current, hints, learned)
     }
 
     private fun validate(d: AiSpecDraft, localResult: IntentResult, ctx: IntentContext): IntentResult {

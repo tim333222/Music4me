@@ -58,6 +58,10 @@ data class PlaylistSpec(
     val excludeLanguages: Set<String> = emptySet(),
     /** Soft wish: these genres are favoured, others still allowed (unlike [genreWeights], which filters). */
     val preferGenres: Set<String> = emptySet(),
+    /** Theme of the mix ("Fokus", "Regentag") — your ratings are learned per theme. */
+    val context: String? = null,
+    /** Favour what you usually listen to at this time of day. */
+    val useDaypart: Boolean = false,
     val genreBoosts: Map<String, Double> = emptyMap(),
     val randomSeed: Long = 0,
 )

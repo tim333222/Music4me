@@ -361,6 +361,7 @@ class LocalIntentParser(
             randomSeed = ctx.nowMs / 60_000,
             keywords = keywords, preferPopular = preferPopular, language = language,
             excludeGenres = negatedGenres.get().toSet(), excludeLanguages = negLang, preferGenres = preferGenres,
+            context = titleOverride,
         )
         return IntentResult(IntentKind.PLAYLIST, spec, notes.distinct())
     }

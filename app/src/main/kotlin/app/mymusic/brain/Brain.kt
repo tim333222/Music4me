@@ -12,6 +12,7 @@ import app.mymusic.core.recommend.ListeningEvent
 import app.mymusic.core.recommend.LocalIntentParser
 import app.mymusic.core.recommend.PlaylistEngine
 import app.mymusic.core.recommend.SmartMixes
+import app.mymusic.core.recommend.Feedback
 import app.mymusic.core.recommend.TasteProfile
 import app.mymusic.core.search.SearchIndex
 import app.mymusic.core.text.TextNormalizer
@@ -71,7 +72,8 @@ class Brain(private val container: AppContainer) {
             val events = if (!container.prefs.useHistory) emptyList() else container.db.user().allListeningEvents().map {
                 ListeningEvent(it.trackId, it.startedAtMs, it.listenedMs, it.durationMs, it.skippedByUser)
             }
-            val taste = TasteProfile(lib.catalog, events, now)
+            val feedback = runCatching { container.db.feedback().all().map { Feedback(it.trackId, it.value, it.context, it.atMs) } }.getOrDefault(emptyList())
+            val taste = TasteProfile(lib.catalog, events, now, feedback = feedback, zone = java.time.ZoneId.systemDefault())
             val engine = PlaylistEngine(lib.catalog, taste) { id -> lib.artists[id]?.displayName ?: id }
             Snapshot(lib, taste, engine, SmartMixes(taste, lib.catalog)).also { snapshot = it; tasteBuiltAtMs = now }
         }
