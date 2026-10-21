@@ -108,8 +108,14 @@ class CheckViewModel(private val application: Application) : AndroidViewModel(ap
     val recentIdentified = container.db.trackMeta().recent(30).stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
 
     fun start() { viewModelScope.launch { AlbumCheckWorker.startNow(application) } }
-    fun useMbCover(albumId: String, use: Boolean) = viewModelScope.launch { container.db.checks().setUseMbCover(albumId, use) }
-    fun useMbCoverForAll(use: Boolean) = viewModelScope.launch { container.db.checks().setUseMbCoverForAll(use) }
+    fun useMbCover(albumId: String, use: Boolean) = viewModelScope.launch {
+        container.db.checks().setUseMbCover(albumId, use)
+        container.db.checks().get(albumId)?.let { container.hubSync.recordAlbumCheck(it) } // your choice reaches every device
+    }
+    fun useMbCoverForAll(use: Boolean) = viewModelScope.launch {
+        container.db.checks().setUseMbCoverForAll(use)
+        container.db.checks().allOnce().filter { it.coverUrl != null }.forEach { container.hubSync.recordAlbumCheck(it) }
+    }
 
     /** Progress/result of saving covers to the NAS (null = idle). */
     val nasSave = kotlinx.coroutines.flow.MutableStateFlow<String?>(null)

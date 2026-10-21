@@ -54,6 +54,17 @@ class HubSync(private val context: Context, private val container: AppContainer)
 
     private fun setStatus(s: String) { status.value = s; prefs.edit().putString("status", s).apply() }
 
+    // ---- MusicBrainz results travel through the hub too: the check runs on one device, all others get the result
+    suspend fun recordAlbumCheck(c: app.mymusic.data.db.AlbumCheckEntity) = record("albumcheck", c.albumId, JSONObject()
+        .put("mb", c.mbReleaseId ?: "").put("title", c.mbTitle ?: "").put("artist", c.mbArtist ?: "").put("year", c.mbYear ?: 0)
+        .put("tracks", c.mbTrackCount ?: 0).put("cover", c.coverUrl ?: "").put("score", c.score).put("at", c.checkedAtMs).put("use", c.useMbCover).toString())
+
+    suspend fun recordArtistInfo(a: app.mymusic.data.db.ArtistInfoEntity) = record("artist", a.nameKey, JSONObject()
+        .put("mbid", a.mbid ?: "").put("name", a.name).put("country", a.country ?: "").put("type", a.type ?: "").put("begin", a.beginYear ?: 0)
+        .put("tags", a.tags ?: "").put("at", a.checkedAtMs).toString())
+
+    suspend fun recordMeta(m: TrackMetaEntity) = record("meta", m.trackId, metaJson(m.title, m.artist, m.album, m.year, m.mbRecordingId))
+
     /** Notes a change for the hub and starts a sync soon (in the home network). */
     suspend fun record(collection: String, id: String, data: String?) {
         dao.put(SyncChangeEntity(collection, id, data, System.currentTimeMillis()))
@@ -145,6 +156,22 @@ class HubSync(private val context: Context, private val container: AppContainer)
             }
             false
         }
+        "albumcheck" -> {
+            data?.let { JSONObject(it) }?.let { o ->
+                container.db.checks().upsert(app.mymusic.data.db.AlbumCheckEntity(id, o.optString("mb").ifBlank { null }, o.optString("title").ifBlank { null },
+                    o.optString("artist").ifBlank { null }, o.optInt("year").takeIf { it > 0 }, o.optInt("tracks").takeIf { it > 0 },
+                    o.optString("cover").ifBlank { null }, o.optDouble("score", 0.0), o.optLong("at"), o.optBoolean("use")))
+            }
+            false
+        }
+        "artist" -> {
+            data?.let { JSONObject(it) }?.let { o ->
+                container.db.artistInfo().upsert(app.mymusic.data.db.ArtistInfoEntity(id, o.optString("mbid").ifBlank { null }, o.optString("name"),
+                    o.optString("country").ifBlank { null }, o.optString("type").ifBlank { null }, o.optInt("begin").takeIf { it > 0 },
+                    o.optString("tags").ifBlank { null }, o.optLong("at")))
+            }
+            true // artist knowledge feeds the DJ: rebuild
+        }
         "star" -> { container.db.library().setStarred(id, data != null); false }
         "playlist" -> {
             val lib = container.db.library()
@@ -168,6 +195,12 @@ class HubSync(private val context: Context, private val container: AppContainer)
 
     /** First sync: everything this phone already knows goes to the hub once. */
     private suspend fun seedOnce() {
+        if (!prefs.getBoolean("seeded3", false)) {
+            // Earlier MusicBrainz results (albums, covers, artist knowledge) go to the hub once.
+            container.db.checks().allOnce().forEach { recordAlbumCheck(it) }
+            container.db.artistInfo().allOnce().forEach { recordArtistInfo(it) }
+            prefs.edit().putBoolean("seeded3", true).apply()
+        }
         if (!prefs.getBoolean("seeded2", false)) {
             // NAS only: favourites and playlists (also the ones from the old server) move to the hub once.
             val lib = container.db.library()

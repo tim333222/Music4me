@@ -410,6 +410,12 @@ interface AlbumCheckDao {
     @Query("DELETE FROM album_check WHERE mbReleaseId IS NULL")
     suspend fun clearUnmatched()
 
+    @Query("SELECT * FROM album_check WHERE albumId = :id")
+    suspend fun get(id: String): AlbumCheckEntity?
+
+    @Query("SELECT * FROM album_check")
+    suspend fun allOnce(): List<AlbumCheckEntity>
+
     @Query("SELECT albumId FROM album_check WHERE checkedAtMs > :since")
     suspend fun checkedSince(since: Long): List<String>
 
@@ -516,6 +522,9 @@ interface ArtistInfoDao {
 
     @Query("SELECT nameKey FROM artist_info WHERE checkedAtMs > :since")
     suspend fun knownSince(since: Long): List<String>
+
+    @Query("SELECT * FROM artist_info")
+    suspend fun allOnce(): List<ArtistInfoEntity>
 
     @Query("SELECT nameKey, country, tags FROM artist_info")
     suspend fun knowledge(): List<ArtistKnowledge>

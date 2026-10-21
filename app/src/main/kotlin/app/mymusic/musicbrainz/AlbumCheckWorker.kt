@@ -81,8 +81,8 @@ class AlbumCheckWorker(context: Context, params: WorkerParameters) : CoroutineWo
             val key = TextNormalizer.matchKey(name)
             if (key.isEmpty() || key in knownArtists) return
             val info = if (mbid != null) mb { api.artist(mbid) } else mb { api.findArtist(name) }
-            infos.upsert(ArtistInfoEntity(key, info?.mbid, info?.name ?: name, info?.country, info?.type, info?.beginYear,
-                info?.tags?.joinToString(", "), System.currentTimeMillis()))
+            ArtistInfoEntity(key, info?.mbid, info?.name ?: name, info?.country, info?.type, info?.beginYear,
+                info?.tags?.joinToString(", "), System.currentTimeMillis()).also { infos.upsert(it); container.hubSync.recordArtistInfo(it) }
             knownArtists += key
             if (info?.country != null) learned = true
         }
@@ -128,11 +128,13 @@ class AlbumCheckWorker(context: Context, params: WorkerParameters) : CoroutineWo
                     TrackIdentifier.best(sp, t.durationSec, list)?.let { found = sp to it; break }
                 }
                 val m = found?.second?.candidate
-                metaDao.upsert(app.mymusic.data.db.TrackMetaEntity(
+                val metaRow = (app.mymusic.data.db.TrackMetaEntity(
                     trackId = t.id, title = m?.title, artist = m?.artistCredit, album = m?.album?.takeIf { t.albumTitle.isNullOrBlank() || TrackIdentifier.needsIdentification(t.title, t.artistCredit, t.albumTitle) },
                     year = m?.year, mbRecordingId = m?.id, releaseGroupId = m?.releaseGroupId, origTitle = t.title, origArtist = t.artistCredit,
                     confidence = found?.second?.confidence ?: 0.0, checkedAtMs = System.currentTimeMillis(),
                 ))
+                metaDao.upsert(metaRow)
+                if (metaRow.mbRecordingId != null) container.hubSync.recordMeta(metaRow)
                 if (m != null) identified++
             }
             applyIdentified(identified)
@@ -152,14 +154,16 @@ class AlbumCheckWorker(context: Context, params: WorkerParameters) : CoroutineWo
                 val c = best?.candidate
                 // Cover Art Archive (no rate limit): this edition, otherwise any edition of the album.
                 val cover = c?.let { runCatching { api.frontCover(it.id) ?: it.groupId?.let(api::groupCover) }.getOrNull() }
-                checks.upsert(AlbumCheckEntity(
+                val row = AlbumCheckEntity(
                     albumId = a.id, mbReleaseId = c?.id, mbTitle = c?.title, mbArtist = c?.artistCredit,
                     mbYear = c?.year, mbTrackCount = c?.trackCount, coverUrl = cover,
                     // score ≥ 1 marks a sure match, below 1 a likely one (shown as "wahrscheinlich")
                     score = best?.let { it.confidence + if (it.level == ReleaseMatcher.Level.SURE) 1.0 else 0.0 } ?: 0.0,
                     checkedAtMs = System.currentTimeMillis(),
-                ))
-                if (cover != null && a.id in container.missingCovers.value) checks.setUseMbCover(a.id, true)
+                    useMbCover = cover != null && a.id in container.missingCovers.value,
+                )
+                checks.upsert(row)
+                container.hubSync.recordAlbumCheck(row) // every device (and the Mac) gets the result through the hub
                 c?.let { api.lastArtistIds[it.id] }?.forEach { (id, name) -> try { learnArtist(id, name) } catch (e: MusicBrainz.Rejected) { } }
                 api.lastArtistIds.clear()
             }
