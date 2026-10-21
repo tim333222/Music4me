@@ -66,6 +66,14 @@ class SqliteSyncStore(file: File) : SyncStore, AutoCloseable {
         }
     }
 
+    /** All records of one collection (e.g. the library's "track" records). */
+    @Synchronized
+    fun inCollection(collection: String): List<SyncRecord> =
+        conn.prepareStatement("SELECT id, data, updatedAt, deviceId, seq FROM records WHERE collection = ?").use { p ->
+            p.setString(1, collection)
+            p.executeQuery().use { r -> buildList { while (r.next()) add(SyncRecord(collection, r.getString(1), r.getString(2), r.getLong(3), r.getString(4), r.getLong(5))) } }
+        }
+
     /** How many devices have synced so far (for the status page). */
     @Synchronized
     fun deviceCount(): Int = conn.createStatement().use { s -> s.executeQuery("SELECT COUNT(DISTINCT deviceId) FROM records").use { it.next(); it.getInt(1) } }

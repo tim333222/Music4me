@@ -1,0 +1,98 @@
+package app.mymusic.hub
+
+import app.mymusic.core.sync.SyncRecord
+import org.jaudiotagger.audio.AudioFileIO
+import org.jaudiotagger.tag.FieldKey
+import org.json.JSONObject
+import java.io.File
+import java.security.MessageDigest
+import java.util.logging.Level
+import java.util.logging.Logger
+
+/**
+ * The hub's music library: every audio file in /music with its tags, published as "track" records in the
+ * sync feed (devices fetch only what changed). Missing tags are taken from the path "Artist/Album/NN Title.ext".
+ */
+class Library(private val store: SqliteSyncStore, private val files: MusicFiles) {
+    init { Logger.getLogger("org.jaudiotagger").level = Level.OFF } // the tag library is very chatty
+
+    @Volatile private var byId: Map<String, JSONObject> = emptyMap()
+
+    fun track(id: String): JSONObject? = byId[id]
+    fun count() = byId.size
+
+    /** Brings the index up to date: new and changed files are read, vanished ones become deletions. */
+    @Synchronized
+    fun scan(): Int {
+        val known = store.inCollection("track").associate { r -> (r.data?.let { JSONObject(it) }?.optString("path") ?: "") to r }
+        val seen = HashSet<String>()
+        var changes = 0
+        val now = System.currentTimeMillis()
+        store.transaction {
+            for ((path, size, mtime) in files.list()) {
+                if (!isAudio(path)) continue
+                seen += path
+                val old = known[path]?.data?.let { JSONObject(it) }
+                if (old != null && old.optLong("size") == size && old.optLong("mtime") == mtime) continue
+                val t = read(path, size, mtime)
+                store.put(SyncRecord("track", t.getString("id"), t.toString(), now, "hub")); changes++
+            }
+            for ((path, r) in known) if (path !in seen && r.data != null) { store.put(r.copy(data = null, updatedAt = now, deviceId = "hub")); changes++ }
+        }
+        byId = store.inCollection("track").mapNotNull { r -> r.data?.let { r.id to JSONObject(it) } }.toMap()
+        return changes
+    }
+
+    private fun read(path: String, size: Long, mtime: Long): JSONObject {
+        val f = files.resolve(path)!!
+        val parts = path.split('/')
+        val fromName = Regex("^\\s*(\\d{1,3})\\s*[-.]?\\s*(.+)$").find(f.nameWithoutExtension)
+        val o = JSONObject().put("id", idOf(path)).put("path", path).put("size", size).put("mtime", mtime)
+            .put("title", fromName?.groupValues?.get(2) ?: f.nameWithoutExtension)
+            .put("artist", parts.getOrNull(parts.size - 3) ?: "").put("album", parts.getOrNull(parts.size - 2) ?: "")
+            .put("track", fromName?.groupValues?.get(1)?.toIntOrNull() ?: 0).put("suffix", f.extension.lowercase())
+        runCatching {
+            val audio = AudioFileIO.read(f)
+            o.put("duration", audio.audioHeader.trackLength).put("bitrate", audio.audioHeader.bitRateAsNumber)
+            audio.tag?.let { tag ->
+                fun field(k: FieldKey) = runCatching { tag.getFirst(k) }.getOrNull()?.trim()?.takeIf { it.isNotEmpty() }
+                field(FieldKey.TITLE)?.let { o.put("title", it) }
+                field(FieldKey.ARTIST)?.let { o.put("artist", it) }
+                field(FieldKey.ALBUM)?.let { o.put("album", it) }
+                field(FieldKey.ALBUM_ARTIST)?.let { o.put("albumArtist", it) }
+                field(FieldKey.TRACK)?.substringBefore('/')?.toIntOrNull()?.let { o.put("track", it) }
+                field(FieldKey.DISC_NO)?.substringBefore('/')?.toIntOrNull()?.let { o.put("disc", it) }
+                field(FieldKey.YEAR)?.take(4)?.toIntOrNull()?.let { o.put("year", it) }
+                field(FieldKey.GENRE)?.let { o.put("genre", it) }
+                o.put("cover", runCatching { tag.firstArtwork != null }.getOrDefault(false))
+            }
+        }
+        if (!o.optBoolean("cover")) o.put("cover", folderCover(f) != null)
+        return o
+    }
+
+    /** Cover: from the file itself, otherwise cover/folder/front.jpg|png in the album folder. */
+    fun cover(id: String): Pair<ByteArray, String>? {
+        val f = byId[id]?.optString("path")?.let { files.resolve(it) } ?: return null
+        runCatching { AudioFileIO.read(f).tag?.firstArtwork }.getOrNull()?.let { a -> return a.binaryData to (a.mimeType ?: "image/jpeg") }
+        return folderCover(f)?.let { it.readBytes() to (if (it.extension.lowercase() == "png") "image/png" else "image/jpeg") }
+    }
+
+    /** Lyrics: an .lrc file next to the song, otherwise lyrics stored in the file. */
+    fun lyrics(id: String): String? {
+        val f = byId[id]?.optString("path")?.let { files.resolve(it) } ?: return null
+        File(f.parentFile, f.nameWithoutExtension + ".lrc").takeIf { it.isFile }?.let { return it.readText() }
+        return runCatching { AudioFileIO.read(f).tag?.getFirst(FieldKey.LYRICS) }.getOrNull()?.takeIf { it.isNotBlank() }
+    }
+
+    private fun folderCover(f: File): File? = f.parentFile.listFiles()?.firstOrNull { c ->
+        c.isFile && c.nameWithoutExtension.lowercase() in setOf("cover", "folder", "front", "album") && c.extension.lowercase() in setOf("jpg", "jpeg", "png")
+    }
+
+    companion object {
+        private val AUDIO = setOf("mp3", "flac", "m4a", "aac", "ogg", "opus", "wav", "aiff", "alac", "wma")
+        fun isAudio(path: String) = path.substringAfterLast('.', "").lowercase() in AUDIO
+        /** Stable song ID from its path (the same on every device and after every restart). */
+        fun idOf(path: String) = MessageDigest.getInstance("SHA-1").digest(path.toByteArray()).joinToString("") { "%02x".format(it) }.take(20)
+    }
+}

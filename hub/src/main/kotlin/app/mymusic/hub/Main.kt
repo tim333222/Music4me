@@ -60,7 +60,7 @@ private fun HttpExchange.send(code: Int, json: String) {
 
 private fun HttpExchange.error(code: Int, message: String) = send(code, JSONObject().put("error", message).toString())
 
-fun startServer(port: Int, key: String, hub: SyncHub, seq: () -> Long, files: MusicFiles? = null, status: () -> String = { "" }): HttpServer {
+fun startServer(port: Int, key: String, hub: SyncHub, seq: () -> Long, files: MusicFiles? = null, status: () -> String = { "" }, library: Library? = null): HttpServer {
     val server = HttpServer.create(InetSocketAddress(port), 0)
     // Status page for the browser (read-only, no key, no data): "is it running, does it see my music?"
     server.createContext("/") { ex ->
@@ -95,6 +95,20 @@ fun startServer(port: Int, key: String, hub: SyncHub, seq: () -> Long, files: Mu
             MessageDigest.isEqual(auth.toByteArray(), key.toByteArray())
         }
     }
+    library?.let { lib ->
+        val ok = { ex: HttpExchange -> MessageDigest.isEqual((ex.requestHeaders.getFirst("Authorization")?.removePrefix("Bearer ")?.trim().orEmpty()).toByteArray(), key.toByteArray()) }
+        fun HttpExchange.bytes(code: Int, b: ByteArray, type: String) { responseHeaders.add("Content-Type", type); responseHeaders.add("Cache-Control", "max-age=86400"); sendResponseHeaders(code, b.size.toLong()); responseBody.use { it.write(b) } }
+        server.createContext("/api/v1/cover") { ex ->
+            if (!ok(ex)) return@createContext ex.error(401, "Falscher Kopplungsschlüssel")
+            val c = MusicFiles.query(ex)["id"]?.let(lib::cover) ?: return@createContext ex.error(404, "Kein Cover")
+            ex.bytes(200, c.first, c.second)
+        }
+        server.createContext("/api/v1/lyrics") { ex ->
+            if (!ok(ex)) return@createContext ex.error(401, "Falscher Kopplungsschlüssel")
+            val l = MusicFiles.query(ex)["id"]?.let(lib::lyrics) ?: return@createContext ex.error(404, "Kein Songtext")
+            ex.bytes(200, l.toByteArray(), "text/plain; charset=utf-8")
+        }
+    }
     server.executor = Executors.newFixedThreadPool(8)
     server.start()
     return server
@@ -113,15 +127,20 @@ fun main() {
     // File count is cached for a minute: large music folders take a moment to walk through.
     var cached = 0 to 0L
     fun fileCount(): Int { if (System.currentTimeMillis() - cached.second > 60_000) cached = music.list().size to System.currentTimeMillis(); return cached.first }
-    startServer(port, key, hub, { store.maxSeq() }, music) {
+    val library = Library(store, music)
+    // Keep the library current: at start, every 10 minutes, and soon after uploads or deletions.
+    val scanner = java.util.concurrent.Executors.newSingleThreadScheduledExecutor()
+    scanner.scheduleWithFixedDelay({ runCatching { val n = library.scan(); if (n > 0) println("Bibliothek: $n Änderungen, ${library.count()} Titel") } }, 0, 10, java.util.concurrent.TimeUnit.MINUTES)
+    startServer(port, key, hub, { store.maxSeq() }, music, library = library, status = {
         val esc = { s: String -> s.replace("&", "&amp;").replace("<", "&lt;") }
         "<tr><td>Version</td><td>$VERSION</td></tr>" +
             "<tr><td>Musikordner</td><td>${esc(music.root.path)}</td></tr>" +
             "<tr><td>Musikdateien</td><td>${fileCount()}</td></tr>" +
+            "<tr><td>Titel in der Bibliothek</td><td>${library.count()}</td></tr>" +
             "<tr><td>Synchronisierte Änderungen</td><td>${store.maxSeq()}</td></tr>" +
             "<tr><td>Geräte</td><td>${store.deviceCount()}</td></tr>" +
             "<tr><td>Papierkorb</td><td>${trash.listFiles()?.size ?: 0} Dateien (werden nach 30 Tagen gelöscht)</td></tr>"
-    }
+    })
     println("MyMusic Hub $VERSION läuft auf Port $port · Musikordner: ${music.root} (${music.list().size} Dateien)")
     println("Kopplungsschlüssel für die Apps: $key")
 }
