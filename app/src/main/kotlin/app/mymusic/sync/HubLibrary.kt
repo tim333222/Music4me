@@ -47,7 +47,7 @@ class HubLibrary(private val container: AppContainer) {
         }
         if (rows.isNotEmpty()) lib.upsertTracks(rows)
         if (removedHubIds.isNotEmpty()) {
-            val gone = known.filter { it.path != null && idOf(it.path!!) in removedHubIds }.map { it.id }
+            val gone = known.filter { t -> t.path?.let { idOf(it) in removedHubIds } == true }.map { it.id }
             if (gone.isNotEmpty()) lib.setMissing(gone)
         }
         // Albums: one row per album, its cover from the first song that has one.
