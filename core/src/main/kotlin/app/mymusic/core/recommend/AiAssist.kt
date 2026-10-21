@@ -20,6 +20,8 @@ data class AiRequestEnvelope(
     val today: String = "",
     /** "Artist – Title" of the current track, only when the request refers to it ("wie das hier"). */
     val currentTrack: String? = null,
+    /** Only for on-device models: main artists of the library with genre and language, e.g. "Apache 207 (hiphop, de)". */
+    val artistHints: List<String> = emptyList(),
 )
 
 /** What the provider must return (decoded from JSON by the provider adapter in the app layer). */
@@ -47,6 +49,8 @@ data class AiSpecDraft(
 
 interface AiProvider {
     val displayName: String
+    /** Runs on the device: nothing leaves the phone, so it may see artist names (much better answers). */
+    val isLocal: Boolean get() = false
     /** Blocking call; the app invokes it off the main thread with a timeout. */
     fun draftSpec(envelope: AiRequestEnvelope): AiSpecDraft
 }
@@ -91,7 +95,17 @@ class AssistedIntentInterpreter(
         val current = if (!refersToCurrent) null else ctx.currentTrackId?.let { catalog.byId[it] }?.let { t ->
             (t.primaryArtistIds.mapNotNull { id -> artists.firstOrNull { it.id == id }?.displayName }.joinToString(", ") + " – " + t.title)
         }
-        return AiRequestEnvelope(text.take(500), catalog.genreKeys.sorted().take(200), mentioned, summary, today, current)
+        // On the device nothing leaves the phone: give the model the artists you actually have, most present first.
+        val hints = if (provider?.isLocal != true) emptyList() else {
+            val byId = artists.associateBy { it.id }
+            catalog.byArtist.entries.sortedByDescending { it.value.size }.take(150).mapNotNull { (id, tracks) ->
+                val name = byId[id]?.displayName ?: return@mapNotNull null
+                val genre = tracks.flatMap { it.genres }.groupingBy { it }.eachCount().maxByOrNull { it.value }?.key
+                val lang = catalog.artistLanguage[id]
+                name + listOfNotNull(genre, lang).joinToString(", ").let { if (it.isEmpty()) "" else " ($it)" }
+            }
+        }
+        return AiRequestEnvelope(text.take(500), catalog.genreKeys.sorted().take(200), mentioned, summary, today, current, hints)
     }
 
     private fun validate(d: AiSpecDraft, localResult: IntentResult, ctx: IntentContext): IntentResult {

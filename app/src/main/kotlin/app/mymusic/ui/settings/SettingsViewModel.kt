@@ -107,6 +107,32 @@ class SettingsViewModel(private val app: Application) : AndroidViewModel(app) {
     val pendingOps: StateFlow<Int> = container.db.outbox().count().stateIn(viewModelScope, SharingStarted.Eagerly, 0)
     fun sendPendingNow() { OutboxWorker.kick(app); message.value = "Wird gesendet, sobald dein Server erreichbar ist …" }
 
+    // ---- on-device model
+    val modelState = container.localModel.state
+    init { viewModelScope.launch { container.localModel.watch() } }
+
+    fun downloadModel() {
+        container.localModel.download()
+        viewModelScope.launch { container.localModel.watch() }
+        message.value = "Download läuft im Hintergrund (nur im WLAN) – du kannst die App normal weiter nutzen."
+    }
+
+    fun deleteModel() { container.localModel.delete(); message.value = "KI-Modell gelöscht (ca. 1 GB frei)" }
+
+    /** Asks the on-device model one sample question and reports how long it took. */
+    fun testLocalModel() = work("Die KI auf dem Handy denkt nach … (beim ersten Mal etwas länger)") {
+        val llm = container.onDeviceLlm() ?: return@work "Das Modell ist noch nicht installiert."
+        val started = System.currentTimeMillis()
+        try {
+            val draft = withContext(Dispatchers.Default) {
+                llm.draftSpec(AiRequestEnvelope("Playlist für mit Papa im Auto", listOf("pop", "rock", "hiphop"), emptyList(),
+                    "Titel gesamt: 1000. Jahrzehnte (Titel): 1970er: 150, 1980er: 300, 1990er: 250, 2010er: 300.", java.time.LocalDate.now().toString()))
+            }
+            val secs = (System.currentTimeMillis() - started) / 1000
+            "Funktioniert ✓ (${llm.backend}, $secs s): „${draft.title ?: "Mix"}“" + (draft.explanation?.let { " – $it" } ?: "")
+        } catch (e: Throwable) { "KI-Test fehlgeschlagen: ${e.message ?: e.javaClass.simpleName}" }
+    }
+
     fun syncNow() { SyncWorker.start(app); message.value = "Bibliothek wird aktualisiert …" }
 
     fun rebuildArtists() = work("Künstler werden neu berechnet …") {

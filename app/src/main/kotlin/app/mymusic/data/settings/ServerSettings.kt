@@ -73,6 +73,8 @@ data class AppPrefs(
     val mbMatcherVersion: Int = 1,
     val coverAuditAtMs: Long = 0,
     val mbGroupCoversDone: Boolean = false,
+    /** Use the on-device model for the DJ when it is installed. */
+    val aiLocal: Boolean = true,
 )
 
 data class SyncSummary(
@@ -140,6 +142,7 @@ class ServerSettings(private val context: Context) {
         val mbMatcher = intPreferencesKey("p_mb_matcher")
         val coverAudit = longPreferencesKey("p_cover_audit")
         val groupCovers = booleanPreferencesKey("p_group_covers")
+        val aiLocal = booleanPreferencesKey("p_ai_local")
         val sources = stringPreferencesKey("p_sources")
         val davUrl = stringPreferencesKey("p_dav_url")
         val davUser = stringPreferencesKey("p_dav_user")
@@ -166,6 +169,7 @@ class ServerSettings(private val context: Context) {
             mbStatus = p[K.mbStatus] ?: "", mbAuto = p[K.mbAuto] ?: false, tipsSeen = p[K.tipsSeen] ?: false,
             mbMatcherVersion = p[K.mbMatcher] ?: 1,
             coverAuditAtMs = p[K.coverAudit] ?: 0, mbGroupCoversDone = p[K.groupCovers] ?: false,
+            aiLocal = p[K.aiLocal] ?: true,
         )
     }
 
@@ -182,7 +186,7 @@ class ServerSettings(private val context: Context) {
                 p[K.onlineLyrics] ?: d.onlineLyrics, p[K.lyricsServer] ?: d.lyricsServer,
                 p[K.aiEnabled] ?: d.aiEnabled, p[K.aiKind] ?: d.aiKind, p[K.aiBaseUrl] ?: d.aiBaseUrl, p[K.aiModel] ?: d.aiModel,
                 p[K.weekly] ?: d.weeklyPlaylists, p[K.weeklyTop], p[K.weeklyLtnh], p[K.weeklyAt] ?: 0,
-                p[K.recentSearches] ?: "", p[K.mbStatus] ?: "", p[K.mbAuto] ?: false, p[K.tipsSeen] ?: false, p[K.mbMatcher] ?: 1, p[K.coverAudit] ?: 0, p[K.groupCovers] ?: false,
+                p[K.recentSearches] ?: "", p[K.mbStatus] ?: "", p[K.mbAuto] ?: false, p[K.tipsSeen] ?: false, p[K.mbMatcher] ?: 1, p[K.coverAudit] ?: 0, p[K.groupCovers] ?: false, p[K.aiLocal] ?: true,
             )
             val n = change(cur)
             p[K.theme] = n.themeMode; p[K.dynamic] = n.dynamicColor; p[K.qWifi] = n.streamQualityWifi; p[K.qMobile] = n.streamQualityMobile
@@ -199,7 +203,7 @@ class ServerSettings(private val context: Context) {
             p[K.weekly] = n.weeklyPlaylists; p[K.weeklyAt] = n.weeklyUpdatedAtMs
             p[K.recentSearches] = n.recentSearches
             p[K.mbStatus] = n.mbStatus; p[K.mbAuto] = n.mbAuto; p[K.tipsSeen] = n.tipsSeen; p[K.mbMatcher] = n.mbMatcherVersion
-            p[K.coverAudit] = n.coverAuditAtMs; p[K.groupCovers] = n.mbGroupCoversDone
+            p[K.coverAudit] = n.coverAuditAtMs; p[K.groupCovers] = n.mbGroupCoversDone; p[K.aiLocal] = n.aiLocal
             if (n.weeklyTopId != null) p[K.weeklyTop] = n.weeklyTopId else p.remove(K.weeklyTop)
             if (n.weeklyLtnhId != null) p[K.weeklyLtnh] = n.weeklyLtnhId else p.remove(K.weeklyLtnh)
         }

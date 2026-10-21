@@ -61,6 +61,7 @@ dependencies {
     implementation(libs.media3.session)
     implementation(libs.media3.datasource.okhttp)
     implementation(libs.media3.exoplayer.hls) // HLS radio streams (.m3u8), e.g. public broadcasters
+    implementation(libs.litertlm.android)     // on-device language model for the DJ
     implementation(libs.okhttp)
     implementation(libs.kotlinx.coroutines.android)
     implementation(libs.kotlinx.coroutines.guava)

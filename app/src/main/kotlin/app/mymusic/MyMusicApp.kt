@@ -67,9 +67,20 @@ class AppContainer(private val context: Context) {
         private set
     @Volatile private var aiKey: String? = null
 
-    /** The language model for the DJ, if the user enabled and configured one. */
-    fun aiProvider(): app.mymusic.ai.LlmProvider? {
+    val localModel = app.mymusic.ai.LocalModel(context)
+    private var onDevice: app.mymusic.ai.OnDeviceLlm? = null
+
+    /** The model on the phone, if downloaded (started lazily, released when idle). */
+    @Synchronized
+    fun onDeviceLlm(): app.mymusic.ai.OnDeviceLlm? {
+        if (!localModel.isReady) return null
+        return onDevice ?: app.mymusic.ai.OnDeviceLlm(localModel.file, appScope).also { onDevice = it }
+    }
+
+    /** The language model for the DJ: on the phone first (if installed and enabled), otherwise a configured server. */
+    fun aiProvider(): app.mymusic.core.recommend.AiProvider? {
         val p = prefs
+        if (p.aiLocal) onDeviceLlm()?.let { return it }
         if (!p.aiEnabled || p.aiModel.isBlank() || p.aiBaseUrl.isBlank()) return null
         if (p.aiKind == "anthropic" && aiKey.isNullOrBlank()) return null
         return app.mymusic.ai.LlmProvider(p.aiKind, p.aiBaseUrl, p.aiModel, aiKey, SubsonicClient.defaultHttp)

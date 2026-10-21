@@ -445,6 +445,20 @@ class AiAssistTest {
     }
 
     @Test
+    fun onDeviceModelsSeeArtistsCloudModelsDont() {
+        lateinit var sent: AiRequestEnvelope
+        fun provider(local: Boolean) = object : AiProvider {
+            override val displayName = "Test"
+            override val isLocal = local
+            override fun draftSpec(envelope: AiRequestEnvelope): AiSpecDraft { sent = envelope; return AiSpecDraft("Mix") }
+        }
+        AssistedIntentInterpreter(local, catalog, resolution.artists.values, provider(true)) { AiConsent(true, "Test") }.interpret("Oldies", ctx)
+        assertTrue(sent.artistHints.any { it.startsWith("Nova Pulse") }, "on the phone: artist hints ${sent.artistHints.take(3)}")
+        AssistedIntentInterpreter(local, catalog, resolution.artists.values, provider(false)) { AiConsent(true, "Test") }.interpret("Oldies", ctx)
+        assertTrue(sent.artistHints.isEmpty(), "cloud models never get artist names")
+    }
+
+    @Test
     fun providerFailureFallsBackGracefully() {
         val provider = object : AiProvider {
             override val displayName = "Broken"

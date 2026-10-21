@@ -81,6 +81,7 @@ fun SettingsScreen(onBack: () -> Unit, onEditServer: () -> Unit, onOpen: (String
     val cache by vm.cacheBytes.collectAsStateWithLifecycle()
     val crash by vm.crashReport.collectAsStateWithLifecycle()
     val pending by vm.pendingOps.collectAsStateWithLifecycle()
+    val modelState by vm.modelState.collectAsStateWithLifecycle()
 
     var choice by remember { mutableStateOf<ChoiceDialog?>(null) }
     var confirm by remember { mutableStateOf<ConfirmDialog?>(null) }
@@ -282,9 +283,39 @@ fun SettingsScreen(onBack: () -> Unit, onEditServer: () -> Unit, onOpen: (String
             item { Toggle("Begründungen in Mixen zeigen", "Warum ist ein Titel im Mix? z. B. „früher 8× gehört“", prefs.showReasons) { v -> vm.update { it.copy(showReasons = v) } } }
 
             // ------------------------------------------------ AI DJ
-            item { Header("KI-DJ (optional)") }
+            item { Header("KI-DJ") }
             item {
-                Toggle("Sprachmodell für den DJ nutzen",
+                val st = modelState
+                Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                    Text("KI auf dem Handy (offline)", style = MaterialTheme.typography.bodyLarge)
+                    Text("Ein echtes Sprachmodell (Qwen3, 1,7 Mrd. Parameter) direkt auf deinem Handy: versteht freie Wünsche, kennt deine Künstler – ohne Internet, ohne Server, nichts verlässt das Gerät.",
+                        style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    when (st) {
+                        is app.mymusic.ai.LocalModel.State.Missing -> androidx.compose.material3.Button(onClick = { vm.downloadModel() }) { Text("Herunterladen (ca. 1 GB, nur WLAN)") }
+                        is app.mymusic.ai.LocalModel.State.Downloading -> {
+                            LinearProgressIndicator(progress = { if (st.total > 0) st.done.toFloat() / st.total else 0f }, modifier = Modifier.fillMaxWidth())
+                            Text("${st.done / 1_000_000} von ${st.total / 1_000_000} MB · läuft auch, wenn du die App schließt", style = MaterialTheme.typography.bodySmall)
+                            TextButton(onClick = { vm.deleteModel() }) { Text("Abbrechen") }
+                        }
+                        is app.mymusic.ai.LocalModel.State.Ready -> {
+                            Row(verticalAlignment = Alignment.CenterVertically) {
+                                Text("Für den DJ verwenden", modifier = Modifier.weight(1f))
+                                Switch(checked = prefs.aiLocal, onCheckedChange = { v -> vm.update { it.copy(aiLocal = v) } })
+                            }
+                            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                androidx.compose.material3.FilledTonalButton(onClick = { vm.testLocalModel() }) { Text("KI testen") }
+                                TextButton(onClick = { vm.deleteModel() }) { Text("Modell löschen", color = MaterialTheme.colorScheme.error) }
+                            }
+                        }
+                        is app.mymusic.ai.LocalModel.State.Failed -> {
+                            Text(st.reason, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall)
+                            androidx.compose.material3.Button(onClick = { vm.downloadModel() }) { Text("Erneut versuchen") }
+                        }
+                    }
+                }
+            }
+            item {
+                Toggle("Alternativ: KI über Server oder Cloud",
                     "Versteht freie Wünsche wie „Playlist für mit Papa im Auto“. Gesendet werden nur dein Wunsch und eine Zusammenfassung deiner Bibliothek (Anzahl Titel je Jahrzehnt und Genre) – keine Titel, kein Hörverlauf. Ohne Verbindung übernimmt der eingebaute DJ.",
                     prefs.aiEnabled) { v -> vm.update { it.copy(aiEnabled = v) } }
             }

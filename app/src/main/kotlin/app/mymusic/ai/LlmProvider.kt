@@ -28,16 +28,9 @@ class LlmProvider(
     override val displayName: String = if (kind == "anthropic") "Claude ($model)" else model
 
     override fun draftSpec(envelope: AiRequestEnvelope): AiSpecDraft {
-        val user = buildString {
-            appendLine("Heute: ${envelope.today}")
-            appendLine("Bibliothek: ${envelope.librarySummary}")
-            appendLine("Genre-Bezeichnungen in der Bibliothek: ${envelope.genreVocabulary.joinToString()}")
-            if (envelope.mentionedArtists.isNotEmpty()) appendLine("Vom Nutzer genannte Künstler: ${envelope.mentionedArtists.joinToString()}")
-            envelope.currentTrack?.let { appendLine("Gerade läuft: $it") }
-            append("Wunsch des Nutzers: ${envelope.requestText}")
-        }
+        val user = userMessage(envelope)
         val text = if (kind == "anthropic") anthropic(user) else openAi(user)
-        return parse(text)
+        return parseDraft(text)
     }
 
     private fun anthropic(user: String): String {
@@ -85,7 +78,19 @@ class LlmProvider(
         }
     }
 
-    private fun parse(text: String): AiSpecDraft {
+    companion object Prompt {
+    /** The request for the model: date, library summary, vocabulary, (on the phone) your artists, and the wish. */
+    fun userMessage(envelope: AiRequestEnvelope): String = buildString {
+        appendLine("Heute: ${envelope.today}")
+        appendLine("Bibliothek: ${envelope.librarySummary}")
+        appendLine("Genre-Bezeichnungen in der Bibliothek: ${envelope.genreVocabulary.joinToString()}")
+        if (envelope.artistHints.isNotEmpty()) appendLine("Künstler in der Bibliothek (Genre, Sprache): ${envelope.artistHints.joinToString("; ")}")
+        if (envelope.mentionedArtists.isNotEmpty()) appendLine("Vom Nutzer genannte Künstler: ${envelope.mentionedArtists.joinToString()}")
+        envelope.currentTrack?.let { appendLine("Gerade läuft: $it") }
+        append("Wunsch des Nutzers: ${envelope.requestText}")
+    }
+
+    fun parseDraft(text: String): AiSpecDraft {
         val start = text.indexOf('{')
         val end = text.lastIndexOf('}')
         if (start < 0 || end <= start) throw IOException("Antwort des Modells war kein JSON")
@@ -113,7 +118,6 @@ class LlmProvider(
         )
     }
 
-    companion object {
         private val JSON = "application/json".toMediaType()
 
         val SYSTEM = """
