@@ -50,3 +50,13 @@ print(m, " gated=", g, " license=", lic)
 for f,sz in files: print(f"    {sz/1e6:8.0f} MB  {f}")
 ' "$m" <<<"$j"
 done
+
+# ---- Public API of LiteRT-LM (read straight from the library, so no guessing)
+echo "== LiteRT-LM API =="
+V=$(curl -fsSL https://dl.google.com/android/maven2/com/google/ai/edge/litertlm/litertlm-android/maven-metadata.xml | grep -oP '(?<=<version>)[^<]+' | sort -V | tail -1)
+mkdir -p /tmp/lm && cd /tmp/lm && curl -fsSL -o l.aar "https://dl.google.com/android/maven2/com/google/ai/edge/litertlm/litertlm-android/$V/litertlm-android-$V.aar" \
+  && unzip -oq l.aar classes.jar && unzip -oq classes.jar -d cls \
+  && find cls -name '*.class' ! -name '*$*' | sed 's#^cls/##; s#\.class$##; s#/#.#g' | sort > list.txt \
+  && echo "version $V, $(wc -l < list.txt) classes" && cat list.txt \
+  && for c in $(grep -E '\.(Engine|EngineConfig|Backend|Conversation|ConversationConfig|Message|Content|Contents|SamplerConfig|MessageCallback|Session|SessionConfig|InputData)$' list.txt); do javap -public -cp cls "$c"; done
+cd - >/dev/null
