@@ -1,5 +1,6 @@
 package app.mymusic.ui.smart
 
+import app.mymusic.core.recommend.PlaylistEngine
 import android.app.Application
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
@@ -128,7 +129,7 @@ class SmartViewModel(app: Application) : AndroidViewModel(app) {
         viewModelScope.launch {
             mix.collect { m ->
                 if (m != null) {
-                    container.lastMix.value = app.mymusic.core.recommend.PlaylistEngine.contextKey(m.playlist.spec) to m.playlist.trackIds.toSet()
+                    container.lastMix.value = PlaylistEngine.contextKey(m.playlist.spec) to m.playlist.trackIds.toSet()
                     container.lastMixTitle.value = (m.playlist.spec.context ?: m.playlist.spec.title).replace(Regex("^\\d+\\s*Min\\.?\\s*·\\s*"), "")
                 }
             }
