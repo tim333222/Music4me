@@ -29,3 +29,24 @@ KV=$(grep -oP '(?<=^kotlin = ")[^"]+' gradle/libs.versions.toml)
 echo "KSP builds for Kotlin $KV (old scheme) / KSP2 latest:"
 curl -fsSL https://repo1.maven.org/maven2/com/google/devtools/ksp/com.google.devtools.ksp.gradle.plugin/maven-metadata.xml \
   | grep -oP '(?<=<version>)[^<]+' | grep -viE 'beta|rc|alpha' | sort -V | tail -5
+
+# ---- On-device language model: runtimes (Google Maven) and freely downloadable models (Hugging Face)
+echo "== LLM runtimes =="
+for x in com.google.mediapipe:tasks-genai com.google.ai.edge.litertlm:litertlm-android com.google.ai.edge.litert:litert; do
+  probe https://dl.google.com/android/maven2 "$x"
+done
+echo "== LLM models (gated = needs registration; files with size) =="
+for m in litert-community/Qwen2.5-1.5B-Instruct litert-community/Qwen2.5-3B-Instruct litert-community/Qwen3-1.7B litert-community/Qwen3-4B \
+         litert-community/Gemma3-1B-IT litert-community/gemma-3n-E2B-it-litert-lm litert-community/Phi-4-mini-instruct \
+         litert-community/DeepSeek-R1-Distill-Qwen-1.5B litert-community/SmolLM-1.7B-Instruct litert-community/Llama-3.2-1B-Instruct \
+         litert-community/Llama-3.2-3B-Instruct; do
+  j=$(curl -fsSL "https://huggingface.co/api/models/$m?blobs=true" 2>/dev/null) || { echo "$m  NOT FOUND"; continue; }
+  python3 -c '
+import json,sys
+d=json.load(sys.stdin); m=sys.argv[1]
+files=[(s["rfilename"], s.get("size") or 0) for s in d.get("siblings",[]) if s["rfilename"].endswith((".task",".litertlm",".tflite",".bin"))]
+g=d.get("gated"); lic=(d.get("cardData") or {}).get("license")
+print(m, " gated=", g, " license=", lic)
+for f,sz in files: print(f"    {sz/1e6:8.0f} MB  {f}")
+' "$m" <<<"$j"
+done
