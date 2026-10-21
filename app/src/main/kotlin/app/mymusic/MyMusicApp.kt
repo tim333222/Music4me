@@ -74,7 +74,8 @@ class AppContainer(private val context: Context) {
     @Synchronized
     fun onDeviceLlm(): app.mymusic.ai.OnDeviceLlm? {
         if (!localModel.isReady) return null
-        return onDevice ?: app.mymusic.ai.OnDeviceLlm(localModel.file, appScope).also { onDevice = it }
+        return onDevice ?: app.mymusic.ai.OnDeviceLlm(localModel.file, appScope,
+            context.getSharedPreferences("local_model", android.content.Context.MODE_PRIVATE)).also { onDevice = it }
     }
 
     /** The language model for the DJ: on the phone first (if installed and enabled), otherwise a configured server. */

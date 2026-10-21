@@ -21,7 +21,7 @@ import java.io.File
  * (GPU if possible, otherwise CPU), kept warm for a few minutes and then released to free memory.
  * It only proposes criteria — the app checks every one of them against your library.
  */
-class OnDeviceLlm(private val model: File, private val scope: CoroutineScope) : AiProvider {
+class OnDeviceLlm(private val model: File, private val scope: CoroutineScope, private val prefs: android.content.SharedPreferences) : AiProvider {
     override val displayName = "KI auf dem Handy (Qwen3)"
     override val isLocal = true
 
@@ -29,22 +29,32 @@ class OnDeviceLlm(private val model: File, private val scope: CoroutineScope) : 
     private var backendName = ""
     private var idleJob: Job? = null
 
+    /** Once the GPU failed on this phone, stay on the CPU (remembered across restarts). */
+    private var gpuBroken: Boolean
+        get() = prefs.getBoolean("gpu_broken", false)
+        set(v) { prefs.edit().putBoolean("gpu_broken", v).apply() }
+
     @Synchronized
     private fun engine(): Engine {
         engine?.let { return it }
-        // GPU is several times faster; not every phone supports it, then the CPU takes over.
-        val e = runCatching { Engine(EngineConfig(model.absolutePath, Backend.GPU())).also { it.initialize(); backendName = "GPU" } }
-            .getOrElse { Engine(EngineConfig(model.absolutePath, Backend.CPU())).also { it.initialize(); backendName = "CPU" } }
+        // GPU is several times faster; not every phone supports it (e.g. no OpenCL), then the CPU takes over.
+        val e = if (!gpuBroken) runCatching { Engine(EngineConfig(model.absolutePath, Backend.GPU())).also { it.initialize(); backendName = "GPU" } }
+            .getOrElse { gpuBroken = true; cpuEngine() } else cpuEngine()
         engine = e
         return e
     }
+
+    private fun cpuEngine() = Engine(EngineConfig(model.absolutePath, Backend.CPU())).also { it.initialize(); backendName = "CPU" }
+
+    @Synchronized
+    private fun dropEngine() { runCatching { engine?.close() }; engine = null }
 
     /** Frees the ~1–2 GB of memory after a few quiet minutes. */
     private fun releaseLater() {
         idleJob?.cancel()
         idleJob = scope.launch {
             delay(3 * 60_000L)
-            synchronized(this@OnDeviceLlm) { runCatching { engine?.close() }; engine = null }
+            dropEngine()
         }
     }
 
@@ -54,7 +64,14 @@ class OnDeviceLlm(private val model: File, private val scope: CoroutineScope) : 
     }
 
     /** One question, one answer — a fresh conversation each time, so requests never influence each other. */
-    fun ask(user: String): String {
+    fun ask(user: String): String = try {
+        askOnce(user)
+    } catch (e: Exception) {
+        // Some GPUs only fail when the model actually runs ("can not find OpenCL library"): switch to the CPU and retry.
+        if (backendName == "GPU") { gpuBroken = true; dropEngine(); askOnce(user) } else throw e
+    }
+
+    private fun askOnce(user: String): String {
         idleJob?.cancel()
         val conversation = engine().createConversation(
             ConversationConfig(

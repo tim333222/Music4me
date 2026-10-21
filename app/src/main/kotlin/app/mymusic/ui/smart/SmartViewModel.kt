@@ -212,6 +212,8 @@ class SmartViewModel(app: Application) : AndroidViewModel(app) {
                 IntentKind.PLAYLIST -> {
                     val result = withContext(Dispatchers.Default) { b.engine.generate(r.spec!!) }
                     mix.value = MixUi(result, tracksInOrder(result.trackIds), r.interpretation)
+                    // "Erstell mir eine Playlist …", "… und speicher sie": saved right away (also offline).
+                    if (wantsSaving(text) && result.trackIds.isNotEmpty()) saveMix(r.spec?.title?.ifBlank { null } ?: "Mein Mix")
                     openMix()
                 }
                 IntentKind.CLARIFY -> djMessage.value = r.clarification
@@ -222,6 +224,12 @@ class SmartViewModel(app: Application) : AndroidViewModel(app) {
             djMessage.value = describeFailure(e)
         } finally { busy.value = false }
     }
+
+    private val saveWords = Regex(
+        "(?i)\\b(speicher\\w*|sicher(e|n)? sie|als playlist|playlist (erstellen|anlegen|speichern|machen)|" +
+            "(erstell|erstelle|leg|lege|mach|mache)\\w* (mir |uns )?(eine |ne |e )?(neue )?playlist|save( it)?|create (a )?playlist)\\b"
+    )
+    private fun wantsSaving(text: String) = saveWords.containsMatchIn(text)
 
     // ---------------------------------------------------------------- saving
 

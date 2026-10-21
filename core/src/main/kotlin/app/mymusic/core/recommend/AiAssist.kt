@@ -102,7 +102,8 @@ class AssistedIntentInterpreter(
                 val name = byId[id]?.displayName ?: return@mapNotNull null
                 val genre = tracks.flatMap { it.genres }.groupingBy { it }.eachCount().maxByOrNull { it.value }?.key
                 val lang = catalog.artistLanguage[id]
-                name + listOfNotNull(genre, lang).joinToString(", ").let { if (it.isEmpty()) "" else " ($it)" }
+                val years = tracks.mapNotNull { it.year }.let { y -> if (y.isEmpty()) null else if (y.min() == y.max()) "${y.min()}" else "${y.min()}–${y.max()}" }
+                name + listOfNotNull(genre, lang, years).joinToString(", ").let { if (it.isEmpty()) "" else " ($it)" }
             }
         }
         return AiRequestEnvelope(text.take(500), catalog.genreKeys.sorted().take(200), mentioned, summary, today, current, hints)
