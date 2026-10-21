@@ -47,7 +47,7 @@ class OnDeviceLlm(private val model: File, private val scope: CoroutineScope, pr
     private fun cpuEngine() = Engine(EngineConfig(model.absolutePath, Backend.CPU())).also { it.initialize(); backendName = "CPU" }
 
     @Synchronized
-    private fun dropEngine() { runCatching { engine?.close() }; engine = null }
+    private fun dropEngine() { runCatching { prepared?.close() }; prepared = null; runCatching { engine?.close() }; engine = null }
 
     /** Frees the ~1–2 GB of memory after a few quiet minutes. */
     private fun releaseLater() {
@@ -102,15 +102,32 @@ class OnDeviceLlm(private val model: File, private val scope: CoroutineScope, pr
         if (backendName == "GPU") { gpuBroken = true; dropEngine(); askOnce(user) } else throw e
     }
 
+    /** A conversation whose instructions are already read in ("prefilled") — prepared while you type. */
+    private var prepared: com.google.ai.edge.litertlm.Conversation? = null
+
+    private fun newConversation() = engine().createConversation(
+        ConversationConfig(
+            systemInstruction = Contents.of(SYSTEM_LOCAL),
+            maxOutputToken = 320,
+            thinkingConfig = ThinkingConfig(false),
+            prefillPrefaceOnInit = true,
+        )
+    )
+
+    /** Called when you tap into the DJ field: start the model and read the instructions before you've finished typing. */
+    @Synchronized
+    fun prewarm() {
+        idleJob?.cancel()
+        if (prepared == null) prepared = runCatching { newConversation() }.getOrNull()
+        releaseLater()
+    }
+
+    @Synchronized
+    private fun takeConversation() = prepared?.also { prepared = null } ?: newConversation()
+
     private fun askOnce(user: String): String {
         idleJob?.cancel()
-        val conversation = engine().createConversation(
-            ConversationConfig(
-                systemInstruction = Contents.of(SYSTEM_LOCAL),
-                maxOutputToken = 500,
-                thinkingConfig = ThinkingConfig(false),
-            )
-        )
+        val conversation = takeConversation()
         try {
             val reply = conversation.sendMessage(user)
             return reply.contents.contents.filterIsInstance<Content.Text>().joinToString("") { it.text }
@@ -125,7 +142,7 @@ class OnDeviceLlm(private val model: File, private val scope: CoroutineScope, pr
 
     companion object {
         /** ~3 characters per token: stays well inside the model's window together with the answer. */
-        private const val MAX_CHARS = 7000
+        private const val MAX_CHARS = 4800
 
         /** Short instructions with one example — small models follow these much more reliably. */
         val SYSTEM_LOCAL = """

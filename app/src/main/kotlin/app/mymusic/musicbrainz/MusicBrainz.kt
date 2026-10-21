@@ -102,6 +102,28 @@ class MusicBrainz(base: OkHttpClient) {
         get("https://musicbrainz.org/ws/2/release/$releaseId?fmt=json&inc=release-groups", allow404 = true)
             ?.optJSONObject("release-group")?.optString("id")?.takeIf { it.isNotEmpty() }
 
+    /** Recordings (songs) for a query, with the album they first appeared on (prefers official albums). */
+    fun searchRecordings(query: String): List<app.mymusic.core.meta.RecordingCandidate> {
+        val url = "https://musicbrainz.org/ws/2/recording/".toHttpUrl().newBuilder()
+            .addQueryParameter("query", query).addQueryParameter("fmt", "json").addQueryParameter("limit", "10").build()
+        val arr = get(url.toString())?.optJSONArray("recordings") ?: return emptyList()
+        return (0 until arr.length()).map { arr.getJSONObject(it) }.map { r ->
+            val credits = r.optJSONArray("artist-credit")
+            val credit = credits?.let { a -> (0 until a.length()).joinToString("") { i -> a.getJSONObject(i).let { c -> c.optString("name") + c.optString("joinphrase") } } } ?: ""
+            val releases = r.optJSONArray("releases")?.let { a -> (0 until a.length()).map { a.getJSONObject(it) } } ?: emptyList()
+            val rel = releases.sortedWith(compareBy<org.json.JSONObject>(
+                { if (it.optJSONObject("release-group")?.optString("primary-type") == "Album") 0 else 1 },
+                { if (it.optString("status") == "Official") 0 else 1 },
+                { it.optString("date").ifEmpty { "9999" } },
+            )).firstOrNull()
+            val tags = r.optJSONArray("tags")?.let { a -> (0 until a.length()).map { a.getJSONObject(it).optString("name") } } ?: emptyList()
+            app.mymusic.core.meta.RecordingCandidate(r.optString("id"), r.optString("title"), credit,
+                r.optLong("length", 0).takeIf { it > 0 }?.let { (it / 1000).toInt() },
+                rel?.optString("title")?.ifEmpty { null }, rel?.optString("date")?.take(4)?.toIntOrNull(),
+                rel?.optJSONObject("release-group")?.optString("id")?.ifEmpty { null }, tags, r.optInt("score"))
+        }
+    }
+
     /** Artist details by MusicBrainz ID. */
     fun artist(mbid: String): ArtistInfo? = get("https://musicbrainz.org/ws/2/artist/$mbid?fmt=json&inc=tags", allow404 = true)?.let(::parseArtist)
 

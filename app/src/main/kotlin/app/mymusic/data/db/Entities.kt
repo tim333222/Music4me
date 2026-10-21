@@ -267,3 +267,24 @@ data class TrackFeedbackEntity(
     val context: String?,
     val atMs: Long,
 )
+
+// ---------------------------------------------------------------- v9: the app's own, corrected song data
+
+/**
+ * What the app found out about a song (via MusicBrainz) when its tags were poor — e.g. "she's so high tal bachmann"
+ * → title "She's So High", artist "Tal Bachman". Applied to the library after every sync; originals are kept.
+ */
+@Entity(tableName = "track_meta")
+data class TrackMetaEntity(
+    @PrimaryKey val trackId: String,
+    val title: String?,
+    val artist: String?,
+    val album: String?,
+    val year: Int?,
+    val mbRecordingId: String?,
+    val releaseGroupId: String?,
+    val origTitle: String,
+    val origArtist: String?,
+    val confidence: Double,
+    val checkedAtMs: Long,
+)

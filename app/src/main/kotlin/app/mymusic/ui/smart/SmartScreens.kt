@@ -171,7 +171,7 @@ fun HomeScreen(smart: SmartViewModel, currentTrackId: () -> String?, open: (Stri
                         keyboardOptions = KeyboardOptions(imeAction = ImeAction.Send),
                         keyboardActions = KeyboardActions(onSend = { submit(input) }),
                         shape = MaterialTheme.shapes.large,
-                        modifier = Modifier.fillMaxWidth().onFocusChanged { if (it.isFocused && !busy) input = "" }, // tap → fresh start
+                        modifier = Modifier.fillMaxWidth().onFocusChanged { if (it.isFocused && !busy) { input = ""; smart.prewarmAi() } }, // tap → fresh start, AI warms up
                     )
                     message?.let { Text(it, color = MaterialTheme.colorScheme.primary, style = MaterialTheme.typography.bodyMedium, modifier = Modifier.padding(top = 8.dp)) }
                     LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.padding(top = 8.dp)) {

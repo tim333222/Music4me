@@ -129,6 +129,8 @@ class LibrarySync(private val db: MusicDatabase, private val client: SubsonicCli
     /** Re-runs the resolver from stored data and current user corrections (also used after a correction). */
     suspend fun resolveArtists(serverArtists: List<ServerArtistRef>? = null): Pair<Int, Int> = withContext(Dispatchers.Default) {
         val lib = db.library()
+        // The app's own corrections (identified songs) win over poor server tags — also after the server changed something.
+        runCatching { db.trackMeta().matched().forEach { m -> lib.applyMeta(m.trackId, m.title, m.artist, m.album, m.year) } }
         val albums = lib.presentAlbums().associateBy { it.id }
         val present = lib.presentTracks()
         val coverByTrack = present.associate { it.id to it.coverArt }

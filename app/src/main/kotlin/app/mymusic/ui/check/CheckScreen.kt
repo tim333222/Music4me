@@ -104,6 +104,8 @@ class CheckViewModel(private val application: Application) : AndroidViewModel(ap
 
     val status: StateFlow<String> = container.settings.prefs.map { it.mbStatus }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), "")
     val knownArtists: StateFlow<Int> = container.db.artistInfo().knownCount().stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), 0)
+    val identified: StateFlow<Int> = container.db.trackMeta().matchedCount().stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), 0)
+    val recentIdentified = container.db.trackMeta().recent(30).stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
 
     fun start() { viewModelScope.launch { AlbumCheckWorker.startNow(application) } }
     fun useMbCover(albumId: String, use: Boolean) = viewModelScope.launch { container.db.checks().setUseMbCover(albumId, use) }
@@ -155,6 +157,8 @@ fun CheckScreen(onBack: () -> Unit, open: (String) -> Unit, vm: CheckViewModel =
     var replaceExisting by androidx.compose.runtime.saveable.rememberSaveable { androidx.compose.runtime.mutableStateOf(false) }
     val status by vm.status.collectAsStateWithLifecycle()
     val knownArtists by vm.knownArtists.collectAsStateWithLifecycle()
+    val identified by vm.identified.collectAsStateWithLifecycle()
+    val recentIdentified by vm.recentIdentified.collectAsStateWithLifecycle()
     val uri = LocalUriHandler.current
 
     LazyColumn(Modifier.fillMaxSize().statusBarsPadding()) {
@@ -169,6 +173,7 @@ fun CheckScreen(onBack: () -> Unit, open: (String) -> Unit, vm: CheckViewModel =
                     style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 Text("${ui.checked} von ${ui.totalAlbums} Alben geprüft · ${ui.matched} eindeutig erkannt", style = MaterialTheme.typography.titleMedium)
                 Text("Künstler-Wissen für den DJ: $knownArtists Künstler mit Herkunftsland", style = MaterialTheme.typography.bodyMedium)
+                Text("Schlecht beschriftete Titel erkannt und korrigiert: $identified", style = MaterialTheme.typography.bodyMedium)
                 if (work.running) {
                     LinearProgressIndicator(progress = { if (work.total > 0) work.done.toFloat() / work.total else 0f }, modifier = Modifier.fillMaxWidth())
                     Text("Läuft: ${work.phase} ${work.done} / ${work.total} · eine Anfrage pro Sekunde, wie MusicBrainz es wünscht", style = MaterialTheme.typography.bodySmall)
@@ -180,6 +185,16 @@ fun CheckScreen(onBack: () -> Unit, open: (String) -> Unit, vm: CheckViewModel =
             }
         }
 
+        if (recentIdentified.isNotEmpty()) {
+            item { Section("Erkannte Titel ($identified)", "Aus schlecht beschrifteten Titeln über MusicBrainz ermittelt – in der App korrigiert, deine Dateien bleiben unverändert.") }
+            items(recentIdentified, key = { "t-${it.trackId}" }) { m ->
+                Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 6.dp)) {
+                    Text("${m.title} · ${m.artist ?: ""}", style = MaterialTheme.typography.bodyLarge, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    Text("vorher: ${m.origTitle}" + (m.origArtist?.let { " · $it" } ?: "") + (m.album?.let { " → Album: $it" } ?: ""),
+                        style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                }
+            }
+        }
         if (ui.covers.isNotEmpty()) {
             item {
                 Section("Cover von MusicBrainz (${ui.covers.size})", "Links dein Cover, rechts das aus dem Cover Art Archive. Schalter an = in der App das MusicBrainz-Cover zeigen.")

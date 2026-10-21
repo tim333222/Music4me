@@ -214,6 +214,20 @@ class SmartViewModel(app: Application) : AndroidViewModel(app) {
             val b = brain.get()
             val context = IntentContext(System.currentTimeMillis(), currentTrackId)
             val provider = container.aiProvider()
+            if (provider != null && provider.isLocal) {
+                // On the phone the model needs a moment: show the built-in DJ's mix at once, let the AI refine it.
+                val quick = withContext(Dispatchers.Default) { b.library.parser.parse(text, context) }
+                val qs = quick.spec // local copy: smart casts don't work across modules
+                if (quick.kind == IntentKind.PLAYLIST && qs != null) {
+                    val result = withContext(Dispatchers.Default) { b.engine.generate(qs) }
+                    mix.value = MixUi(result, tracksInOrder(result.trackIds), quick.interpretation + "KI verfeinert den Mix im Hintergrund …")
+                    if (wantsSaving(text) && result.trackIds.isNotEmpty()) saveMix(qs.title.ifBlank { "Mein Mix" })
+                    openMix()
+                    busy.value = false
+                    refineInBackground(text, context, provider, qs.title)
+                    return@launch
+                }
+            }
             val r = if (provider != null) {
                 // Language model interprets, the local DJ is the fallback; everything is checked against the library.
                 withContext(Dispatchers.IO) {
@@ -237,6 +251,34 @@ class SmartViewModel(app: Application) : AndroidViewModel(app) {
         } catch (e: kotlinx.coroutines.CancellationException) { throw e } catch (e: Throwable) {
             djMessage.value = describeFailure(e)
         } finally { busy.value = false }
+    }
+
+    /** The AI's version of the same request; replaces the quick mix if the user is still looking at it. */
+    private fun refineInBackground(text: String, context: IntentContext, provider: app.mymusic.core.recommend.AiProvider, quickTitle: String) =
+        viewModelScope.launch {
+            try {
+                val b = brain.get()
+                val r = withContext(Dispatchers.Default) {
+                    app.mymusic.core.recommend.AssistedIntentInterpreter(b.library.parser, b.catalog, b.library.resolution.artists.values, provider, b.taste) {
+                        app.mymusic.core.recommend.AiConsent(true, provider.displayName)
+                    }.interpret(text, context)
+                }
+                val still = mix.value?.playlist?.spec?.title == quickTitle
+                val rs = r.spec
+                if (!still || r.kind != IntentKind.PLAYLIST || rs == null || r.interpretation.any { it.startsWith("KI nicht erreichbar") }) {
+                    if (still) mix.value = mix.value?.let { it.copy(understood = it.understood.filterNot { n -> n.startsWith("KI verfeinert") }) }
+                    return@launch
+                }
+                val result = withContext(Dispatchers.Default) { b.engine.generate(rs) }
+                if (result.trackIds.isNotEmpty() && mix.value?.playlist?.spec?.title == quickTitle) {
+                    mix.value = MixUi(result, tracksInOrder(result.trackIds), r.interpretation + "Von der KI verfeinert ✓")
+                }
+            } catch (e: kotlinx.coroutines.CancellationException) { throw e } catch (e: Throwable) { /* the quick mix stays */ }
+        }
+
+    /** Starts the on-device model while you type, so the answer comes sooner. */
+    fun prewarmAi() = viewModelScope.launch(Dispatchers.Default) {
+        if (container.prefs.aiLocal) runCatching { container.onDeviceLlm()?.prewarm() }
     }
 
     private val saveWords = Regex(

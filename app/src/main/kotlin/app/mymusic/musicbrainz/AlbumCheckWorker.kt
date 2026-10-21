@@ -14,6 +14,7 @@ import androidx.work.WorkerParameters
 import androidx.work.workDataOf
 import app.mymusic.MyMusicApp
 import app.mymusic.core.meta.ReleaseMatcher
+import app.mymusic.core.meta.TrackIdentifier
 import app.mymusic.core.text.TextNormalizer
 import app.mymusic.data.db.AlbumCheckEntity
 import app.mymusic.data.db.ArtistInfoEntity
@@ -107,6 +108,34 @@ class AlbumCheckWorker(context: Context, params: WorkerParameters) : CoroutineWo
                 }
                 container.settings.updatePrefs { it.copy(mbGroupCoversDone = true) }
             }
+            // 0c) Songs with poor tags ("she's so high tal bachmann", "Unknown Artist"): find title and artist.
+            val metaDao = container.db.trackMeta()
+            val metaDone = metaDao.checkedSince(started - 180 * DAY).toHashSet()
+            val knownKeys = container.db.derived().mainArtistsByPresence().map { TextNormalizer.matchKey(it.displayName) }.toSet()
+            val weak = container.db.library().trackBasics()
+                .filter { it.id !in metaDone && TrackIdentifier.needsIdentification(it.title, it.artistCredit, it.albumTitle) }
+            var identified = 0
+            for ((i, t) in weak.withIndex()) {
+                if (System.currentTimeMillis() - started > BUDGET) { applyIdentified(identified); return continueLater(learned) }
+                setProgress(workDataOf(KEY_PHASE to "Titel", KEY_DONE to i, KEY_TOTAL to weak.size))
+                val splits = buildList {
+                    if (!ReleaseMatcher.isPlaceholderArtist(t.artistCredit)) add(TrackIdentifier.Split(t.title, t.artistCredit!!))
+                    addAll(TrackIdentifier.splits(t.title, knownKeys))
+                }.distinct().take(4)
+                var found: Pair<TrackIdentifier.Split, TrackIdentifier.Match>? = null
+                for (sp in splits) {
+                    val list = try { mb { api.searchRecordings(TrackIdentifier.query(sp)) } } catch (e: MusicBrainz.Rejected) { emptyList() }
+                    TrackIdentifier.best(sp, t.durationSec, list)?.let { found = sp to it; break }
+                }
+                val m = found?.second?.candidate
+                metaDao.upsert(app.mymusic.data.db.TrackMetaEntity(
+                    trackId = t.id, title = m?.title, artist = m?.artistCredit, album = m?.album?.takeIf { t.albumTitle.isNullOrBlank() || TrackIdentifier.needsIdentification(t.title, t.artistCredit, t.albumTitle) },
+                    year = m?.year, mbRecordingId = m?.id, releaseGroupId = m?.releaseGroupId, origTitle = t.title, origArtist = t.artistCredit,
+                    confidence = found?.second?.confidence ?: 0.0, checkedAtMs = System.currentTimeMillis(),
+                ))
+                if (m != null) identified++
+            }
+            applyIdentified(identified)
             // 1) Albums: release, cover, track count — and the album artists' origin.
             val todo = albums.filter { it.id !in doneAlbums }
             for ((i, a) in todo.withIndex()) {
@@ -154,6 +183,13 @@ class AlbumCheckWorker(context: Context, params: WorkerParameters) : CoroutineWo
             status("Pausiert (${now()}): $why – geht automatisch weiter, oder tippe auf „Jetzt fortsetzen“.")
             return if (e is IOException || isOffline(e)) Result.retry() else Result.failure()
         }
+    }
+
+    /** Puts identified songs into the library right away (artists are re-resolved, the DJ learns the new data). */
+    private suspend fun applyIdentified(count: Int) {
+        if (count == 0) return
+        runCatching { app.mymusic.data.sync.LibrarySync(container.db, null).resolveArtists() }
+        container.brain.catalogChanged()
     }
 
     private suspend fun continueLater(learned: Boolean): Result {

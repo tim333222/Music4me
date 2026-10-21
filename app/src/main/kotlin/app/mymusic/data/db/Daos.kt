@@ -70,6 +70,15 @@ interface LibraryDao {
     @Query("SELECT path FROM track WHERE albumId = :albumId AND path IS NOT NULL AND missing = 0 LIMIT 1")
     suspend fun anyPathForAlbum(albumId: String): String?
 
+    @Query("SELECT id, title, artistCredit, albumTitle, durationSec FROM track WHERE missing = 0")
+    suspend fun trackBasics(): List<TrackBasic>
+
+    /** Puts corrected data into the library; a corrected artist also replaces the server's structured artist list. */
+    @Query("""UPDATE track SET title = COALESCE(:title, title), artistCredit = COALESCE(:artist, artistCredit),
+              artistsJson = CASE WHEN :artist IS NULL THEN artistsJson ELSE NULL END,
+              albumTitle = COALESCE(:album, albumTitle), year = COALESCE(year, :year) WHERE id = :id""")
+    suspend fun applyMeta(id: String, title: String?, artist: String?, album: String?, year: Int?)
+
     @Query("SELECT starred FROM track WHERE id = :id")
     fun starred(id: String): Flow<Boolean?>
 
@@ -507,4 +516,24 @@ interface FeedbackDao {
 
     @Query("DELETE FROM track_feedback")
     suspend fun clear()
+}
+
+data class TrackBasic(val id: String, val title: String, val artistCredit: String?, val albumTitle: String?, val durationSec: Int?)
+
+@Dao
+interface TrackMetaDao {
+    @Upsert
+    suspend fun upsert(m: TrackMetaEntity)
+
+    @Query("SELECT trackId FROM track_meta WHERE checkedAtMs > :since")
+    suspend fun checkedSince(since: Long): List<String>
+
+    @Query("SELECT * FROM track_meta WHERE mbRecordingId IS NOT NULL")
+    suspend fun matched(): List<TrackMetaEntity>
+
+    @Query("SELECT COUNT(*) FROM track_meta WHERE mbRecordingId IS NOT NULL")
+    fun matchedCount(): Flow<Int>
+
+    @Query("SELECT * FROM track_meta WHERE mbRecordingId IS NOT NULL ORDER BY checkedAtMs DESC LIMIT :limit")
+    fun recent(limit: Int): Flow<List<TrackMetaEntity>>
 }
