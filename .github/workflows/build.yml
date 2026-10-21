@@ -47,7 +47,7 @@ jobs:
 
       - name: Build debug APK and run unit tests
         if: hashFiles('app/build.gradle.kts') != ''
-        run: gradle assembleDebug testDebugUnitTest --no-daemon --stacktrace --continue 2>&1 | tee ci-app.log
+        run: gradle assembleDebug testDebugUnitTest lintDebug --no-daemon --stacktrace --continue 2>&1 | tee ci-app.log; python3 tools/ci/lint-summary.py app/build/reports/lint-results-debug.xml > ci-lint.txt || true
 
       - name: Publish logs to ci-logs branch
         if: always()

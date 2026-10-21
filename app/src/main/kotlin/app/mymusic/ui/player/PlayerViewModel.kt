@@ -328,6 +328,7 @@ class PlayerViewModel(app: Application) : AndroidViewModel(app) {
     private fun coverId(uri: android.net.Uri?): String? = when {
         uri == null -> null
         uri.scheme == "https" || uri.scheme == "http" -> uri.toString() // podcast artwork
+        uri.authority == app.mymusic.AppContainer.COVER_AUTHORITY && uri.lastPathSegment == "url" -> uri.getQueryParameter("u")
         uri.scheme == app.mymusic.AppContainer.SCHEME || uri.authority == app.mymusic.AppContainer.COVER_AUTHORITY -> uri.lastPathSegment
         else -> null
     }

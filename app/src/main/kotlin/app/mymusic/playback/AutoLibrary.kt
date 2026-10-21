@@ -30,6 +30,7 @@ class AutoLibrary(private val container: AppContainer) {
     private data class Preset(val id: String, val title: String, val subtitle: String, val spec: (SmartMixes) -> PlaylistSpec)
 
     private val presets = listOf(
+        Preset("fornow", "Für jetzt", "Was du um diese Zeit gern hörst") { it.forNow() },
         Preset("daily1", "Daily Mix 1", "Deine Favoriten & Verwandtes") { it.dailyMix(0) },
         Preset("daily2", "Daily Mix 2", "Noch mehr von dir") { it.dailyMix(1) },
         Preset("rediscover", "Wiederentdecken", "Früher geliebt, lange nicht gehört") { it.rediscover() },
@@ -53,13 +54,15 @@ class AutoLibrary(private val container: AppContainer) {
                 folder(ARTISTS, "Künstler"),
                 folder(ALBUMS, "Alben", browsableStyle = MediaConstants.EXTRAS_VALUE_CONTENT_STYLE_GRID_ITEM),
             ).page()
-            parentId == HOME -> (presets.map { p -> playableCollection("mix:${p.id}", p.title, p.subtitle, null) } +
+            parentId == HOME -> (presets.take(1).map { p -> playableCollection("mix:${p.id}", p.title, p.subtitle, null) } +
+                playableCollection(LIKED, "Lieblingssongs", "Alles mit ♥", null) +
+                presets.drop(1).map { p -> playableCollection("mix:${p.id}", p.title, p.subtitle, null) } +
                 folder(RECENT, "Zuletzt gehört") + folder(OFFLINE, "Offline auf dem Gerät") + folder(PODCASTS, "Podcasts")).page()
             parentId == PODCASTS -> (listOf(folder(NEW_EPISODES, "Neue Folgen")) + db.podcasts().allPodcasts().sortedBy { it.title.lowercase() }.map { p ->
                 MediaItem.Builder().setMediaId("podcast:${p.id}").setMediaMetadata(
                     MediaMetadata.Builder().setTitle(p.title).setArtist(p.author).setSubtitle(p.author)
                         .setIsBrowsable(true).setIsPlayable(false).setMediaType(MediaMetadata.MEDIA_TYPE_PODCAST)
-                        .apply { p.imageUrl?.let { setArtworkUri(android.net.Uri.parse(it)) } }.build()
+                        .apply { p.imageUrl?.let { setArtworkUri(AppContainer.urlContentUri(it)) } }.build()
                 ).build()
             }).page()
             // Episodes are playable directly; the service continues where you stopped.
@@ -97,7 +100,7 @@ class AutoLibrary(private val container: AppContainer) {
             val index = tracks.indexOfFirst { it.id == trackId }.coerceAtLeast(0)
             return tracks.map(MediaItems::fromTrack) to index
         }
-        if (mediaId.startsWith("mix:") || mediaId == RECENT || mediaId == OFFLINE ||
+        if (mediaId.startsWith("mix:") || mediaId == RECENT || mediaId == OFFLINE || mediaId == LIKED ||
             mediaId.startsWith("album:") || mediaId.startsWith("playlist:") || mediaId.startsWith("artist:") || mediaId.startsWith("search:")
         ) return tracksOf(mediaId).map(MediaItems::fromTrack) to 0
         return null
@@ -140,6 +143,7 @@ class AutoLibrary(private val container: AppContainer) {
                 val ids = withContext(Dispatchers.Default) { b.library.search.search(context.substringAfter(':'), 50).tracks.map { it.id } }
                 container.brain.tracksInOrder(ids)
             }
+            context == LIKED -> container.db.library().starredTracksOnce()
             context.startsWith("mix:") -> {
                 val preset = presets.firstOrNull { it.id == context.substringAfter(':') } ?: return emptyList()
                 val b = container.brain.get()
@@ -204,6 +208,7 @@ class AutoLibrary(private val container: AppContainer) {
         const val HOME = "home"
         const val RECENT = "recent"
         const val PODCASTS = "podcasts"
+        const val LIKED = "liked"
         const val NEW_EPISODES = "podcasts-new"
         const val OFFLINE = "offline"
         const val PLAYLISTS = "playlists"

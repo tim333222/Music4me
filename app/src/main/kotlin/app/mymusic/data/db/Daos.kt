@@ -79,6 +79,9 @@ interface LibraryDao {
               albumTitle = COALESCE(:album, albumTitle), year = COALESCE(year, :year) WHERE id = :id""")
     suspend fun applyMeta(id: String, title: String?, artist: String?, album: String?, year: Int?)
 
+    @Query("SELECT * FROM track WHERE starred = 1 AND missing = 0 ORDER BY artistCredit COLLATE NOCASE, albumTitle COLLATE NOCASE, trackNumber")
+    suspend fun starredTracksOnce(): List<TrackEntity>
+
     @Query("SELECT starred FROM track WHERE id = :id")
     fun starred(id: String): Flow<Boolean?>
 

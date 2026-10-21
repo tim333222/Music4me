@@ -3,7 +3,7 @@
 # Uses the workflow's own GITHUB_TOKEN; pushes made with it do not trigger new workflow runs.
 set -u
 out=$(mktemp -d)
-for f in ci-*.log ci-versions.txt; do [ -f "$f" ] && tail -c 3000000 "$f" > "$out/$f"; done
+for f in ci-*.log ci-versions.txt ci-lint.txt; do [ -f "$f" ] && tail -c 3000000 "$f" > "$out/$f"; done
 mkdir -p "$out/test-results"
 [ -d app/schemas ] && cp -r app/schemas "$out/room-schemas"   # generated Room schemas, to be committed for migrations
 find . -path '*/build/test-results/*' -name '*.xml' -exec cp {} "$out/test-results/" \; 2>/dev/null

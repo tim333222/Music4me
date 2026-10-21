@@ -5,6 +5,11 @@ plugins {
 }
 
 android {
+    // Lint reports every finding (CI summarises them) instead of stopping the build.
+    lint {
+        abortOnError = false
+        checkReleaseBuilds = false
+    }
     namespace = "app.mymusic"
     compileSdk = 37 // required by current AndroidX (AAR metadata); targetSdk stays 36
 

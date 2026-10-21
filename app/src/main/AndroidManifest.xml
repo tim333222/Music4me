@@ -63,6 +63,12 @@
             android:permission="android.permission.BIND_JOB_SERVICE" />
         <!-- Lets the on-device AI use the phone's graphics chip (vendor OpenCL, Android 12+ needs this declaration).
              Optional: without it the AI simply runs on the CPU. -->
+        <!-- Lets "play" on headphones, car or lock screen resume the last queue even when the app isn't running. -->
+        <receiver android:name="androidx.media3.session.MediaButtonReceiver" android:exported="true">
+            <intent-filter>
+                <action android:name="android.intent.action.MEDIA_BUTTON" />
+            </intent-filter>
+        </receiver>
         <uses-native-library android:name="libOpenCL.so" android:required="false" />
         <uses-native-library android:name="libOpenCL-car.so" android:required="false" />
         <uses-native-library android:name="libOpenCL-pixel.so" android:required="false" />

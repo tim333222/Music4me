@@ -339,7 +339,7 @@ class SourceRegistry(private val container: AppContainer) {
     fun mediaItem(t: ExternalTrack): MediaItem {
         val uri = Uri.parse(t.streamUrl ?: throw IOException("Nicht abspielbar"))
         val meta = MediaMetadata.Builder().setTitle(t.title).setArtist(t.artist).setAlbumTitle(t.album ?: t.sourceName)
-            .setArtworkUri(t.artworkUrl?.let(Uri::parse)).setIsPlayable(true).setIsBrowsable(false)
+            .setArtworkUri(t.artworkUrl?.let { app.mymusic.AppContainer.urlContentUri(it) }).setIsPlayable(true).setIsBrowsable(false)
             .setMediaType(if (t.isLive) MediaMetadata.MEDIA_TYPE_RADIO_STATION else MediaMetadata.MEDIA_TYPE_MUSIC)
             .setExtras(Bundle().apply { putLong(MediaItems.EXTRA_DURATION_MS, (t.durationSec ?: 0) * 1000L) }).build()
         return MediaItem.Builder().setMediaId("ext:${t.sourceId}:${t.id}").setUri(uri).setMediaMetadata(meta)

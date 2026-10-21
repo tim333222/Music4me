@@ -205,6 +205,23 @@ class PlaybackService : MediaLibraryService() {
                 ?: LibraryResult.ofError<MediaItem>(SessionError.ERROR_BAD_VALUE)
         }
 
+        /**
+         * "Play" from a Bluetooth device, the car or the system media controls while the app isn't running:
+         * continue the last queue exactly where it stopped.
+         */
+        override fun onPlaybackResumption(
+            mediaSession: MediaSession,
+            controller: MediaSession.ControllerInfo,
+        ): ListenableFuture<MediaSession.MediaItemsWithStartPosition> = scope.future {
+            val container = (application as MyMusicApp).container
+            val saved = QueueStore(java.io.File(filesDir, "queue.json")).read() ?: throw UnsupportedOperationException("Nichts zum Fortsetzen")
+            val items = container.podcasts.mediaItemsFor(saved.ids)
+            if (items.isEmpty()) throw UnsupportedOperationException("Nichts zum Fortsetzen")
+            val currentId = saved.ids.getOrNull(saved.index)
+            val index = items.indexOfFirst { it.mediaId == currentId }.coerceAtLeast(0)
+            MediaSession.MediaItemsWithStartPosition(items, index, if (items.getOrNull(index)?.mediaId == currentId) saved.positionMs else 0L)
+        }
+
         override fun onSearch(
             session: MediaLibrarySession,
             browser: MediaSession.ControllerInfo,

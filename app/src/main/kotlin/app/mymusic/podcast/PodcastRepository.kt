@@ -126,7 +126,7 @@ class PodcastRepository(private val context: Context, private val container: App
 
     fun mediaItem(row: EpisodeRow): MediaItem {
         val e = row.episode
-        val art = (e.imageUrl ?: row.podcastImage)?.let(Uri::parse)
+        val art = (e.imageUrl ?: row.podcastImage)?.let { AppContainer.urlContentUri(it) } // also shown in Android Auto
         val meta = MediaMetadata.Builder()
             .setTitle(e.title).setArtist(row.podcastTitle).setAlbumTitle(row.podcastTitle)
             .setArtworkUri(art).setIsPlayable(true).setIsBrowsable(false)

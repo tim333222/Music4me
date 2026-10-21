@@ -151,5 +151,8 @@ class AppContainer(private val context: Context) {
         const val COVER_AUTHORITY = "app.mymusic.covers"
         /** Cover URI other apps (Android Auto, system UI) can open via [app.mymusic.playback.CoverProvider]. */
         fun coverContentUri(id: String, size: Int = 600): Uri = Uri.parse("content://$COVER_AUTHORITY/${Uri.encode(id)}?size=$size")
+
+        /** An internet image (podcast, radio, external source) served by the app itself — Android Auto only shows such images. */
+        fun urlContentUri(url: String): Uri = Uri.parse("content://$COVER_AUTHORITY/url?u=${Uri.encode(url)}")
     }
 }
