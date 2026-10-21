@@ -13,4 +13,4 @@ java -Xmx2g -cp "$OUT/all.jar:$KOTLIN_HOME/lib/kotlin-stdlib.jar:$KOTLIN_HOME/li
   app.mymusic.core.artist.ArtistResolverTest app.mymusic.core.EditionTest app.mymusic.core.LyricsTest \
   app.mymusic.core.SubsonicProtocolTest app.mymusic.core.recommend.PlaylistEngineTest \
   app.mymusic.core.recommend.IntentParserTest app.mymusic.core.recommend.AiAssistTest \
-  app.mymusic.core.recommend.SearchTest app.mymusic.core.recommend.RobustnessTest app.mymusic.core.PortabilityTest app.mymusic.core.LyricsMatcherTest app.mymusic.core.PodcastTest app.mymusic.core.SourcePolicyTest app.mymusic.core.SourceSafetyTest app.mymusic.core.LanguageTest app.mymusic.core.ReleaseMatcherTest app.mymusic.core.TrackIdentifierTest app.mymusic.core.ScaleTest
+  app.mymusic.core.recommend.SearchTest app.mymusic.core.recommend.RobustnessTest app.mymusic.core.PortabilityTest app.mymusic.core.LyricsMatcherTest app.mymusic.core.PodcastTest app.mymusic.core.SourcePolicyTest app.mymusic.core.SourceSafetyTest app.mymusic.core.LanguageTest app.mymusic.core.ReleaseMatcherTest app.mymusic.core.TrackIdentifierTest app.mymusic.core.SyncTest app.mymusic.core.ScaleTest

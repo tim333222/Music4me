@@ -1,0 +1,12 @@
+# MyMusic Hub on the UGREEN NAS (Docker → Projekt → Erstellen → this file).
+services:
+  mymusic-hub:
+    image: ghcr.io/tim333222/mymusic-hub:latest
+    container_name: mymusic-hub
+    restart: unless-stopped
+    ports:
+      - "8723:8723"
+    volumes:
+      - ./data:/data          # database + pairing key; include this folder in your NAS backups
+    environment:
+      - TZ=Europe/Zurich
