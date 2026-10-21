@@ -229,7 +229,8 @@ class PlayerViewModel(app: Application) : AndroidViewModel(app) {
             try {
                 // Works offline: saved on the device at once, sent to the server when it's reachable.
                 container.db.library().setStarred(id, !current)
-                container.outbox.star(id, !current)
+                if (container.hub != null) container.hubSync.record("star", id, if (!current) "1" else null)
+                else container.outbox.star(id, !current)
                 container.brain.catalogChanged() // favourites feed the recommendations
                 if (!current && id == controller?.currentMediaItem?.mediaId) {
                     suggestPlaylist.value = id to (controller?.mediaMetadata?.title?.toString() ?: "")

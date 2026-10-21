@@ -13,8 +13,9 @@ import java.security.MessageDigest
  */
 object CoverAudit {
     suspend fun findPlaceholders(container: AppContainer, albums: List<Pair<String, String?>>): Set<String> = withContext(Dispatchers.IO) {
-        val config = container.config() ?: return@withContext emptySet()
-        val http = container.http(config)
+        val config = container.config()
+        if (config == null && container.hub == null) return@withContext emptySet()
+        val http = config?.let(container::http) ?: app.mymusic.subsonic.SubsonicClient.defaultHttp
         val byHash = HashMap<String, MutableList<String>>()
         val noCover = HashSet<String>()
         for ((albumId, coverArt) in albums) {

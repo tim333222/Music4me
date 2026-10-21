@@ -42,6 +42,22 @@ class Outbox(private val context: Context, private val container: AppContainer) 
 
     /** Saves a playlist on the device right away (playable, visible) and queues the upload. Returns its local ID. */
     suspend fun savePlaylist(name: String, trackIds: List<String>): String {
+        if (container.hub != null) return savePlaylistOnHub("pl-" + UUID.randomUUID(), name, trackIds)
+        return savePlaylistOnServer(name, trackIds)
+    }
+
+    /** NAS only: the playlist lives on the phone and goes to the hub with the next sync. */
+    suspend fun savePlaylistOnHub(id: String, name: String, trackIds: List<String>): String {
+        val tracks = container.brain.tracksInOrder(trackIds)
+        val lib = container.db.library()
+        lib.upsertPlaylists(listOf(PlaylistEntity(id = id, name = name, comment = null, songCount = tracks.size,
+            durationSec = tracks.sumOf { it.durationSec ?: 0 }, changedAt = null, coverArt = tracks.firstOrNull()?.coverArt, syncGeneration = 0)))
+        lib.replacePlaylistEntries(id, tracks.mapIndexed { i, t -> PlaylistEntryEntity(id, i, t.id) })
+        container.hubSync.record("playlist", id, JSONObject().put("name", name).put("tracks", JSONArray(tracks.map { it.id })).toString())
+        return id
+    }
+
+    private suspend fun savePlaylistOnServer(name: String, trackIds: List<String>): String {
         val localId = "local:" + UUID.randomUUID()
         val tracks = container.brain.tracksInOrder(trackIds)
         val lib = container.db.library()

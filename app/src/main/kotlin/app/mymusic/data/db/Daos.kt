@@ -88,6 +88,12 @@ interface LibraryDao {
     @Query("SELECT * FROM track")
     suspend fun allTracks(): List<TrackEntity>
 
+    @Query("SELECT * FROM playlist WHERE missing = 0")
+    suspend fun playlistsOnce(): List<PlaylistEntity>
+
+    @Query("SELECT trackId FROM playlist_entry WHERE playlistId = :id ORDER BY position")
+    suspend fun playlistTrackIds(id: String): List<String>
+
     @Query("UPDATE track SET missing = 1 WHERE id IN (:ids)")
     suspend fun setMissing(ids: List<String>)
 

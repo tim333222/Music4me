@@ -28,6 +28,12 @@ class WeeklyPlaylistsWorker(context: Context, params: WorkerParameters) : Corout
             val b = container.brain.get()
             val top = b.mixes.weeklyTopHits(30)
             val ltnh = b.engine.generate(b.mixes.longTimeNoHear()).trackIds
+            if (container.hub != null) {
+                container.outbox.savePlaylistOnHub("weekly-top", TOP_NAME, top)
+                container.outbox.savePlaylistOnHub("weekly-ltnh", LTNH_NAME, ltnh)
+                container.settings.updatePrefs { it.copy(weeklyTopId = "weekly-top", weeklyLtnhId = "weekly-ltnh", weeklyUpdatedAtMs = System.currentTimeMillis()) }
+                return Result.success()
+            }
             val client = container.client(config)
             val topId = upsert(client, TOP_NAME, prefs.weeklyTopId, top)
             val ltnhId = upsert(client, LTNH_NAME, prefs.weeklyLtnhId, ltnh)

@@ -211,8 +211,9 @@ class SettingsViewModel(private val app: Application) : AndroidViewModel(app) {
         AutoBackupWorker.schedule(app, "off")
         settings.clearSyncState()
         settings.forgetServer()
+        settings.saveHub(null) // the app asks for the hub again
         container.brain.catalogChanged()
-        "Server entfernt"
+        "Alle Daten auf diesem Gerät gelöscht – deine Musik und Daten auf dem NAS bleiben"
     }
 
     // ---------------------------------------------------------------- backup

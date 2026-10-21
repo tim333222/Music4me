@@ -29,9 +29,9 @@ class CoverProvider : ContentProvider() {
         val file = File(dir, "$safe-$size.img")
         if (!file.exists() || file.length() == 0L) {
             val container = (ctx.applicationContext as MyMusicApp).container
-            val config = container.config() ?: throw FileNotFoundException("no server")
+            val config = container.config()
             val url = container.resolve(AppContainer.coverUri(id, size)) ?: throw FileNotFoundException()
-            container.http(config).newCall(Request.Builder().url(url).build()).execute().use { r ->
+            (config?.let(container::http) ?: app.mymusic.subsonic.SubsonicClient.defaultHttp).newCall(Request.Builder().url(url).build()).execute().use { r ->
                 if (!r.isSuccessful) throw FileNotFoundException("HTTP ${r.code}")
                 val tmp = File(dir, "$safe-$size.tmp")
                 tmp.outputStream().use { out -> r.body.byteStream().copyTo(out) }

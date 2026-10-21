@@ -84,11 +84,13 @@ class MainActivity : ComponentActivity() {
                 // One surface under everything: guarantees readable default text/icon colours in light AND dark mode.
                 Surface(Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
                     CrashNotice()
-                    val configured by remember { container.settings.config.map<_, Boolean?> { it != null } }
-                        .collectAsStateWithLifecycle(initialValue = null)
+                    // NAS only: the app is set up once it knows your MyMusic Hub (an old server login still counts until the hub takes over).
+                    val configured by remember {
+                        kotlinx.coroutines.flow.combine(container.settings.config, container.settings.hub) { c, h -> (c != null || h != null) as Boolean? }
+                    }.collectAsStateWithLifecycle(initialValue = null)
                     when (configured) {
                         null -> Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) { CircularProgressIndicator() }
-                        false -> SetupScreen()
+                        false -> app.mymusic.ui.setup.HubSetupScreen()
                         true -> MainUi()
                     }
                 }

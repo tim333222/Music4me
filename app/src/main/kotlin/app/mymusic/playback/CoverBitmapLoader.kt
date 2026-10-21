@@ -30,8 +30,8 @@ class CoverBitmapLoader(private val container: AppContainer, private val context
             return@Callable context.contentResolver.openInputStream(uri)?.use { BitmapFactory.decodeStream(it) } ?: throw IOException("Unreadable image")
         }
         val url = container.resolve(uri) ?: throw IOException("No server configured")
-        val config = container.config() ?: throw IOException("No server configured")
-        container.http(config).newCall(Request.Builder().url(url).build()).execute().use { r ->
+        val config = container.config()
+        (config?.let(container::http) ?: app.mymusic.subsonic.SubsonicClient.defaultHttp).newCall(Request.Builder().url(url).build()).execute().use { r ->
             if (!r.isSuccessful) throw IOException("HTTP ${r.code}")
             val bytes = r.body.bytes()
             BitmapFactory.decodeByteArray(bytes, 0, bytes.size) ?: throw IOException("Unreadable image")

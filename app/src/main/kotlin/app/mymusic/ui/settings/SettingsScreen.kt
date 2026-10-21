@@ -227,12 +227,12 @@ fun SettingsScreen(onBack: () -> Unit, onEditServer: () -> Unit, onOpen: (String
         }
         LazyColumn(Modifier.fillMaxSize().widthIn(max = 720.dp)) {
             // ------------------------------------------------ server
-            item { Header("Server") }
-            item {
+            if (hub == null) item { Header("Server") }
+            if (hub == null) item {
                 Info("Verbunden mit", config?.let { "${it.baseUrl} · ${it.username}" + (if (it.insecureHttp) " · unverschlüsselt (HTTP)" else "") + (if (it.trustedFingerprint != null) " · eigenes Zertifikat" else "") } ?: "–")
             }
-            item { Action("Verbindung testen", "Prüft Erreichbarkeit und Fähigkeiten des Servers", onClick = { vm.testConnection() }) }
-            item { Action("Zugangsdaten ändern", "Adresse, Benutzername oder Passwort", onClick = onEditServer) }
+            if (hub == null) item { Action("Verbindung testen", "Prüft Erreichbarkeit und Fähigkeiten des Servers", onClick = { vm.testConnection() }) }
+            if (hub == null) item { Action("Zugangsdaten ändern", "Adresse, Benutzername oder Passwort", onClick = onEditServer) }
 
             // ------------------------------------------------ home sync
             item { Header("Heim-Sync (NAS)") }
@@ -267,7 +267,7 @@ fun SettingsScreen(onBack: () -> Unit, onEditServer: () -> Unit, onOpen: (String
             item { Action("Künstler neu berechnen", "Erkennung und Sortierung lokal neu aufbauen (ohne Netz)", onClick = { vm.rebuildArtists() }) }
             item { Action("Sammlung prüfen (MusicBrainz)", "Bessere Cover, unvollständige Alben, falsche Jahre & Schreibweisen finden") { onOpen("check") } }
             item { Action("Musikquellen & NAS-Import", "Weitere Server, Jamendo, Internet Archive – in der Suche streamen, Freies in deine Bibliothek übernehmen") { onOpen("sources") } }
-            item {
+            if (hub == null) item {
                 Action("Ausstehende Server-Aktionen", if (pending == 0) "Alles gesendet ✓" else "$pending warten auf deinen Server (Playlists, Favoriten, Wiedergaben) · tippen zum Senden") { vm.sendPendingNow() }
             }
             item {
@@ -278,17 +278,17 @@ fun SettingsScreen(onBack: () -> Unit, onEditServer: () -> Unit, onOpen: (String
 
             // ------------------------------------------------ playback
             item { Header("Wiedergabe") }
-            item {
+            if (hub == null) item {
                 Action("Streaming-Qualität im WLAN", qualityLabel(prefs.streamQualityWifi)) {
                     choice = ChoiceDialog("Streaming-Qualität im WLAN", prefs.streamQualityWifi, qualities, hint = transcodeHint) { v -> vm.update { it.copy(streamQualityWifi = v) } }
                 }
             }
-            item {
+            if (hub == null) item {
                 Action("Streaming-Qualität über Mobilfunk", qualityLabel(prefs.streamQualityMobile)) {
                     choice = ChoiceDialog("Streaming-Qualität über Mobilfunk", prefs.streamQualityMobile, qualities, hint = transcodeHint) { v -> vm.update { it.copy(streamQualityMobile = v) } }
                 }
             }
-            item { Toggle("Wiedergaben an den Server melden", "Hält die Wiedergabezähler in Navidrome aktuell (Scrobbeln)", prefs.scrobble) { v -> vm.update { it.copy(scrobble = v) } } }
+            if (hub == null) item { Toggle("Wiedergaben an den Server melden", "Hält die Wiedergabezähler in Navidrome aktuell (Scrobbeln)", prefs.scrobble) { v -> vm.update { it.copy(scrobble = v) } } }
             item { Info("Lückenlose Wiedergabe", "Immer aktiv – Alben wie Live-Mitschnitte laufen ohne Pause durch") }
 
             // ------------------------------------------------ downloads
@@ -296,7 +296,7 @@ fun SettingsScreen(onBack: () -> Unit, onEditServer: () -> Unit, onOpen: (String
             item { Info("Auf dem Gerät", "${downloads.completed} Titel · ${bytes(downloads.bytesOnDevice)}" + if (downloads.pending > 0) " · ${downloads.pending} werden geladen" else "") }
             item { Action("Offline-Bibliothek verwalten", "Was auf dem Gerät ist, Regeln, Speicher freigeben") { onOpen("offline") } }
             item { Toggle("Nur über WLAN laden", "Schont dein Datenvolumen", wifiOnly) { vm.setWifiOnly(it) } }
-            item {
+            if (hub == null) item {
                 Action("Download-Qualität", qualityLabel(prefs.downloadQuality)) {
                     choice = ChoiceDialog("Download-Qualität", prefs.downloadQuality, qualities,
                         hint = "Gilt für neue Downloads. Kleinere Qualität spart viel Speicher. $transcodeHint") { v -> vm.update { it.copy(downloadQuality = v) } }

@@ -145,6 +145,19 @@ class HubSync(private val context: Context, private val container: AppContainer)
             }
             false
         }
+        "star" -> { container.db.library().setStarred(id, data != null); false }
+        "playlist" -> {
+            val lib = container.db.library()
+            if (data == null) { lib.clearPlaylistEntries(id); lib.deletePlaylist(id) }
+            else {
+                val o = JSONObject(data); val ids = o.getJSONArray("tracks").let { a -> List(a.length()) { a.getString(it) } }
+                val tracks = container.brain.tracksInOrder(ids)
+                lib.upsertPlaylists(listOf(app.mymusic.data.db.PlaylistEntity(id = id, name = o.optString("name", "Playlist"), comment = null, songCount = tracks.size,
+                    durationSec = tracks.sumOf { it.durationSec ?: 0 }, changedAt = null, coverArt = tracks.firstOrNull()?.coverArt, syncGeneration = 0)))
+                lib.replacePlaylistEntries(id, tracks.mapIndexed { i, t -> app.mymusic.data.db.PlaylistEntryEntity(id, i, t.id) })
+            }
+            false
+        }
         "deleted" -> {
             dao.markDeleted(DeletedTrackEntity(id, data?.let { JSONObject(it).optString("path") }, System.currentTimeMillis()))
             container.db.library().hideDeleted()
@@ -155,6 +168,16 @@ class HubSync(private val context: Context, private val container: AppContainer)
 
     /** First sync: everything this phone already knows goes to the hub once. */
     private suspend fun seedOnce() {
+        if (!prefs.getBoolean("seeded2", false)) {
+            // NAS only: favourites and playlists (also the ones from the old server) move to the hub once.
+            val lib = container.db.library()
+            lib.presentTracks().filter { it.starred }.forEach { dao.put(SyncChangeEntity("star", it.id, "1", System.currentTimeMillis())) }
+            lib.playlistsOnce().forEach { p ->
+                val ids = lib.playlistTrackIds(p.id)
+                dao.put(SyncChangeEntity("playlist", p.id, JSONObject().put("name", p.name).put("tracks", JSONArray(ids)).toString(), System.currentTimeMillis()))
+            }
+            prefs.edit().putBoolean("seeded2", true).apply()
+        }
         if (prefs.getBoolean("seeded", false)) return
         container.db.trackMeta().matched().forEach { m -> dao.put(SyncChangeEntity("meta", m.trackId, metaJson(m.title, m.artist, m.album, m.year, m.mbRecordingId), m.checkedAtMs)) }
         container.db.feedback().all().forEach { f -> dao.put(SyncChangeEntity("feedback", "${f.trackId}@${f.atMs}", feedbackJson(f.trackId, f.value, f.context, f.atMs), f.atMs)) }

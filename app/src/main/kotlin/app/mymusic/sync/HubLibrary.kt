@@ -59,6 +59,8 @@ class HubLibrary(private val container: AppContainer) {
         }
         lib.upsertAlbums(albums)
         container.refreshTrackPaths()
+        // NAS only from now on: once the hub's library is here, the old Navidrome login is removed.
+        if (rows.isNotEmpty() && container.config() != null) container.settings.forgetServer()
         runCatching { app.mymusic.data.sync.LibrarySync(container.db, null).resolveArtists() }
         container.brain.catalogChanged()
     }
