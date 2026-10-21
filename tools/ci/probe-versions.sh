@@ -60,3 +60,7 @@ mkdir -p /tmp/lm && cd /tmp/lm && curl -fsSL -o l.aar "https://dl.google.com/and
   && echo "version $V, $(wc -l < list.txt) classes" && cat list.txt \
   && for c in $(grep -E '\.(Engine|EngineConfig|Backend|Conversation|ConversationConfig|Message|Content|Contents|SamplerConfig|MessageCallback|Session|SessionConfig|InputData)$' list.txt); do javap -public -cp cls "$c"; done
 cd - >/dev/null
+echo "== LiteRT-LM nested API =="
+cd /tmp/lm 2>/dev/null && for c in 'Contents$Companion' 'Message$Companion' 'Content$Text' 'Backend$CPU' 'Backend$GPU' 'ThinkingConfig' 'ThinkingConfig$Companion' 'Role'; do
+  f="cls/com/google/ai/edge/litertlm/$c.class"; [ -f "$f" ] && javap -public -cp cls "com.google.ai.edge.litertlm.$c" | grep -v 'component[0-9]\|copy\|hashCode\|equals' ; done
+ls cls/com/google/ai/edge/litertlm/ | grep -E '^(Backend|Content|ThinkingConfig)' ; cd - >/dev/null
