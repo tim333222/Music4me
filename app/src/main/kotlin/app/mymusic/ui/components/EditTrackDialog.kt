@@ -1,5 +1,9 @@
 package app.mymusic.ui.components
 
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -64,6 +68,32 @@ fun EditTrackDialog(t: TrackEntity, vm: LibraryViewModel, onDismiss: () -> Unit,
         confirmButton = {
             TextButton(onClick = { vm.saveMeta(t, title, artist, album, year.toIntOrNull()); onDone("Angaben gespeichert ✓") }, enabled = title.isNotBlank()) { Text("Speichern") }
         },
+        dismissButton = { TextButton(onClick = onDismiss) { Text("Abbrechen") } },
+    )
+}
+
+
+/** "Zu Playlist hinzufügen": pick a playlist or start a new one. */
+@Composable
+fun AddToPlaylistDialog(t: TrackEntity, vm: LibraryViewModel, onDismiss: () -> Unit, onDone: (String) -> Unit) {
+    val playlists by vm.playlists.collectAsStateWithLifecycle()
+    var newName by remember { mutableStateOf("") }
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text("„${t.title}“ hinzufügen zu …") },
+        text = {
+            Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                Row(verticalAlignment = androidx.compose.ui.Alignment.CenterVertically) {
+                    OutlinedTextField(newName, { newName = it }, singleLine = true, label = { Text("Neue Playlist") }, modifier = Modifier.weight(1f))
+                    TextButton(onClick = { vm.addToPlaylist(t, null, newName) { onDone(it) } }, enabled = newName.isNotBlank()) { Text("Anlegen") }
+                }
+                playlists.filter { !it.id.startsWith("local:") }.forEach { p ->
+                    Text(p.name, style = MaterialTheme.typography.bodyLarge, modifier = Modifier.fillMaxWidth()
+                        .clickable { vm.addToPlaylist(t, p.id, null) { onDone(it) } }.padding(vertical = 10.dp))
+                }
+            }
+        },
+        confirmButton = {},
         dismissButton = { TextButton(onClick = onDismiss) { Text("Abbrechen") } },
     )
 }

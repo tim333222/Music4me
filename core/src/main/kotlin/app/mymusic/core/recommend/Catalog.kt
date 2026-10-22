@@ -43,6 +43,10 @@ data class CatalogTrack(
 object GenreVocabulary {
     /** Family name → member keywords (match keys). Used to widen a request such as "electronic". */
     val families: Map<String, Set<String>> = mapOf(
+        // Traditional / folk music of the Alps (Swiss, Austrian, Bavarian): Ländler, Jodel, Alphorn …
+        "volksmusik" to setOf("volksmusik", "volkstumlich", "volkstuemlich", "landler", "laendler", "landlermusik", "jodel", "jodler", "yodel",
+            "alphorn", "schwyzerorgeli", "hackbrett", "blasmusik", "brassband", "swissfolk", "alpenlandisch", "alpinefolk", "polka", "oberkrainer",
+            "traditional", "traditionalfolk", "folklore"),
         "electronic" to setOf("electronic", "electronica", "edm", "dance", "house", "techno", "trance", "dubstep", "electro", "drumandbass", "dnb", "bigroom", "futurebass", "synthwave", "progressivehouse", "deephouse", "electrohouse", "eurodance", "breakbeat", "idm", "ambient", "downtempo"),
         "pop" to setOf("pop", "synthpop", "dancepop", "electropop", "indiepop", "kpop", "jpop", "teenpop"),
         "rock" to setOf("rock", "alternativerock", "indierock", "hardrock", "classicrock", "punk", "poprock", "grunge", "postrock"),
@@ -55,6 +59,9 @@ object GenreVocabulary {
     )
     val synonyms: Map<String, String> = mapOf(
         "edm" to "electronic", "dance" to "electronic", "hiphop" to "hiphop", "rap" to "hiphop", "randb" to "rnb",
+        "traditionell" to "volksmusik", "traditionelle" to "volksmusik", "traditionellen" to "volksmusik", "volkstumliche" to "volksmusik",
+        "jodeln" to "volksmusik", "landler" to "volksmusik", "laendler" to "volksmusik", "jodel" to "volksmusik", "alphorn" to "volksmusik",
+        "schwyzerorgeli" to "volksmusik", "blasmusik" to "volksmusik", "volksmusik" to "volksmusik", "folklore" to "volksmusik",
         // German request words
         "elektronisch" to "electronic", "elektronische" to "electronic", "elektronischer" to "electronic", "elektro" to "electronic",
         "klassik" to "classical", "klassische" to "classical", "deutschrap" to "hiphop", "tanzmusik" to "electronic",

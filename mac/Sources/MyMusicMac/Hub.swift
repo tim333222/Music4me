@@ -41,6 +41,9 @@ struct Track: Codable, Identifiable, Hashable {
 @MainActor
 final class Hub: ObservableObject {
     @Published var tracks: [Track] = []
+    /** Playlists from the home sync (same as on the phone): id → (name, song IDs). */
+    @Published var playlists: [String: Playlist] = [:]
+    struct Playlist: Codable, Hashable { var name: String; var tracks: [String] }
     @Published var status = ""
     @Published var url: String = UserDefaults.standard.string(forKey: "hubURL") ?? ""
     @Published var key: String = UserDefaults.standard.string(forKey: "hubKey") ?? ""
@@ -59,10 +62,13 @@ final class Hub: ObservableObject {
         return dir.appendingPathComponent("library.json")
     }()
 
+    private var playlistStore: URL { store.deletingLastPathComponent().appendingPathComponent("playlists.json") }
+
     var isConfigured: Bool { !url.isEmpty && key.count >= 16 }
 
     init() {
         if let data = try? Data(contentsOf: store), let saved = try? JSONDecoder().decode([Track].self, from: data) { tracks = saved }
+        if let data = try? Data(contentsOf: playlistStore), let saved = try? JSONDecoder().decode([String: Playlist].self, from: data) { playlists = saved }
     }
 
     func configure(url raw: String, key: String) {
@@ -122,6 +128,10 @@ final class Hub: ObservableObject {
                             byId[id] = t
                         }
                     case "deleted": byId[id] = nil
+                    case "playlist":
+                        if let d, let o = try? JSONSerialization.jsonObject(with: Data(d.utf8)) as? [String: Any] {
+                            playlists[id] = Playlist(name: o["name"] as? String ?? "Playlist", tracks: o["tracks"] as? [String] ?? [])
+                        } else { playlists[id] = nil }
                     default: break
                     }
                 }
@@ -132,6 +142,7 @@ final class Hub: ObservableObject {
             UserDefaults.standard.set(since, forKey: "hubSeq")
             tracks = Array(byId.values)
             if let data = try? JSONEncoder().encode(tracks) { try? data.write(to: store) }
+            if let data = try? JSONEncoder().encode(playlists) { try? data.write(to: playlistStore) }
             status = "Synchronisiert ✓ · \(tracks.count) Titel"
         } catch {
             status = "Hub nicht erreichbar – bist du im Heimnetz? (\(error.localizedDescription))"

@@ -52,4 +52,21 @@ class LanguageTest {
         assertEquals("de", LanguageGuess.ofCountry("AT"))
         assertNull(LanguageGuess.ofCountry("CH"), "Switzerland: several languages, no guess from the country alone")
     }
+
+    @Test
+    fun swissTraditionalMusic() {
+        val songs = listOf(
+            t("v1", "Ländler im Emmental", "oesch", setOf("volksmusik")), t("v2", "Jodlerklub", "oesch", setOf("jodel")),
+            t("a1", "Zillertaler Hochzeitsmarsch", "zillertaler", setOf("volksmusik")),
+            t("p1", "079", "lo", setOf("pop")), t("r1", "Hotel California", "eagles", setOf("rock")),
+        )
+        val c = Catalog(songs, artistCountry = mapOf("oesch" to "CH", "zillertaler" to "AT", "lo" to "CH", "eagles" to "US"))
+        val engine = PlaylistEngine(c, TasteProfile(c, emptyList(), 1_790_000_000_000))
+        val mix = engine.generate(PlaylistSpec("Schweizer Volksmusik", genreWeights = mapOf("volksmusik" to 1.0), countries = setOf("CH"))).trackIds.toSet()
+        assertEquals(setOf("v1", "v2"), mix, "Swiss and traditional — not Austrian folk, not Swiss pop")
+        val unknown = Catalog(songs)
+        val loose = PlaylistEngine(unknown, TasteProfile(unknown, emptyList(), 1_790_000_000_000))
+            .generate(PlaylistSpec("x", genreWeights = mapOf("volksmusik" to 1.0), countries = setOf("CH")))
+        assertTrue(loose.trackIds.isNotEmpty() && loose.warnings.any { it.contains("Herkunft") }, "origin unknown: still music, with an honest note")
+    }
 }

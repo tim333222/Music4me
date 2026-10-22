@@ -221,6 +221,25 @@ class LocalIntentParser(
             has("englischsprachig", "auf englisch", "english") || hasWord("englisch", "englische") -> "en"
             else -> null
         }
+        // Where the artists come from (MusicBrainz knows each artist's country): "Schweizer …", "aus Österreich" …
+        val countries = buildSet {
+            if (has("schweizer", "schweizerisch", "aus der schweiz", "swiss", "schwiiz", "schwizer", "mundart", "schweizerdeutsch", "schwiizerd")) add("CH")
+            if (has("österreich", "oesterreich", "austria", "austro")) add("AT")
+            if (has("amerikanisch", "american", "aus den usa", "us-amerikan")) add("US")
+            if (has("britisch", "british", "aus england", "aus grossbritannien", "uk-")) add("GB")
+            if (has("schwedisch", "swedish", "aus schweden")) add("SE")
+            if (has("irisch", "irish", "aus irland")) add("IE")
+            if (has("kanadisch", "canadian")) add("CA")
+            if (has("australisch", "australian")) add("AU")
+        }
+        if (countries.isNotEmpty()) {
+            notes += "Herkunft der Künstler: " + countries.joinToString { PlaylistEngine.COUNTRY_NAMES[it] ?: it }
+            if (titleOverride == null) titleOverride = when {
+                "CH" in countries && genres.keys.any { it == "volksmusik" || GenreVocabulary.matches("volksmusik", it) } -> "Schweizer Volksmusik"
+                "CH" in countries -> "Aus der Schweiz"
+                else -> "Aus " + countries.joinToString(" & ") { PlaylistEngine.COUNTRY_NAMES[it] ?: it }
+            }
+        }
         val language = languageRaw?.takeIf { it !in negLang }
         if (negLang.isNotEmpty()) notes += "Ohne " + negLang.joinToString { LanguageGuess.label(it) } + "e Titel"
         if (language != null) {
@@ -323,7 +342,7 @@ class LocalIntentParser(
 
         val understoodSomething = artists.isNotEmpty() || genres.isNotEmpty() || years != null || duration != null ||
             mode != MixMode.GENERAL || moodWords.isNotEmpty() || excludeWindow != null || curve != EnergyCurve.NONE || wantsFamiliar || wantsDiscovery ||
-            keywords.isNotEmpty() || preferPopular || titleOverride != null || energyPref != EnergyPreference.NONE || language != null ||
+            keywords.isNotEmpty() || preferPopular || titleOverride != null || energyPref != EnergyPreference.NONE || language != null || countries.isNotEmpty() ||
             negLang.isNotEmpty() || negatedGenres.get().isNotEmpty()
         if (!understoodSomething) {
             // Free text: maybe it's a song title ("Wake Me Up") → radio from that song.
@@ -361,7 +380,7 @@ class LocalIntentParser(
             randomSeed = ctx.nowMs / 60_000,
             keywords = keywords, preferPopular = preferPopular, language = language,
             excludeGenres = negatedGenres.get().toSet(), excludeLanguages = negLang, preferGenres = preferGenres,
-            context = titleOverride,
+            context = titleOverride, countries = countries,
         )
         return IntentResult(IntentKind.PLAYLIST, spec, notes.distinct())
     }

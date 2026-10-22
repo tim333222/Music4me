@@ -104,7 +104,18 @@ class PlaylistEngine(
 
     private class Scored(val t: CatalogTrack, val score: Double, val reasons: List<String>, val bucket: String?, val tier: Int)
 
+    /**
+     * Builds the playlist. If a country filter finds nothing (the origin of your artists isn't known yet), the
+     * playlist is built without it — and says so, instead of coming back empty.
+     */
     fun generate(spec: PlaylistSpec): GeneratedPlaylist {
+        val r = generateFiltered(spec)
+        if (spec.countries.isEmpty() || r.trackIds.isNotEmpty()) return r
+        val loose = generateFiltered(spec.copy(countries = emptySet()))
+        return loose.copy(warnings = loose.warnings + "Bei keinem passenden Künstler ist die Herkunft bekannt – „Sammlung prüfen“ lernt sie über MusicBrainz.")
+    }
+
+    private fun generateFiltered(spec: PlaylistSpec): GeneratedPlaylist {
         val warnings = mutableListOf<String>()
         val explain = mutableListOf<String>()
         val now = taste.nowMs
@@ -132,6 +143,7 @@ class PlaylistEngine(
             if (spec.baseTitleKey != null && t.baseTitleKey != spec.baseTitleKey) return@filter false
             if (spec.language != null && catalog.languageOf(t) != spec.language) return@filter false
             if (spec.excludeLanguages.isNotEmpty() && catalog.languageOf(t) in spec.excludeLanguages) return@filter false
+            if (spec.countries.isNotEmpty() && t.primaryArtistIds.none { catalog.artistCountryById[it] in spec.countries }) return@filter false
             // You said "passt nicht" (here or in general): not again — unless you asked for exactly this song.
             if (t.id !in spec.seedTrackIds && taste.feedbackFor(t.id, ctxKey) < 0) return@filter false
             if (spec.excludeGenres.isNotEmpty() && t.genres.any { g -> spec.excludeGenres.any { x -> x == g || GenreVocabulary.matches(x, g) } }) return@filter false
@@ -491,6 +503,7 @@ class PlaylistEngine(
         spec.language?.let { add("Sprache: ${LanguageGuess.label(it)} (geschätzt aus Titeln, Genres und Künstlern)") }
         if (spec.excludeGenres.isNotEmpty()) add("Ohne: ${spec.excludeGenres.joinToString()}")
         if (spec.preferGenres.isNotEmpty()) add("Bevorzugt: ${spec.preferGenres.joinToString()}")
+        if (spec.countries.isNotEmpty()) add("Herkunft: ${spec.countries.joinToString { COUNTRY_NAMES[it] ?: it }}")
         if (spec.excludeLanguages.isNotEmpty()) add("Ohne ${spec.excludeLanguages.joinToString { LanguageGuess.label(it) }}e Titel")
         val boosted = spec.artistBoosts.filterValues { it > 1.0 }.keys
         if (boosted.isNotEmpty()) add("Bevorzugt: ${boosted.joinToString { artistName(it) }}")
@@ -516,6 +529,8 @@ class PlaylistEngine(
     }
 
     companion object {
+        val COUNTRY_NAMES = mapOf("CH" to "Schweiz", "AT" to "Österreich", "DE" to "Deutschland", "US" to "USA", "GB" to "Grossbritannien",
+            "SE" to "Schweden", "IE" to "Irland", "CA" to "Kanada", "AU" to "Australien", "NO" to "Norwegen", "IT" to "Italien", "FR" to "Frankreich")
         fun fmt(sec: Int): String = if (sec >= 3600) "%d h %02d min".format(sec / 3600, (sec % 3600) / 60) else "${(sec / 60.0).roundToInt()} min"
 
         /** "60 Min. · Fokus" and "Fokus" are the same theme: ratings are stored and found under this key. */

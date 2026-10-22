@@ -31,6 +31,7 @@ class TrackActions(
     val toggleFavorite: (TrackEntity) -> Unit,
     val editInfo: (TrackEntity) -> Unit = {},
     val delete: (TrackEntity) -> Unit = {},
+    val addToPlaylist: (TrackEntity) -> Unit = {},
 )
 
 val LocalTrackActions = staticCompositionLocalOf<TrackActions?> { null }
@@ -76,6 +77,7 @@ fun TrackMenuSheet() {
         item(AppIcons.Next, "Als Nächstes spielen") { actions.playNext(t) }
         item(AppIcons.Queue, "Zur Warteschlange hinzufügen") { actions.enqueue(t) }
         item(AppIcons.Spark, "Mix aus diesem Titel") { actions.radio(t) }
+        item(AppIcons.Add, "Zu Playlist hinzufügen") { actions.addToPlaylist(t) }
         t.albumId?.let { album -> item(AppIcons.Album, "Zum Album") { actions.openAlbum(album) } }
         item(AppIcons.Settings, "Angaben korrigieren") { actions.editInfo(t) }
         item(AppIcons.Close, "Song löschen") { actions.delete(t) }

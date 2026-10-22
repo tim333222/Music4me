@@ -8,7 +8,7 @@ struct MyMusicMacApp: App {
     var body: some Scene {
         WindowGroup("MyMusic") {
             Group {
-                if hub.isConfigured { LibraryView() } else { ConnectView() }
+                if hub.isConfigured { MainView() } else { ConnectView() }
             }
             .environmentObject(hub).environmentObject(player)
             .frame(minWidth: 820, minHeight: 520)
@@ -40,9 +40,86 @@ enum SortOrder: String, CaseIterable, Identifiable {
     var id: String { rawValue }
 }
 
+enum Place: Hashable { case songs, albums, artists, favorites, album(String), artist(String), playlist(String) }
+
+struct Album: Identifiable, Hashable { let id: String; let name: String; let artist: String; let cover: Track? }
+
+/** Sidebar like the Music app: songs, albums, artists, favourites, playlists from the phone. */
+struct MainView: View {
+    @EnvironmentObject var hub: Hub
+    @State private var place: Place? = .songs
+    var body: some View {
+        NavigationSplitView {
+            List(selection: $place) {
+                Section("Bibliothek") {
+                    Label("Alle Titel", systemImage: "music.note").tag(Place.songs)
+                    Label("Alben", systemImage: "square.stack").tag(Place.albums)
+                    Label("Künstler", systemImage: "music.mic").tag(Place.artists)
+                    Label("Favoriten", systemImage: "heart").tag(Place.favorites)
+                }
+                if !hub.playlists.isEmpty {
+                    Section("Playlists") {
+                        ForEach(hub.playlists.sorted { $0.value.name < $1.value.name }, id: \.key) { id, p in
+                            Label(p.name, systemImage: "music.note.list").tag(Place.playlist(id))
+                        }
+                    }
+                }
+            }.navigationSplitViewColumnWidth(min: 180, ideal: 210)
+        } detail: {
+            switch place ?? .songs {
+            case .songs: LibraryView(source: hub.tracks, title: "Alle Titel")
+            case .favorites: LibraryView(source: hub.tracks.filter(\.starred), title: "Favoriten")
+            case .albums: AlbumsView(place: $place)
+            case .artists: ArtistsView(place: $place)
+            case .album(let key): LibraryView(source: hub.tracks.filter { "\($0.albumArtist ?? $0.artist)\u{0}\($0.album)" == key }
+                .sorted { (($0.disc ?? 1), ($0.track ?? 0)) < (($1.disc ?? 1), ($1.track ?? 0)) }, title: key.components(separatedBy: "\u{0}").last ?? "", keepOrder: true)
+            case .artist(let name): LibraryView(source: hub.tracks.filter { $0.artist == name || $0.albumArtist == name }, title: name)
+            case .playlist(let id):
+                let p = hub.playlists[id]
+                let byId = Dictionary(uniqueKeysWithValues: hub.tracks.map { ($0.id, $0) })
+                LibraryView(source: (p?.tracks ?? []).compactMap { byId[$0] }, title: p?.name ?? "Playlist", keepOrder: true)
+            }
+        }
+    }
+}
+
+struct AlbumsView: View {
+    @EnvironmentObject var hub: Hub
+    @Binding var place: Place?
+    var body: some View {
+        let albums = Dictionary(grouping: hub.tracks) { "\($0.albumArtist ?? $0.artist)\u{0}\($0.album)" }
+            .map { key, ts in Album(id: key, name: ts[0].album, artist: ts[0].albumArtist ?? ts[0].artist, cover: ts.first { $0.cover == true }) }
+            .sorted { $0.name.localizedCaseInsensitiveCompare($1.name) == .orderedAscending }
+        ScrollView {
+            LazyVGrid(columns: [GridItem(.adaptive(minimum: 150), spacing: 18)], spacing: 18) {
+                ForEach(albums) { a in
+                    VStack(alignment: .leading, spacing: 4) {
+                        AsyncImage(url: a.cover.flatMap(hub.coverURL)) { img in img.resizable().scaledToFill() } placeholder: { Color.secondary.opacity(0.15) }
+                            .frame(width: 150, height: 150).clipShape(RoundedRectangle(cornerRadius: 8))
+                        Text(a.name).bold().lineLimit(1)
+                        Text(a.artist).foregroundStyle(.secondary).lineLimit(1)
+                    }.frame(width: 150).onTapGesture { place = .album(a.id) }
+                }
+            }.padding(20)
+        }.navigationTitle("Alben · \(albums.count)")
+    }
+}
+
+struct ArtistsView: View {
+    @EnvironmentObject var hub: Hub
+    @Binding var place: Place?
+    var body: some View {
+        let artists = Set(hub.tracks.map { $0.albumArtist ?? $0.artist }).filter { !$0.isEmpty }.sorted { $0.localizedCaseInsensitiveCompare($1) == .orderedAscending }
+        List(artists, id: \.self) { a in Text(a).onTapGesture { place = .artist(a) } }.navigationTitle("Künstler · \(artists.count)")
+    }
+}
+
 struct LibraryView: View {
     @EnvironmentObject var hub: Hub
     @EnvironmentObject var player: Player
+    let source: [Track]
+    var title: String = "MyMusic"
+    var keepOrder: Bool = false
     @State private var search = ""
     @State private var sort: SortOrder = .added
     @State private var onlyFavorites = false
@@ -50,9 +127,10 @@ struct LibraryView: View {
 
     private var shown: [Track] {
         let q = search.lowercased()
-        let list = hub.tracks.filter { t in
+        let list = source.filter { t in
             (!onlyFavorites || t.starred) && (q.isEmpty || t.title.lowercased().contains(q) || t.artist.lowercased().contains(q) || t.album.lowercased().contains(q))
         }
+        if keepOrder && sort == .added { return list }
         switch sort {
         case .added: return list.sorted { ($0.mtime ?? 0) > ($1.mtime ?? 0) }
         case .title: return list.sorted { $0.title.localizedCaseInsensitiveCompare($1.title) == .orderedAscending }
@@ -87,7 +165,7 @@ struct LibraryView: View {
             NowPlayingBar()
         }
         .searchable(text: $search, prompt: "Titel, Künstler, Album")
-        .navigationTitle("MyMusic · \(hub.tracks.count) Titel")
+        .navigationTitle("\(title) · \(source.count) Titel")
     }
 }
 

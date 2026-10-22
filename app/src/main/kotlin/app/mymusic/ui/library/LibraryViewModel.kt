@@ -107,6 +107,19 @@ class LibraryViewModel(private val app: Application) : AndroidViewModel(app) {
         container.hubSync.record("meta", t.id, HubSync.metaJson(m.title, m.artist, m.album, m.year, "manual"))
     }
 
+    /** Adds a song to a playlist (or a new one); synced through the hub. */
+    fun addToPlaylist(t: TrackEntity, playlistId: String?, newName: String?, done: (String) -> Unit) = viewModelScope.launch {
+        if (playlistId == null) {
+            val name = newName?.trim()?.ifBlank { null } ?: "Neue Playlist"
+            container.outbox.savePlaylist(name, listOf(t.id)); done("Neue Playlist „$name“ ✓")
+        } else {
+            val p = playlists.value.firstOrNull { it.id == playlistId }
+            val ids = container.db.library().playlistTrackIds(playlistId).filter { it != t.id } + t.id
+            container.outbox.savePlaylistOnHub(playlistId, p?.name ?: "Playlist", ids)
+            done("Zu „${p?.name ?: "Playlist"}“ hinzugefügt ✓")
+        }
+    }
+
     /** Deletes a song: gone here at once; at the next home sync also on the NAS (recycle bin there, 30 days). */
     fun deleteTrack(t: TrackEntity, done: (String) -> Unit) = viewModelScope.launch {
         val rel = container.hubSync.relativePath(TrackFile(t.id, t.path, t.title, t.artistCredit, t.albumTitle, t.trackNumber, t.suffix, t.sizeBytes))

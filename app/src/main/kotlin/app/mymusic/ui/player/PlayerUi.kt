@@ -108,7 +108,8 @@ fun MiniPlayer(vm: PlayerViewModel, onOpen: () -> Unit, modifier: Modifier = Mod
 }
 
 @Composable
-fun NowPlayingScreen(vm: PlayerViewModel, onClose: () -> Unit, onEditInfo: (String) -> Unit = {}, onRadio: (String) -> Unit, onSaveFromTrack: (String, String) -> Unit) {
+fun NowPlayingScreen(vm: PlayerViewModel, onClose: () -> Unit, onEditInfo: (String) -> Unit = {}, onTrackAction: (String, String) -> Unit = { _, _ -> },
+                     onRadio: (String) -> Unit, onSaveFromTrack: (String, String) -> Unit) {
     BackHandler(onBack = onClose)
     val s by vm.state.collectAsStateWithLifecycle()
     var panel by rememberSaveable { mutableStateOf("") } // "" | "queue" | "lyrics"
@@ -194,8 +195,15 @@ fun NowPlayingScreen(vm: PlayerViewModel, onClose: () -> Unit, onEditInfo: (Stri
                                     onClick = { menu = false; onSaveFromTrack(id, s.title ?: "") })
                             }
                             s.mediaId?.takeIf { !isEpisode && !it.startsWith("ext:") }?.let { id ->
+                                androidx.compose.material3.DropdownMenuItem(text = { Text("Zu Playlist hinzufügen") }, leadingIcon = { Icon(AppIcons.Add, null) },
+                                    onClick = { menu = false; onTrackAction("playlist", id) })
+                                androidx.compose.material3.DropdownMenuItem(text = { Text("Zum Album") }, leadingIcon = { Icon(AppIcons.Album, null) },
+                                    onClick = { menu = false; onTrackAction("album", id) })
                                 androidx.compose.material3.DropdownMenuItem(text = { Text("Angaben korrigieren") }, leadingIcon = { Icon(AppIcons.Settings, null) },
                                     onClick = { menu = false; onEditInfo(id) })
+                                androidx.compose.material3.DropdownMenuItem(text = { Text("Song löschen", color = MaterialTheme.colorScheme.error) },
+                                    leadingIcon = { Icon(AppIcons.Close, null, tint = MaterialTheme.colorScheme.error) },
+                                    onClick = { menu = false; onTrackAction("delete", id) })
                             }
                             androidx.compose.material3.DropdownMenuItem(text = { Text(if (sleepAt != null || sleepEnd) "Schlaftimer ändern" else "Schlaftimer") },
                                 leadingIcon = { Icon(AppIcons.Sleep, null) }, onClick = { menu = false; sleepDialog = true })

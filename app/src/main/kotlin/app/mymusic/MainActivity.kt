@@ -128,6 +128,8 @@ private fun MainUi() {
     // "Angaben korrigieren" / "Song löschen" — also over the player (that's where you notice a wrong label).
     var editing by remember { mutableStateOf<app.mymusic.data.db.TrackEntity?>(null) }
     var deleting by remember { mutableStateOf<app.mymusic.data.db.TrackEntity?>(null) }
+    var adding by remember { mutableStateOf<app.mymusic.data.db.TrackEntity?>(null) }
+    adding?.let { t -> app.mymusic.ui.components.AddToPlaylistDialog(t, library, onDismiss = { adding = null }) { msg -> adding = null; player.message.value = msg } }
     val uiScope = rememberCoroutineScope()
     editing?.let { t -> app.mymusic.ui.components.EditTrackDialog(t, library, onDismiss = { editing = null }) { msg -> editing = null; player.message.value = msg } }
     deleting?.let { t ->
@@ -141,7 +143,17 @@ private fun MainUi() {
     }
 
     if (showPlayer) {
-        NowPlayingScreen(player, onClose = { showPlayer = false }, onEditInfo = { id -> uiScope.launch { library.trackById(id)?.let { editing = it } } }, onRadio = { id ->
+        NowPlayingScreen(player, onClose = { showPlayer = false }, onEditInfo = { id -> uiScope.launch { library.trackById(id)?.let { editing = it } } },
+            onTrackAction = { action, id ->
+                uiScope.launch {
+                    val t = library.trackById(id) ?: return@launch
+                    when (action) {
+                        "delete" -> deleting = t
+                        "playlist" -> adding = t
+                        "album" -> t.albumId?.let { a -> showPlayer = false; open("album:$a") }
+                    }
+                }
+            }, onRadio = { id ->
             smart.trackRadio(id) { open("mix"); showPlayer = false }
         }, onSaveFromTrack = { id, title ->
             player.message.value = "Playlist wird gebaut …"
@@ -161,6 +173,7 @@ private fun MainUi() {
         toggleFavorite = { t -> player.toggleFavorite(t.id, t.starred) },
         editInfo = { editing = it },
         delete = { deleting = it },
+        addToPlaylist = { adding = it },
     )
     val toast by player.message.collectAsStateWithLifecycle()
     LaunchedEffect(toast) { if (toast != null) { kotlinx.coroutines.delay(2500); player.message.value = null } }
