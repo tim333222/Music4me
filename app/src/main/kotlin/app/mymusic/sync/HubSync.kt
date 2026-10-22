@@ -97,12 +97,17 @@ class HubSync(private val context: Context, private val container: AppContainer)
         while (true) {
             val batch = dao.pending(500)
             val body = JSONObject().put("deviceId", deviceId).put("since", since).put("changes", JSONArray().apply {
-                batch.forEach { c -> put(JSONObject().put("c", c.collection).put("id", c.id).put("d", c.data ?: JSONObject.NULL).put("t", c.updatedAt)) }
+                batch.forEach { c -> val (id, d) = toHub(c.collection, c.id, c.data); put(JSONObject().put("c", c.collection).put("id", id).put("d", d ?: JSONObject.NULL).put("t", c.updatedAt)) }
             }).toString().toRequestBody(json)
             val resp = http.newCall(req(h, "/api/v1/sync").post(body).build()).execute().use { r ->
                 if (r.code == 401) throw IOException("Kopplungsschlüssel stimmt nicht")
                 if (!r.isSuccessful) throw IOException("Hub antwortet mit HTTP ${r.code}")
                 JSONObject(r.body.string())
+            }
+            if (resp.getLong("seq") < since) {
+                // The hub was set up anew: start over — send everything this phone knows, fetch everything.
+                prefs.edit().putLong("seq", 0).putBoolean("seeded", false).putBoolean("seeded2", false).putBoolean("seeded3", false).apply()
+                since = 0; seedOnce(); continue
             }
             batch.forEach { dao.sent(it.collection, it.id, it.updatedAt) }
             up += batch.size
@@ -114,7 +119,8 @@ class HubSync(private val context: Context, private val container: AppContainer)
                     if (c.isNull("d")) tracksRemoved += c.getString("id") else tracksChanged += JSONObject(c.getString("d"))
                     down++; continue
                 }
-                if (apply(c.getString("c"), c.getString("id"), if (c.isNull("d")) null else c.getString("d"))) libraryChanged = true
+                val (aid, ad) = fromHub(c.getString("c"), c.getString("id"), if (c.isNull("d")) null else c.getString("d"))
+                if (apply(c.getString("c"), aid, ad)) libraryChanged = true
                 down++
             }
             since = resp.getLong("seq"); prefs.edit().putLong("seq", since).apply()
@@ -128,6 +134,25 @@ class HubSync(private val context: Context, private val container: AppContainer)
         val time = java.text.DateFormat.getTimeInstance(java.text.DateFormat.SHORT).format(java.util.Date())
         "Synchronisiert ✓ ($time) · $up gesendet, $down empfangen".also(::setStatus)
     }
+
+    /**
+     * Every device names songs by the hub's ID; this phone kept older IDs for songs it knew before the hub.
+     * These two functions translate song references on the way out and back in.
+     */
+    private fun translate(collection: String, id: String, data: String?, map: (String) -> String): Pair<String, String?> = when (collection) {
+        "meta", "star", "deleted" -> map(id) to data
+        "feedback", "listening" -> {
+            val o = data?.let { JSONObject(it) }
+            o?.optString("trackId")?.takeIf { it.isNotEmpty() }?.let { o.put("trackId", map(it)) }
+            (map(id.substringBefore('@')) + "@" + id.substringAfter('@', "")) to o?.toString()
+        }
+        "playlist" -> id to data?.let { JSONObject(it) }?.let { o ->
+            o.optJSONArray("tracks")?.let { a -> o.put("tracks", JSONArray((0 until a.length()).map { map(a.getString(it)) })) }; o.toString()
+        }
+        else -> id to data
+    }
+    private fun toHub(c: String, id: String, d: String?) = translate(c, id, d, container::hubIdOf)
+    private fun fromHub(c: String, id: String, d: String?) = translate(c, id, d, container::appIdOf)
 
     /** Applies a change from another device. Returns true if the library itself changed. */
     private suspend fun apply(collection: String, id: String, data: String?): Boolean = when (collection) {
@@ -205,6 +230,9 @@ class HubSync(private val context: Context, private val container: AppContainer)
             container.db.checks().allOnce().forEach { recordAlbumCheck(it) }
             container.db.artistInfo().allOnce().forEach { recordArtistInfo(it) }
             prefs.edit().putBoolean("seeded3", true).apply()
+        }
+        if (!prefs.getBoolean("ids-v2", false)) {
+            prefs.edit().putBoolean("seeded", false).putBoolean("seeded2", false).putBoolean("seeded3", false).putBoolean("ids-v2", true).apply()
         }
         if (!prefs.getBoolean("seeded2", false)) {
             // NAS only: favourites and playlists (also the ones from the old server) move to the hub once.

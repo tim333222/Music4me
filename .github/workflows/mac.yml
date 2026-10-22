@@ -1,0 +1,46 @@
+# Builds MyMusic for Mac (SwiftUI) on a macOS runner when the Mac app changes; the zipped app is an artifact.
+name: Build MyMusic for Mac
+on:
+  push:
+    paths: ["mac/**", ".github/workflows/mac.yml"]
+  workflow_dispatch:
+permissions:
+  contents: write
+jobs:
+  mac:
+    runs-on: macos-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Build
+        run: swift build -c release --package-path mac 2>&1 | tee mac-build.log
+      - name: Assemble MyMusic.app
+        run: |
+          APP=MyMusic.app
+          mkdir -p "$APP/Contents/MacOS"
+          cp "$(swift build -c release --package-path mac --show-bin-path)/MyMusicMac" "$APP/Contents/MacOS/MyMusic"
+          cat > "$APP/Contents/Info.plist" <<PLIST
+          <?xml version="1.0" encoding="UTF-8"?>
+          <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+          <plist version="1.0"><dict>
+            <key>CFBundleExecutable</key><string>MyMusic</string>
+            <key>CFBundleIdentifier</key><string>app.mymusic.mac</string>
+            <key>CFBundleName</key><string>MyMusic</string>
+            <key>CFBundlePackageType</key><string>APPL</string>
+            <key>CFBundleShortVersionString</key><string>0.1.0</string>
+            <key>LSMinimumSystemVersion</key><string>14.0</string>
+            <key>NSHighResolutionCapable</key><true/>
+            <key>NSAppTransportSecurity</key><dict><key>NSAllowsLocalNetworking</key><true/><key>NSAllowsArbitraryLoads</key><true/></dict>
+          </dict></plist>
+          PLIST
+          codesign --force --deep --sign - "$APP"
+          ditto -c -k --keepParent "$APP" MyMusic-mac.zip
+      - name: Publish build log
+        if: always()
+        run: |
+          git config user.name ci; git config user.email ci@localhost
+          cp mac-build.log /tmp/ 2>/dev/null || echo "no log" > /tmp/mac-build.log
+          git fetch origin ci-logs && git checkout ci-logs && cp /tmp/mac-build.log . && git add mac-build.log && git commit -qm "mac log ${{ github.run_id }}" && git push origin ci-logs || true
+      - uses: actions/upload-artifact@v4
+        with:
+          name: MyMusic-mac
+          path: MyMusic-mac.zip

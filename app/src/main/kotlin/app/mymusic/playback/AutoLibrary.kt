@@ -49,15 +49,15 @@ class AutoLibrary(private val container: AppContainer) {
         val db = container.db
         return when {
             parentId == ROOT -> listOf(
-                folder(HOME, "Für dich", playableStyle = MediaConstants.EXTRAS_VALUE_CONTENT_STYLE_GRID_ITEM),
-                folder(PLAYLISTS, "Playlists"),
+                folder(HOME, "Für dich", browsableStyle = MediaConstants.EXTRAS_VALUE_CONTENT_STYLE_GRID_ITEM, playableStyle = MediaConstants.EXTRAS_VALUE_CONTENT_STYLE_GRID_ITEM),
+                folder(PLAYLISTS, "Playlists", browsableStyle = MediaConstants.EXTRAS_VALUE_CONTENT_STYLE_GRID_ITEM),
                 folder(ARTISTS, "Künstler"),
                 folder(ALBUMS, "Alben", browsableStyle = MediaConstants.EXTRAS_VALUE_CONTENT_STYLE_GRID_ITEM),
             ).page()
-            parentId == HOME -> (presets.take(1).map { p -> playableCollection("mix:${p.id}", p.title, p.subtitle, null) } +
-                playableCollection(LIKED, "Lieblingssongs", "Alles mit ♥", null) +
-                presets.drop(1).map { p -> playableCollection("mix:${p.id}", p.title, p.subtitle, null) } +
-                folder(RECENT, "Zuletzt gehört") + folder(OFFLINE, "Offline auf dem Gerät") + folder(PODCASTS, "Podcasts")).page()
+            parentId == HOME -> (presets.take(1).map { p -> playableCollection("mix:${p.id}", p.title, p.subtitle, null).group("Für jetzt") } +
+                playableCollection(LIKED, "Lieblingssongs", "Alles mit ♥", null).group("Deine Musik") +
+                presets.drop(1).map { p -> playableCollection("mix:${p.id}", p.title, p.subtitle, null).group("Deine Mixe") } +
+                folder(RECENT, "Zuletzt gehört").group("Mehr") + folder(OFFLINE, "Offline auf dem Gerät").group("Mehr") + folder(PODCASTS, "Podcasts").group("Mehr")).page()
             parentId == PODCASTS -> (listOf(folder(NEW_EPISODES, "Neue Folgen")) + db.podcasts().allPodcasts().sortedBy { it.title.lowercase() }.map { p ->
                 MediaItem.Builder().setMediaId("podcast:${p.id}").setMediaMetadata(
                     MediaMetadata.Builder().setTitle(p.title).setArtist(p.author).setSubtitle(p.author)
@@ -166,6 +166,14 @@ class AutoLibrary(private val container: AppContainer) {
 
     // ---------------------------------------------------------------- item builders
 
+    /** Android Auto shows items with the same group title under one heading ("Deine Mixe", "Mehr" …). */
+    private fun MediaItem.group(title: String): MediaItem = buildUpon().setMediaMetadata(
+        mediaMetadata.buildUpon().setExtras(Bundle(mediaMetadata.extras ?: Bundle()).apply {
+            putString(MediaConstants.EXTRAS_KEY_CONTENT_STYLE_GROUP_TITLE, title)
+            putInt(MediaConstants.EXTRAS_KEY_CONTENT_STYLE_PLAYABLE, MediaConstants.EXTRAS_VALUE_CONTENT_STYLE_LIST_ITEM) // songs inside: a clear list
+        }).build()
+    ).build()
+
     private fun folder(id: String, title: String, browsableStyle: Int? = null, playableStyle: Int? = null): MediaItem {
         val extras = Bundle().apply {
             browsableStyle?.let { putInt(MediaConstants.EXTRAS_KEY_CONTENT_STYLE_BROWSABLE, it) }
@@ -180,6 +188,7 @@ class AutoLibrary(private val container: AppContainer) {
     private fun browsableCollection(id: String, title: String, subtitle: String?, coverArt: String?): MediaItem =
         MediaItem.Builder().setMediaId(id).setMediaMetadata(
             MediaMetadata.Builder().setTitle(title).setSubtitle(subtitle).setArtist(subtitle)
+                .setExtras(Bundle().apply { putInt(MediaConstants.EXTRAS_KEY_CONTENT_STYLE_PLAYABLE, MediaConstants.EXTRAS_VALUE_CONTENT_STYLE_LIST_ITEM) })
                 .setIsBrowsable(true).setIsPlayable(true)
                 .setMediaType(
                     when {

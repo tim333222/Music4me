@@ -131,10 +131,18 @@ class AppContainer(private val context: Context) {
     /** Song ID → file path on the hub (for streaming). */
     private val trackPaths = java.util.concurrent.ConcurrentHashMap<String, String>()
 
+    /** Hub song ID → this phone's song ID (old songs kept their earlier IDs). */
+    private val appIdByHubId = java.util.concurrent.ConcurrentHashMap<String, String>()
+
     suspend fun refreshTrackPaths() {
         val m = db.library().trackPaths().associate { it.id to it.path }
         trackPaths.clear(); trackPaths.putAll(m)
+        appIdByHubId.clear(); m.forEach { (id, path) -> appIdByHubId[app.mymusic.sync.HubLibrary.idOf(path)] = id }
     }
+
+    /** The ID every device uses for a song (the hub's), and back. */
+    fun hubIdOf(appId: String): String = trackPaths[appId]?.let { app.mymusic.sync.HubLibrary.idOf(it) } ?: appId
+    fun appIdOf(hubId: String): String = appIdByHubId[hubId] ?: hubId
 
     fun resolve(uri: Uri): String? {
         if (uri.scheme != SCHEME) return uri.toString()

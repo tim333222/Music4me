@@ -158,6 +158,7 @@ fun CheckScreen(onBack: () -> Unit, open: (String) -> Unit, vm: CheckViewModel =
     BackHandler(onBack = onBack)
     val ui by vm.ui.collectAsStateWithLifecycle()
     val work by vm.work.collectAsStateWithLifecycle()
+    var tab by androidx.compose.runtime.saveable.rememberSaveable { androidx.compose.runtime.mutableStateOf("cover") }
     val nasSave by vm.nasSave.collectAsStateWithLifecycle()
     val nasBusy by vm.nasBusy.collectAsStateWithLifecycle()
     var replaceExisting by androidx.compose.runtime.saveable.rememberSaveable { androidx.compose.runtime.mutableStateOf(false) }
@@ -191,7 +192,16 @@ fun CheckScreen(onBack: () -> Unit, open: (String) -> Unit, vm: CheckViewModel =
             }
         }
 
-        if (recentIdentified.isNotEmpty()) {
+        item {
+            // Overview: one tap shows the matching list — never everything at once.
+            val tabs = listOf("cover" to "Cover (${ui.covers.size})", "incomplete" to "Unvollständig (${ui.incomplete.size})",
+                "diff" to "Abweichungen (${ui.differences.size})", "titles" to "Erkannte Titel ($identified)")
+            androidx.compose.foundation.lazy.LazyRow(contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 16.dp, vertical = 8.dp),
+                horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                items(tabs, key = { it.first }) { (k, label) -> androidx.compose.material3.FilterChip(selected = tab == k, onClick = { tab = k }, label = { Text(label) }) }
+            }
+        }
+        if (tab == "titles" && recentIdentified.isNotEmpty()) {
             item { Section("Erkannte Titel ($identified)", "Aus schlecht beschrifteten Titeln über MusicBrainz ermittelt – in der App korrigiert, deine Dateien bleiben unverändert.") }
             items(recentIdentified, key = { "t-${it.trackId}" }) { m ->
                 Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 6.dp)) {
@@ -201,7 +211,7 @@ fun CheckScreen(onBack: () -> Unit, open: (String) -> Unit, vm: CheckViewModel =
                 }
             }
         }
-        if (ui.covers.isNotEmpty()) {
+        if (tab == "cover" && ui.covers.isNotEmpty()) {
             item {
                 Section("Cover von MusicBrainz (${ui.covers.size})", "Links dein Cover, rechts das aus dem Cover Art Archive. Schalter an = in der App das MusicBrainz-Cover zeigen.")
                 val selected = ui.covers.count { it.second.useMbCover }
@@ -238,7 +248,7 @@ fun CheckScreen(onBack: () -> Unit, open: (String) -> Unit, vm: CheckViewModel =
             }
         }
 
-        if (ui.incomplete.isNotEmpty()) {
+        if (tab == "incomplete" && ui.incomplete.isNotEmpty()) {
             item { Section("Unvollständige Alben (${ui.incomplete.size})", "Laut MusicBrainz fehlen Titel. Fehlendes kannst du legal kaufen, in deinen NAS-Ordner legen – beim nächsten Abgleich ist es überall.") }
             items(ui.incomplete, key = { "i-${it.first.id}" }) { (a, c) ->
                 Column(Modifier.fillMaxWidth().clickable { open("album:${a.id}") }.padding(horizontal = 16.dp, vertical = 8.dp)) {
@@ -259,7 +269,7 @@ fun CheckScreen(onBack: () -> Unit, open: (String) -> Unit, vm: CheckViewModel =
             }
         }
 
-        if (ui.differences.isNotEmpty()) {
+        if (tab == "diff" && ui.differences.isNotEmpty()) {
             item {
                 Section("Abweichungen (${ui.differences.size})",
                     "So steht es bei MusicBrainz. Dauerhaft in den Dateien korrigieren geht am bequemsten mit dem kostenlosen „MusicBrainz Picard“ am PC, direkt auf deinem NAS-Ordner.")
