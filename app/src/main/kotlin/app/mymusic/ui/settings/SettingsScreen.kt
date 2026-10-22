@@ -88,6 +88,7 @@ fun SettingsScreen(onBack: () -> Unit, onEditServer: () -> Unit, onOpen: (String
     val hubPending by vm.hubPending.collectAsStateWithLifecycle()
     val hubUpload by vm.hubUpload.collectAsStateWithLifecycle()
     var hubDialog by remember { mutableStateOf(false) }
+    var expanded by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf(listOf<String>()) }
     val pickSongs = rememberLauncherForActivityResult(ActivityResultContracts.OpenMultipleDocuments()) { uris -> if (uris.isNotEmpty()) vm.importFiles(uris) }
     val pickFolder = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocumentTree()) { uri -> uri?.let(vm::importFolder) }
     if (hubDialog) {
@@ -234,6 +235,11 @@ fun SettingsScreen(onBack: () -> Unit, onEditServer: () -> Unit, onOpen: (String
             if (hub == null) item { Action("Verbindung testen", "Prüft Erreichbarkeit und Fähigkeiten des Servers", onClick = { vm.testConnection() }) }
             if (hub == null) item { Action("Zugangsdaten ändern", "Adresse, Benutzername oder Passwort", onClick = onEditServer) }
 
+            /** A section that opens with a tap (keeps the settings short and easy to scan). */
+            fun section(name: String, content: () -> Unit) {
+                item(key = "h-$name") { Header(name, open = name in expanded) { expanded = if (name in expanded) expanded - name else expanded + name } }
+                if (name in expanded) content()
+            }
             // ------------------------------------------------ home sync
             item { Header("Heim-Sync (NAS)") }
             item { Action("MyMusic Hub", hub?.url ?: "Nicht eingerichtet – tippen zum Verbinden") { hubDialog = true } }
@@ -252,7 +258,7 @@ fun SettingsScreen(onBack: () -> Unit, onEditServer: () -> Unit, onOpen: (String
             }
 
             // ------------------------------------------------ library
-            item { Header("Bibliothek") }
+            section("Bibliothek") {
             item {
                 Action("Jetzt aktualisieren", lastSync?.let { "Zuletzt: ${date(it.lastSyncAtMs)} · ${it.tracks} Titel · ${it.artists} Künstler" } ?: "Noch nie synchronisiert", onClick = { vm.syncNow() })
             }
@@ -277,7 +283,8 @@ fun SettingsScreen(onBack: () -> Unit, onEditServer: () -> Unit, onOpen: (String
             if (prefs.weeklyPlaylists) item { Action("Wochen-Playlists jetzt aktualisieren", null) { vm.refreshWeeklyNow() } }
 
             // ------------------------------------------------ playback
-            item { Header("Wiedergabe") }
+            }
+            section("Wiedergabe") {
             if (hub == null) item {
                 Action("Streaming-Qualität im WLAN", qualityLabel(prefs.streamQualityWifi)) {
                     choice = ChoiceDialog("Streaming-Qualität im WLAN", prefs.streamQualityWifi, qualities, hint = transcodeHint) { v -> vm.update { it.copy(streamQualityWifi = v) } }
@@ -292,7 +299,8 @@ fun SettingsScreen(onBack: () -> Unit, onEditServer: () -> Unit, onOpen: (String
             item { Info("Lückenlose Wiedergabe", "Immer aktiv – Alben wie Live-Mitschnitte laufen ohne Pause durch") }
 
             // ------------------------------------------------ downloads
-            item { Header("Offline & Downloads") }
+            }
+            section("Offline & Downloads") {
             item { Info("Auf dem Gerät", "${downloads.completed} Titel · ${bytes(downloads.bytesOnDevice)}" + if (downloads.pending > 0) " · ${downloads.pending} werden geladen" else "") }
             item { Action("Offline-Bibliothek verwalten", "Was auf dem Gerät ist, Regeln, Speicher freigeben") { onOpen("offline") } }
             item { Toggle("Nur über WLAN laden", "Schont dein Datenvolumen", wifiOnly) { vm.setWifiOnly(it) } }
@@ -304,7 +312,8 @@ fun SettingsScreen(onBack: () -> Unit, onEditServer: () -> Unit, onOpen: (String
             }
 
             // ------------------------------------------------ appearance
-            item { Header("Darstellung") }
+            }
+            section("Darstellung") {
             item {
                 val label = when (prefs.themeMode) { "light" -> "Hell"; "dark" -> "Dunkel"; else -> "Wie das System" }
                 Action("Design", label) {
@@ -326,7 +335,8 @@ fun SettingsScreen(onBack: () -> Unit, onEditServer: () -> Unit, onOpen: (String
             item { Toggle("Begründungen in Mixen zeigen", "Warum ist ein Titel im Mix? z. B. „früher 8× gehört“", prefs.showReasons) { v -> vm.update { it.copy(showReasons = v) } } }
 
             // ------------------------------------------------ AI DJ
-            item { Header("KI-DJ") }
+            }
+            section("KI-DJ") {
             item {
                 val st = modelState
                 Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
@@ -380,7 +390,8 @@ fun SettingsScreen(onBack: () -> Unit, onEditServer: () -> Unit, onOpen: (String
             }
 
             // ------------------------------------------------ intelligence & privacy
-            item { Header("Intelligenz & Privatsphäre") }
+            }
+            section("Intelligenz & Privatsphäre") {
             item { Info("Alles bleibt auf deinem Gerät", "Empfehlungen, DJ und Suche laufen offline. Einzige Ausnahme, abschaltbar: Songtext-Anfragen an LRCLIB (nur Künstler, Titel, Album, Länge). Keine Werbung, kein Tracking.") }
             item {
                 Info("Was der DJ von dir gelernt hat", "$feedbackCount Bewertungen (😊/🙁 im Player) · dazu dein Hörverlauf: was du wann hörst, komplett hörst oder überspringst. Alles bleibt auf dem Gerät.")
@@ -399,7 +410,8 @@ fun SettingsScreen(onBack: () -> Unit, onEditServer: () -> Unit, onOpen: (String
             item { Action("Zwischenspeicher leeren", "Songtexte & Cover · ${bytes(cache)} · Offline-Musik bleibt erhalten", onClick = { vm.clearCaches() }) }
 
             // ------------------------------------------------ backup
-            item { Header("Datensicherung") }
+            }
+            section("Datensicherung") {
             item {
                 Info("Was gesichert wird", "Hörverlauf, Künstler-Korrekturen, Offline-Auswahl, Podcast-Abos mit Hörfortschritt und alle Einstellungen – ohne Passwort. " +
                     (if (prefs.lastBackupAtMs > 0) "Letzte Sicherung: ${date(prefs.lastBackupAtMs)}." else "Noch keine Sicherung.") +
@@ -420,13 +432,15 @@ fun SettingsScreen(onBack: () -> Unit, onEditServer: () -> Unit, onOpen: (String
             }
 
             // ------------------------------------------------ about
-            item { Header("Über MyMusic") }
+            }
+            section("Über MyMusic") {
             item { Info("Version", "${vm.version} · Kotlin · Jetpack Compose · Media3") }
             if (crash != null) item { Action("Letzten Absturzbericht anzeigen", "Zum Kopieren und Weiterleiten") { showCrash = true } }
             item { Action("Open-Source-Lizenzen", null) { showLicenses = true } }
 
             // ------------------------------------------------ danger zone
-            item { Header("Gefahrenzone") }
+            }
+            section("Gefahrenzone") {
             item {
                 Danger("Server entfernen & alle Daten löschen", "Zugangsdaten, Bibliothek, Hörverlauf, Offline-Musik") {
                     confirm = ConfirmDialog(
@@ -435,6 +449,7 @@ fun SettingsScreen(onBack: () -> Unit, onEditServer: () -> Unit, onOpen: (String
                         "Alles löschen",
                     ) { vm.removeServerAndData() }
                 }
+            }
             }
             item { Spacer(Modifier.height(32.dp)) }
         }
@@ -450,10 +465,14 @@ private class TextDialog(val title: String, val initial: String, val hint: Strin
 private class ConfirmDialog(val title: String, val text: String, val action: String, val onConfirm: () -> Unit)
 
 @Composable
-private fun Header(text: String) {
-    Column {
+private fun Header(text: String, open: Boolean? = null, onClick: (() -> Unit)? = null) {
+    Column(if (onClick != null) Modifier.fillMaxWidth().clickable(onClick = onClick) else Modifier) {
         HorizontalDivider(Modifier.padding(top = 12.dp), color = MaterialTheme.colorScheme.outlineVariant)
-        Text(text, style = MaterialTheme.typography.titleSmall, color = MaterialTheme.colorScheme.primary, modifier = Modifier.padding(start = 16.dp, top = 14.dp, bottom = 4.dp))
+        Row(Modifier.fillMaxWidth().padding(start = 16.dp, end = 16.dp, top = 14.dp, bottom = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+            Text(text, style = if (open == null) MaterialTheme.typography.titleSmall else MaterialTheme.typography.titleMedium,
+                color = MaterialTheme.colorScheme.primary, modifier = Modifier.weight(1f))
+            if (open != null) Text(if (open) "▲" else "▼", color = MaterialTheme.colorScheme.onSurfaceVariant)
+        }
     }
 }
 

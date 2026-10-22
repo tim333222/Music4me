@@ -172,6 +172,11 @@ class HubSync(private val context: Context, private val container: AppContainer)
             }
             true // artist knowledge feeds the DJ: rebuild
         }
+        "podcast" -> {
+            if (data == null) runCatching { container.podcasts.unsubscribe(id) }
+            else JSONObject(data).optString("feed").takeIf { it.isNotBlank() }?.let { f -> runCatching { container.podcasts.subscribe(f) } }
+            false
+        }
         "star" -> { container.db.library().setStarred(id, data != null); false }
         "playlist" -> {
             val lib = container.db.library()

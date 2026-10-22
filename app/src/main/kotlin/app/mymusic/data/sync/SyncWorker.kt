@@ -19,7 +19,7 @@ class SyncWorker(context: Context, params: WorkerParameters) : CoroutineWorker(c
         val c = (applicationContext as app.mymusic.MyMusicApp).container
         if (c.settings.hub.first() != null) {
             // NAS only: the library comes from the MyMusic Hub.
-            return try { c.hubSync.syncNow(); c.offline.reconcile(); Result.success() } catch (e: Exception) { Result.retry() }
+            return try { c.hubSync.syncNow(); c.offline.reconcile(); c.offline.retryFailed(); Result.success() } catch (e: Exception) { Result.retry() }
         }
         val container = (applicationContext as MyMusicApp).container
         val config = container.settings.current() ?: return Result.failure(workDataOf(KEY_ERROR to "Kein Server eingerichtet."))

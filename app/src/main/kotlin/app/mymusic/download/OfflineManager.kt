@@ -1,3 +1,5 @@
+@file:androidx.annotation.OptIn(androidx.media3.common.util.UnstableApi::class)
+
 package app.mymusic.download
 
 import android.content.Context
@@ -84,5 +86,13 @@ class OfflineManager(private val context: Context, private val container: AppCon
         const val PLAYLIST = "PLAYLIST"
         const val ALBUM = "ALBUM"
         fun key(kind: String, refId: String?) = if (refId == null) kind else "$kind:$refId"
+    }
+
+    /** Downloads that failed (e.g. NAS briefly unreachable) are started again. */
+    suspend fun retryFailed() {
+        val m = container.downloads.manager()
+        kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Main) {
+            m.downloadIndex.getDownloads(Download.STATE_FAILED).use { c -> while (c.moveToNext()) m.addDownload(c.download.request) }
+        }
     }
 }

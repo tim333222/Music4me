@@ -74,10 +74,13 @@ class PodcastRepository(private val context: Context, private val container: App
             System.currentTimeMillis(), etag, modified))
         store(id, feed.episodes)
         PodcastRefreshWorker.schedule(context)
+        container.hubSync.record("podcast", id, org.json.JSONObject().put("feed", url).toString())
         id
     }
 
     suspend fun unsubscribe(podcastId: String) = withContext(Dispatchers.IO) {
+        // Only report a real change — otherwise two devices could keep sending each other the same cancellation.
+        if (dao.podcastOnce(podcastId) != null) container.hubSync.record("podcast", podcastId, null)
         dao.episodesOnce(podcastId, 100_000).forEach { removeDownload(it.episode.id) }
         dao.deleteEpisodes(podcastId)
         dao.deletePodcast(podcastId)

@@ -160,7 +160,7 @@ class LibraryViewModel(private val app: Application) : AndroidViewModel(app) {
             WeeklyPlaylistsWorker.schedule(app, p.weeklyPlaylists)
             PodcastRefreshWorker.schedule(app)
             AlbumCheckWorker.schedule(app, p.mbAuto)
-            if (container.settings.hub.first() != null) HubSyncWorker.schedule(app)
+            if (container.settings.hub.first() != null) { HubSyncWorker.schedule(app); HubSyncWorker.kick(app) } // opening the app = fresh data from the hub
             // First time: create the weekly playlists right away instead of waiting a week.
             if (p.weeklyPlaylists && p.weeklyUpdatedAtMs == 0L && container.settings.lastSync.first() != null) WeeklyPlaylistsWorker.runNow(app)
         }
@@ -196,6 +196,14 @@ class LibraryViewModel(private val app: Application) : AndroidViewModel(app) {
     fun artistsForAlbum(id: String): Flow<List<ArtistEntity>> = container.db.derived().artistsForAlbum(id)
 
     // ---- playlists
+    enum class SongSort(val label: String) { ADDED("Zuletzt hinzugefügt"), TITLE("A–Z"), ARTIST("Künstler"), ALBUM("Album"), PLAYS("Meistgehört") }
+    val songSort = MutableStateFlow(SongSort.ADDED)
+    @OptIn(kotlinx.coroutines.ExperimentalCoroutinesApi::class)
+    val songs: StateFlow<List<TrackEntity>> = songSort.flatMapLatest { s ->
+        val l = container.db.library()
+        when (s) { SongSort.ADDED -> l.songsByAdded(); SongSort.TITLE -> l.songsByTitle(); SongSort.ARTIST -> l.songsByArtist(); SongSort.ALBUM -> l.songsByAlbum(); SongSort.PLAYS -> l.songsByPlays() }
+    }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
+
     val liked: StateFlow<List<TrackEntity>> = container.db.library().starredTracks()
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
 

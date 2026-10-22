@@ -142,7 +142,8 @@ class AppContainer(private val context: Context) {
             val id = uri.lastPathSegment ?: return null
             val k = Uri.encode(h.key)
             return when (uri.host) {
-                "track" -> trackPaths[id]?.let { "${h.url}/api/v1/files/content?path=${Uri.encode(it)}&key=$k" }
+                "track" -> (trackPaths[id] ?: kotlinx.coroutines.runBlocking { db.library().tracksByIds(listOf(id)).firstOrNull()?.path }?.also { trackPaths[id] = it })
+                    ?.let { "${h.url}/api/v1/files/content?path=${Uri.encode(it)}&key=$k" }
                 "cover" -> "${h.url}/api/v1/cover?id=${Uri.encode(id)}&key=$k"
                 else -> null
             }

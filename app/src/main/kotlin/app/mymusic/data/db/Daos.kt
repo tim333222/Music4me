@@ -88,6 +88,17 @@ interface LibraryDao {
     @Query("SELECT * FROM track")
     suspend fun allTracks(): List<TrackEntity>
 
+    @Query("SELECT * FROM track WHERE missing = 0 ORDER BY createdAtMs DESC")
+    fun songsByAdded(): Flow<List<TrackEntity>>
+    @Query("SELECT * FROM track WHERE missing = 0 ORDER BY title COLLATE NOCASE")
+    fun songsByTitle(): Flow<List<TrackEntity>>
+    @Query("SELECT * FROM track WHERE missing = 0 ORDER BY artistCredit COLLATE NOCASE, albumTitle COLLATE NOCASE, discNumber, trackNumber")
+    fun songsByArtist(): Flow<List<TrackEntity>>
+    @Query("SELECT * FROM track WHERE missing = 0 ORDER BY albumTitle COLLATE NOCASE, discNumber, trackNumber")
+    fun songsByAlbum(): Flow<List<TrackEntity>>
+    @Query("SELECT t.* FROM track t LEFT JOIN (SELECT trackId, COUNT(*) AS n FROM listening_event WHERE skippedByUser = 0 GROUP BY trackId) l ON l.trackId = t.id WHERE t.missing = 0 ORDER BY COALESCE(l.n, 0) DESC, t.title COLLATE NOCASE")
+    fun songsByPlays(): Flow<List<TrackEntity>>
+
     @Query("SELECT * FROM playlist WHERE missing = 0")
     suspend fun playlistsOnce(): List<PlaylistEntity>
 

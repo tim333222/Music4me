@@ -88,7 +88,7 @@ enum class Section(val label: String, val icon: ImageVector) {
 
 /** Filter chips of the library (one place for everything you own, like Spotify's "Your Library"). */
 private enum class LibraryFilter(val label: String) {
-    PLAYLISTS("Playlists"), ALBUMS("Alben"), ARTISTS("Künstler"), PODCASTS("Podcasts"), DOWNLOADED("Heruntergeladen"),
+    SONGS("Alle Titel"), PLAYLISTS("Playlists"), ALBUMS("Alben"), ARTISTS("Künstler"), PODCASTS("Podcasts"), DOWNLOADED("Heruntergeladen"),
 }
 
 typealias PlayAction = (List<TrackEntity>, Int, Boolean) -> Unit
@@ -108,13 +108,13 @@ fun SectionScreen(section: Section, vm: LibraryViewModel, smart: SmartViewModel,
     when (section) {
         Section.HOME -> HomeScreen(smart, currentTrackId, open, onPlay)
         Section.SEARCH -> SearchScreen(smart, onBack = {}, open = open, onPlay = onPlay, asTab = true)
-        Section.LIBRARY -> LibraryHome(vm, open)
+        Section.LIBRARY -> LibraryHome(vm, open, onPlay)
     }
 }
 
 @Composable
-private fun LibraryHome(vm: LibraryViewModel, open: (String) -> Unit) {
-    var filterName by rememberSaveable { mutableStateOf(LibraryFilter.PLAYLISTS.name) }
+private fun LibraryHome(vm: LibraryViewModel, open: (String) -> Unit, onPlay: PlayAction) {
+    var filterName by rememberSaveable { mutableStateOf(LibraryFilter.SONGS.name) }
     var query by rememberSaveable { mutableStateOf("") }
     var searching by rememberSaveable { mutableStateOf(false) }
     val filter = LibraryFilter.entries.firstOrNull { it.name == filterName } ?: LibraryFilter.PLAYLISTS
@@ -136,11 +136,37 @@ private fun LibraryHome(vm: LibraryViewModel, open: (String) -> Unit) {
         if (query.isNotBlank()) { LibrarySearch(vm, query, open); return@Column }
         when (filter) {
             LibraryFilter.PLAYLISTS -> { LikedSongsRow(vm) { open("liked") }; PlaylistsList(vm, open) }
+            LibraryFilter.SONGS -> SongsList(vm, onPlay)
             LibraryFilter.ALBUMS -> AlbumsGrid(vm, open)
             LibraryFilter.ARTISTS -> ArtistsList(vm, open)
             LibraryFilter.PODCASTS -> app.mymusic.ui.podcast.PodcastsSection(open, embedded = true)
             LibraryFilter.DOWNLOADED -> OfflinePanel(vm)
         }
+    }
+}
+
+/** Every song in your library, sortable. */
+@Composable
+private fun SongsList(vm: LibraryViewModel, onPlay: PlayAction) {
+    val songs by vm.songs.collectAsStateWithLifecycle()
+    val sort by vm.songSort.collectAsStateWithLifecycle()
+    val snap by vm.downloads.collectAsStateWithLifecycle()
+    LazyColumn(Modifier.fillMaxSize()) {
+        item {
+            LazyRow(contentPadding = PaddingValues(horizontal = 16.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                items(LibraryViewModel.SongSort.entries.toList(), key = { it.name }) { s ->
+                    FilterChip(selected = s == sort, onClick = { vm.songSort.value = s }, label = { Text(s.label) })
+                }
+            }
+        }
+        if (songs.isNotEmpty()) item {
+            Text("${songs.size} Titel", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(start = 16.dp, top = 6.dp))
+            ActionRow(songs, snap.states, false, onPlay, null)
+        }
+        itemsIndexed(songs, key = { _, t -> t.id }) { i, t ->
+            TrackRow(t, cover = true, number = null, showCredit = true, offlineState = snap.states[t.id]) { onPlay(songs, i, false) }
+        }
+        item { Spacer(Modifier.height(24.dp)) }
     }
 }
 
