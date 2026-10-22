@@ -91,6 +91,7 @@ class HubSync(private val context: Context, private val container: AppContainer)
     /** One full sync: send what's pending, apply what's new on the hub. */
     suspend fun syncNow(): String = withContext(Dispatchers.IO) {
         val h = container.settings.hub.first() ?: return@withContext "Kein Hub eingerichtet"
+        container.refreshAlbumIds()
         seedOnce()
         var since = prefs.getLong("seq", 0); var up = 0; var down = 0; var libraryChanged = false
         val tracksChanged = ArrayList<JSONObject>(); val tracksRemoved = HashSet<String>()
@@ -139,27 +140,32 @@ class HubSync(private val context: Context, private val container: AppContainer)
      * Every device names songs by the hub's ID; this phone kept older IDs for songs it knew before the hub.
      * These two functions translate song references on the way out and back in.
      */
-    private fun translate(collection: String, id: String, data: String?, map: (String) -> String): Pair<String, String?> = when (collection) {
+    private fun translate(collection: String, id: String, data: String?, toHub: Boolean): Pair<String, String?> {
+        val map: (String) -> String = if (toHub) container::hubIdOf else container::appIdOf
+        return when (collection) {
         "meta", "star", "deleted" -> map(id) to data
         "feedback", "listening" -> {
             val o = data?.let { JSONObject(it) }
             o?.optString("trackId")?.takeIf { it.isNotEmpty() }?.let { o.put("trackId", map(it)) }
             (map(id.substringBefore('@')) + "@" + id.substringAfter('@', "")) to o?.toString()
         }
+        "albumcheck" -> (if (toHub) container.hubAlbumIdOf(id) else container.appAlbumIdOf(id)) to data
         "playlist" -> id to data?.let { JSONObject(it) }?.let { o ->
             o.optJSONArray("tracks")?.let { a -> o.put("tracks", JSONArray((0 until a.length()).map { map(a.getString(it)) })) }; o.toString()
         }
         else -> id to data
+        }
     }
-    private fun toHub(c: String, id: String, d: String?) = translate(c, id, d, container::hubIdOf)
-    private fun fromHub(c: String, id: String, d: String?) = translate(c, id, d, container::appIdOf)
+    private fun toHub(c: String, id: String, d: String?) = translate(c, id, d, toHub = true)
+    private fun fromHub(c: String, id: String, d: String?) = translate(c, id, d, toHub = false)
 
     /** Applies a change from another device. Returns true if the library itself changed. */
     private suspend fun apply(collection: String, id: String, data: String?): Boolean = when (collection) {
         "meta" -> data?.let { JSONObject(it) }?.let { o ->
             val t = container.db.library().tracksByIds(listOf(id)).firstOrNull()
             container.db.trackMeta().upsert(TrackMetaEntity(id, o.optString("title").ifBlank { null }, o.optString("artist").ifBlank { null },
-                o.optString("album").ifBlank { null }, o.optInt("year").takeIf { it > 0 }, o.optString("mbid").ifBlank { "manual" }, null,
+                o.optString("album").ifBlank { null }, o.optInt("year").takeIf { it > 0 },
+                o.optString("mbid").ifBlank { if (o.optString("title").isBlank()) null else "manual" }, null, // no title = "checked, nothing found"
                 t?.title ?: o.optString("title"), t?.artistCredit, 1.0, System.currentTimeMillis()))
             true
         } ?: false

@@ -144,6 +144,19 @@ class AppContainer(private val context: Context) {
     fun hubIdOf(appId: String): String = trackPaths[appId]?.let { app.mymusic.sync.HubLibrary.idOf(it) } ?: appId
     fun appIdOf(hubId: String): String = appIdByHubId[hubId] ?: hubId
 
+    /** Albums too: every device names an album by artist + title (the hub's rule), this phone may use older IDs. */
+    private val hubAlbumByApp = java.util.concurrent.ConcurrentHashMap<String, String>()
+    private val appAlbumByHub = java.util.concurrent.ConcurrentHashMap<String, String>()
+    suspend fun refreshAlbumIds() {
+        hubAlbumByApp.clear(); appAlbumByHub.clear()
+        db.library().presentAlbums().forEach { a ->
+            val k = app.mymusic.sync.HubLibrary.albumId(a.artistCredit, a.name)
+            hubAlbumByApp[a.id] = k; appAlbumByHub[k] = a.id
+        }
+    }
+    fun hubAlbumIdOf(appId: String) = hubAlbumByApp[appId] ?: appId
+    fun appAlbumIdOf(hubId: String) = appAlbumByHub[hubId] ?: hubId
+
     fun resolve(uri: Uri): String? {
         if (uri.scheme != SCHEME) return uri.toString()
         hub?.let { h ->

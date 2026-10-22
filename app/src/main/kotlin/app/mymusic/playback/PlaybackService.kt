@@ -42,6 +42,7 @@ class PlaybackService : MediaLibraryService() {
     private val main = CoroutineScope(SupervisorJob() + Dispatchers.Main)
     private var queueStore: QueueStore? = null
     private var saveJob: Job? = null
+    private var exo: ExoPlayer? = null
     private val searchResults = java.util.concurrent.ConcurrentHashMap<String, List<MediaItem>>()
 
     override fun onCreate() {
@@ -112,7 +113,28 @@ class PlaybackService : MediaLibraryService() {
             this, 0, Intent(this, MainActivity::class.java),
             PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
         )
-        session = MediaLibrarySession.Builder(this, player, LibraryCallback())
+        player.setShuffleOrder(QueueShuffleOrder(IntArray(0)))
+        exo = player
+        // Play from the notification, lock screen or headphones always works — also after an error or at the end.
+        val sessionPlayer = object : androidx.media3.common.ForwardingPlayer(player) {
+            override fun play() {
+                when (playbackState) {
+                    androidx.media3.common.Player.STATE_IDLE -> prepare()
+                    androidx.media3.common.Player.STATE_ENDED -> seekToDefaultPosition()
+                }
+                super.play()
+            }
+        }
+        // NAS briefly unreachable, Wi-Fi switch …: try again by itself (up to 3 times per song).
+        player.addListener(object : androidx.media3.common.Player.Listener {
+            private var retries = 0
+            override fun onMediaItemTransition(mediaItem: MediaItem?, reason: Int) { retries = 0 }
+            override fun onPlayerError(error: androidx.media3.common.PlaybackException) {
+                val network = error.errorCode in androidx.media3.common.PlaybackException.ERROR_CODE_IO_UNSPECIFIED..androidx.media3.common.PlaybackException.ERROR_CODE_IO_READ_POSITION_OUT_OF_RANGE
+                if (network && retries < 3) { retries++; main.launch { delay(2000L * retries); player.prepare() } }
+            }
+        })
+        session = MediaLibrarySession.Builder(this, sessionPlayer, LibraryCallback())
             .setSessionActivity(openApp)
             .setBitmapLoader(CoverBitmapLoader(container, applicationContext))
             .build()
@@ -155,7 +177,7 @@ class PlaybackService : MediaLibraryService() {
     }
 
     override fun onDestroy() {
-        (session?.player as? ExoPlayer)?.let { p ->
+        exo?.let { p ->
             saveJob?.cancel()
             val store = queueStore
             if (store != null && p.mediaItemCount > 0) runCatching {

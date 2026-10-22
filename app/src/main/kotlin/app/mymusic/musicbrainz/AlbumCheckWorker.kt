@@ -134,7 +134,7 @@ class AlbumCheckWorker(context: Context, params: WorkerParameters) : CoroutineWo
                     confidence = found?.second?.confidence ?: 0.0, checkedAtMs = System.currentTimeMillis(),
                 ))
                 metaDao.upsert(metaRow)
-                if (metaRow.mbRecordingId != null) container.hubSync.recordMeta(metaRow)
+                container.hubSync.recordMeta(metaRow) // also "nothing found": other devices don't search again
                 if (m != null) identified++
             }
             applyIdentified(identified)

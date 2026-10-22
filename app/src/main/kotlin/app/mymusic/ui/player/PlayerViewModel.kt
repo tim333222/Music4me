@@ -254,7 +254,11 @@ class PlayerViewModel(app: Application) : AndroidViewModel(app) {
         val c = controller ?: return
         if (tracks.isEmpty()) return
         if (c.mediaItemCount == 0) { play(tracks); return }
-        c.addMediaItems(tracks.map(MediaItems::fromTrack))
+        // Like Spotify: after the current song and after what you queued before — not at the end of a long list.
+        var at = c.currentMediaItemIndex + 1
+        while (at < c.mediaItemCount && c.getMediaItemAt(at).mediaId in queued) at++
+        c.addMediaItems(at, tracks.map(MediaItems::fromTrack))
+        queued += tracks.map { it.id }
         message.value = if (tracks.size == 1) "„${tracks[0].title}“ zur Warteschlange hinzugefügt" else "${tracks.size} Titel zur Warteschlange hinzugefügt"
     }
 
@@ -284,7 +288,11 @@ class PlayerViewModel(app: Application) : AndroidViewModel(app) {
 
     private fun themeOf(id: String): String? = container.lastMix.value?.takeIf { id in it.second }?.first
 
+    /** Songs you queued that haven't played yet (they stay together, in order). */
+    private val queued = HashSet<String>()
+
     private fun onTrackChanged(id: String) {
+        queued.remove(id)
         ratedTrack = id
         ratingQuestion.value = null
         rating.value = 0
