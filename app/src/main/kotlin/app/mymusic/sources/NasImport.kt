@@ -138,6 +138,7 @@ class NasImport(private val context: Context, private val container: AppContaine
      * Music files are never touched. An existing cover is kept, or — with [replace] — kept as "cover.vorher.jpg".
      */
     suspend fun saveCover(albumId: String, coverUrl: String, replace: Boolean): CoverResult = withContext(Dispatchers.IO) {
+        if (container.hub != null) return@withContext saveCoverOnHub(albumId, coverUrl, replace) // NAS only: through the MyMusic Hub
         val dav = container.settings.webDav.first() ?: throw IOException("Zuerst den NAS-Ordner (WebDAV) einrichten")
         requireSafeUrl(dav.url)
         val http = client(dav)
@@ -175,6 +176,26 @@ class NasImport(private val context: Context, private val container: AppContaine
 
     /** Asks Navidrome to scan the music folder again (needs an admin account; silently skipped otherwise). */
     suspend fun rescan() = withContext(Dispatchers.IO) { container.config()?.let { c -> runCatching { container.client(c).call("startScan") } } }
+
+    /** Cover as "cover.jpg" in the album's folder on the hub (an existing cover is only replaced on request). */
+    private suspend fun saveCoverOnHub(albumId: String, coverUrl: String, replace: Boolean): CoverResult {
+        requireSafeUrl(coverUrl)
+        val path = container.db.library().anyPathForAlbum(albumId) ?: return CoverResult.NO_PATH
+        val folder = path.substringBeforeLast('/', "").ifEmpty { return CoverResult.FOLDER_NOT_FOUND }
+        val existing = listOf("cover.jpg", "cover.png", "folder.jpg", "front.jpg").map { "$folder/$it" }
+        val hasCover = container.hubSync.existing(existing).isNotEmpty()
+        if (hasCover && !replace) return CoverResult.ALREADY_THERE
+        val tmp = File.createTempFile("cover", ".jpg", context.cacheDir)
+        try {
+            SubsonicClient.defaultHttp.newCall(Request.Builder().url(coverUrl).build()).execute().use { r ->
+                if (!r.isSuccessful || r.header("Content-Type")?.startsWith("image/") != true) return CoverResult.FAILED
+                tmp.outputStream().use { out -> out.write(r.body.bytes()) }
+            }
+            if (!container.hubSync.uploadFile("$folder/cover.jpg", tmp, overwrite = true)) return CoverResult.FAILED
+            app.mymusic.sync.HubSyncWorker.kickLater(context) // the hub reads the new cover; every device gets it
+            return if (hasCover) CoverResult.REPLACED else CoverResult.SAVED
+        } finally { tmp.delete() }
+    }
 
     /** Downloads the (licence-checked) file and puts it on the hub under "Importiert/Artist/Album/Title.ext". */
     private suspend fun importToHub(t: app.mymusic.sources.ExternalTrack, download: String, progress: (String) -> Unit): String {

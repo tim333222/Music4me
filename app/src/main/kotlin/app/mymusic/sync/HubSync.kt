@@ -390,10 +390,21 @@ class HubSync(private val context: Context, private val container: AppContainer)
         "$ok Songs auf dein NAS geladen" + (if (skipped > 0) ", $skipped übersprungen" else "") + " – sie erscheinen in etwa einer Minute in der Bibliothek."
     }
 
+    /** Which of these paths already exist in the hub's music folder. */
+    suspend fun existing(paths: List<String>): List<String> = withContext(Dispatchers.IO) {
+        val h = container.settings.hub.first() ?: return@withContext emptyList()
+        val body = JSONObject().put("files", JSONArray().apply { paths.forEach { put(JSONObject().put("path", it).put("size", 0)) } })
+        val missing = http.newCall(req(h, "/api/v1/files/check").post(body.toString().toRequestBody(json)).build()).execute().use { r ->
+            if (!r.isSuccessful) return@withContext emptyList()
+            JSONObject(r.body.string()).getJSONArray("missing").let { a -> (0 until a.length()).map { a.getString(it) }.toSet() }
+        }
+        paths.filter { it !in missing }
+    }
+
     /** Uploads one file to the hub's music folder. */
-    suspend fun uploadFile(relativePath: String, file: java.io.File): Boolean = withContext(Dispatchers.IO) {
+    suspend fun uploadFile(relativePath: String, file: java.io.File, overwrite: Boolean = false): Boolean = withContext(Dispatchers.IO) {
         val h = container.settings.hub.first() ?: return@withContext false
-        put(h, URLEncoder.encode(relativePath, "UTF-8").replace("+", "%20"), object : RequestBody() {
+        put(h, URLEncoder.encode(relativePath, "UTF-8").replace("+", "%20") + if (overwrite) "&overwrite=true" else "", object : RequestBody() {
             override fun contentType() = "application/octet-stream".toMediaType()
             override fun contentLength() = file.length()
             override fun writeTo(sink: BufferedSink) { file.inputStream().use { i -> val b = ByteArray(64 * 1024); while (true) { val n = i.read(b); if (n < 0) break; sink.write(b, 0, n) } } }

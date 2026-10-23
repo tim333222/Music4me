@@ -134,7 +134,7 @@ class CheckViewModel(private val application: Application) : AndroidViewModel(ap
                     catch (e: Exception) { nasSave.value = "Abgebrochen: ${e.message}"; return@launch }
                 counts.merge(r, 1, Int::plus)
                 if (r == app.mymusic.sources.NasImport.CoverResult.FOLDER_NOT_FOUND && i == 0 && chosen.size > 3) {
-                    nasSave.value = "Album-Ordner nicht gefunden. Bitte in Navidrome „Report Real Path“ für MyMusic einschalten, Bibliothek aktualisieren und die WebDAV-Adresse auf deinen Musik-Ordner setzen."
+                    nasSave.value = "Album-Ordner auf dem NAS nicht gefunden. Bitte Bibliothek aktualisieren (↻) und nochmals versuchen."
                     return@launch
                 }
             }

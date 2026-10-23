@@ -146,6 +146,7 @@ fun SourcesScreen(onBack: () -> Unit, vm: SourcesViewModel = viewModel()) {
     var editing by remember { mutableStateOf<SourceConfig?>(null) }
     var choosingType by remember { mutableStateOf(false) }
     var davDialog by remember { mutableStateOf(false) }
+    val hubOn = (androidx.compose.ui.platform.LocalContext.current.applicationContext as app.mymusic.MyMusicApp).container.hub != null
     val uri = LocalUriHandler.current
 
     if (choosingType) AlertDialog(
@@ -202,16 +203,18 @@ fun SourcesScreen(onBack: () -> Unit, vm: SourcesViewModel = viewModel()) {
         item {
             Column(Modifier.padding(horizontal = 16.dp, vertical = 12.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                 Text("In deine NAS-Bibliothek übernehmen", style = MaterialTheme.typography.titleLarge)
-                Text("Bietet eine Quelle einen Titel zum Download an und erlaubt die Lizenz eine Privatkopie (Creative Commons, gemeinfrei), kannst du ihn " +
+                Text(if (hubOn) "Bietet eine Quelle einen Titel zum Download an und erlaubt die Lizenz eine Privatkopie (Creative Commons, gemeinfrei), " +
+                    "übernimmt „+ Bibliothek“ ihn direkt auf deinen MyMusic Hub (Ordner „Importiert“). Nach etwa einer Minute ist er auf allen Geräten."
+                else "Bietet eine Quelle einen Titel zum Download an und erlaubt die Lizenz eine Privatkopie (Creative Commons, gemeinfrei), kannst du ihn " +
                     "in deinen Musik-Ordner übernehmen – per WebDAV, mit Lizenz-Datei daneben. Navidrome nimmt ihn beim nächsten Scan auf, dann ist er auf allen Geräten.",
                     style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                Text(dav?.let { "Ordner: ${it.url} · ${it.user}" } ?: "Noch kein Ordner eingerichtet", style = MaterialTheme.typography.bodyMedium)
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                if (!hubOn) Text(dav?.let { "Ordner: ${it.url} · ${it.user}" } ?: "Noch kein Ordner eingerichtet", style = MaterialTheme.typography.bodyMedium)
+                if (!hubOn) Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     OutlinedButton(onClick = { davDialog = true }) { Text(if (dav == null) "Einrichten" else "Ändern") }
                     dav?.let { d -> TextButton(onClick = { vm.testWebDav(d) }) { Text("Testen") } }
                     dav?.let { TextButton(onClick = { vm.saveWebDav(null) }) { Text("Entfernen") } }
                 }
-                Text("UGREEN: in UGOS unter Dateidienste WebDAV aktivieren. Adresse z. B. https://<NAS>:5006/Musik (der Ordner, den Navidrome scannt).",
+                if (!hubOn) Text("UGREEN: in UGOS unter Dateidienste WebDAV aktivieren. Adresse z. B. https://<NAS>:5006/Musik (der Ordner, den Navidrome scannt).",
                     style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 TextButton(onClick = { uri.openUri("https://devportal.jamendo.com") }) { Text("Jamendo-Client-ID beantragen (kostenlos)") }
             }

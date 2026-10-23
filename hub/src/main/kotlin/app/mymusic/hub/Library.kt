@@ -27,13 +27,18 @@ class Library(private val store: SqliteSyncStore, private val files: MusicFiles)
         val known = store.inCollection("track").associate { r -> (r.data?.let { JSONObject(it) }?.optString("path") ?: "") to r }
         val seen = HashSet<String>()
         var changes = 0
+        val coverInDir = HashMap<String, Boolean>() // folder → has a cover image (checked once per folder)
         val now = System.currentTimeMillis()
         store.transaction {
             for ((path, size, mtime) in files.list()) {
                 if (!isAudio(path)) continue
                 seen += path
                 val old = known[path]?.data?.let { JSONObject(it) }
-                if (old != null && old.optLong("size") == size && old.optLong("mtime") == mtime) continue
+                val unchanged = old != null && old.optLong("size") == size && old.optLong("mtime") == mtime
+                val dir = path.substringBeforeLast('/', "")
+                val coverAdded = unchanged && !old!!.optBoolean("cover") &&
+                    coverInDir.getOrPut(dir) { files.resolve(path)?.let { folderCover(it) } != null }
+                if (unchanged && !coverAdded) continue
                 val t = read(path, size, mtime)
                 store.put(SyncRecord("track", t.getString("id"), t.toString(), now, "hub")); changes++
             }
