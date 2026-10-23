@@ -50,6 +50,8 @@ class HubLibrary(private val container: AppContainer) {
             val gone = known.filter { t -> t.path?.let { idOf(it) in removedHubIds } == true }.map { it.id }
             if (gone.isNotEmpty()) lib.setMissing(gone)
         }
+        // Your corrections first (e.g. an accepted album title) — the albums are built from the corrected songs.
+        container.db.trackMeta().matched().forEach { m -> lib.applyMeta(m.trackId, m.title, m.artist, m.album, m.year) }
         // Albums: one row per album, its cover from the first song that has one.
         val present = lib.presentTracks()
         val albums = present.filter { it.albumId != null }.groupBy { it.albumId!! }.map { (id, ts) ->

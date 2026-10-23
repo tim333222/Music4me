@@ -76,7 +76,7 @@ interface LibraryDao {
     /** Puts corrected data into the library; a corrected artist also replaces the server's structured artist list. */
     @Query("""UPDATE track SET title = COALESCE(:title, title), artistCredit = COALESCE(:artist, artistCredit),
               artistsJson = CASE WHEN :artist IS NULL THEN artistsJson ELSE NULL END,
-              albumTitle = COALESCE(:album, albumTitle), year = COALESCE(year, :year) WHERE id = :id""")
+              albumTitle = COALESCE(:album, albumTitle), year = COALESCE(:year, year) WHERE id = :id""")
     suspend fun applyMeta(id: String, title: String?, artist: String?, album: String?, year: Int?)
 
     @Query("SELECT * FROM track WHERE starred = 1 AND missing = 0 ORDER BY artistCredit COLLATE NOCASE, albumTitle COLLATE NOCASE, trackNumber")
@@ -87,6 +87,13 @@ interface LibraryDao {
 
     @Query("SELECT * FROM track")
     suspend fun allTracks(): List<TrackEntity>
+
+    @Query("SELECT * FROM track WHERE albumId = :albumId AND missing = 0")
+    suspend fun albumTracksOnce(albumId: String): List<TrackEntity>
+
+    /** Your accepted MusicBrainz data for an album (title, year). */
+    @Query("UPDATE album SET name = COALESCE(:name, name), year = COALESCE(:year, year) WHERE id = :id")
+    suspend fun correctAlbum(id: String, name: String?, year: Int?)
 
     @Query("SELECT * FROM track WHERE missing = 0 ORDER BY createdAtMs DESC")
     fun songsByAdded(): Flow<List<TrackEntity>>
@@ -574,6 +581,9 @@ interface TrackMetaDao {
 
     @Query("SELECT trackId FROM track_meta WHERE checkedAtMs > :since")
     suspend fun checkedSince(since: Long): List<String>
+
+    @Query("SELECT * FROM track_meta WHERE trackId = :id")
+    suspend fun get(id: String): TrackMetaEntity?
 
     @Query("SELECT * FROM track_meta WHERE mbRecordingId IS NOT NULL")
     suspend fun matched(): List<TrackMetaEntity>

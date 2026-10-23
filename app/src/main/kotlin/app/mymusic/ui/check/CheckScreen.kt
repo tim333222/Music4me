@@ -108,6 +108,30 @@ class CheckViewModel(private val application: Application) : AndroidViewModel(ap
     val recentIdentified = container.db.trackMeta().recent(30).stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
 
     fun start() { viewModelScope.launch { AlbumCheckWorker.startNow(application) } }
+    /**
+     * "Übernehmen": MusicBrainz's album title and year become yours — for every song of the album, kept across
+     * syncs and sent to the hub (every device gets it). The album then counts as surely identified.
+     */
+    fun acceptMb(items: List<Pair<AlbumEntity, AlbumCheckEntity>>) = viewModelScope.launch {
+        val lib = container.db.library(); val metas = container.db.trackMeta(); val now = System.currentTimeMillis()
+        for ((a, c) in items) {
+            for (t in lib.albumTracksOnce(a.id)) {
+                val old = metas.get(t.id)
+                val m = app.mymusic.data.db.TrackMetaEntity(t.id, old?.title, old?.artist, c.mbTitle ?: old?.album, c.mbYear ?: old?.year,
+                    old?.mbRecordingId ?: "release:${c.mbReleaseId}", c.mbReleaseId, old?.origTitle ?: t.title, old?.origArtist ?: t.artistCredit, 1.0, now)
+                metas.upsert(m)
+                lib.applyMeta(t.id, m.title, m.artist, m.album, m.year)
+                container.hubSync.recordMeta(m)
+            }
+            lib.correctAlbum(a.id, c.mbTitle, c.mbYear)
+            val sure = c.copy(score = if (c.score >= 1.0) c.score else 1.0 + c.score) // ≥ 1 = surely identified
+            container.db.checks().upsert(sure)
+            container.hubSync.recordAlbumCheck(sure)
+        }
+        runCatching { app.mymusic.data.sync.LibrarySync(container.db, null).resolveArtists() }
+        container.brain.catalogChanged()
+    }
+
     fun useMbCover(albumId: String, use: Boolean) = viewModelScope.launch {
         container.db.checks().setUseMbCover(albumId, use)
         container.db.checks().get(albumId)?.let { container.hubSync.recordAlbumCheck(it) } // your choice reaches every device
@@ -272,12 +296,17 @@ fun CheckScreen(onBack: () -> Unit, open: (String) -> Unit, vm: CheckViewModel =
         if (tab == "diff" && ui.differences.isNotEmpty()) {
             item {
                 Section("Abweichungen (${ui.differences.size})",
-                    "So steht es bei MusicBrainz. Dauerhaft in den Dateien korrigieren geht am bequemsten mit dem kostenlosen „MusicBrainz Picard“ am PC, direkt auf deinem NAS-Ordner.")
+                    "So steht es bei MusicBrainz. „Übernehmen“ speichert Album-Titel und Jahr für alle Songs des Albums – auf allen Geräten.")
+                androidx.compose.material3.FilledTonalButton(onClick = { vm.acceptMb(ui.differences.map { it.first to it.second }) },
+                    modifier = Modifier.padding(horizontal = 16.dp)) { Text("Alle übernehmen") }
             }
             items(ui.differences, key = { "d-${it.first.id}" }) { (a, c, note) ->
-                Column(Modifier.fillMaxWidth().clickable { uri.openUri(MusicBrainz.releaseUrl(c.mbReleaseId!!)) }.padding(horizontal = 16.dp, vertical = 8.dp)) {
-                    Text(a.name, style = MaterialTheme.typography.bodyLarge, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                    Text(note, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                Row(Modifier.fillMaxWidth().padding(start = 16.dp, end = 8.dp, top = 6.dp, bottom = 6.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Column(Modifier.weight(1f).clickable { uri.openUri(MusicBrainz.releaseUrl(c.mbReleaseId!!)) }) {
+                        Text(a.name, style = MaterialTheme.typography.bodyLarge, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        Text(note, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    }
+                    androidx.compose.material3.TextButton(onClick = { vm.acceptMb(listOf(a to c)) }) { Text("Übernehmen") }
                 }
             }
         }

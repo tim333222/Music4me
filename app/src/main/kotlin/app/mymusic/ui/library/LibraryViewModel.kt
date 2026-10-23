@@ -80,6 +80,32 @@ class LibraryViewModel(private val app: Application) : AndroidViewModel(app) {
 
     data class Suggestion(val title: String, val artist: String, val album: String?, val year: Int?)
 
+    /**
+     * Candidates from MusicBrainz for what's in the fields — also with only a title. Best first: matching title,
+     * matching artist (if given), and a length close to this song's.
+     */
+    suspend fun candidates(trackId: String, title: String, artist: String): List<Suggestion> = withContext(Dispatchers.IO) {
+        if (title.isBlank()) return@withContext emptyList()
+        val api = MusicBrainz(SubsonicClient.defaultHttp)
+        val duration = trackById(trackId)?.durationSec
+        val q = { s: String -> "\"" + s.replace("\"", " ").replace("\\", " ").trim() + "\"" }
+        val queries = buildList {
+            if (artist.isNotBlank() && !ReleaseMatcher.isPlaceholderArtist(artist)) add("recording:${q(title)} AND artist:${q(artist)}")
+            add("recording:${q(title)}")
+        }
+        val found = queries.flatMapIndexed { i, query ->
+            if (i > 0) kotlinx.coroutines.delay(1100) // MusicBrainz: one request per second
+            runCatching { api.searchRecordings(query) }.getOrDefault(emptyList())
+        }
+        found.map { c ->
+            val t = ReleaseMatcher.similarity(ReleaseMatcher.cleanTitle(title), ReleaseMatcher.cleanTitle(c.title))
+            val a = if (artist.isBlank()) 0.5 else ReleaseMatcher.similarity(artist, c.artistCredit)
+            val len = if (duration != null && c.lengthSec != null) (1.0 - minOf(1.0, kotlin.math.abs(duration - c.lengthSec) / 30.0)) else 0.5
+            c to (t * 0.5 + a * 0.3 + len * 0.2)
+        }.filter { it.second > 0.45 }.sortedByDescending { it.second }
+            .map { (c, _) -> Suggestion(c.title, c.artistCredit, c.album, c.year) }.distinct().take(6)
+    }
+
     /** Asks MusicBrainz which song this is (from what's in the fields now). */
     suspend fun identify(trackId: String, title: String, artist: String): Suggestion? = withContext(Dispatchers.IO) {
         val api = MusicBrainz(SubsonicClient.defaultHttp)

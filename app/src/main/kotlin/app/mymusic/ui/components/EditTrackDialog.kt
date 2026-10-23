@@ -39,6 +39,7 @@ fun EditTrackDialog(t: TrackEntity, vm: LibraryViewModel, onDismiss: () -> Unit,
     var year by remember { mutableStateOf(t.year?.toString().orEmpty()) }
     var busy by remember { mutableStateOf(false) }
     var note by remember { mutableStateOf<String?>(null) }
+    var options by remember { mutableStateOf(listOf<LibraryViewModel.Suggestion>()) }
     val scope = rememberCoroutineScope()
     AlertDialog(
         onDismissRequest = onDismiss,
@@ -53,14 +54,24 @@ fun EditTrackDialog(t: TrackEntity, vm: LibraryViewModel, onDismiss: () -> Unit,
                 OutlinedButton(onClick = {
                     busy = true; note = null
                     scope.launch {
-                        val s = vm.identify(t.id, title, artist)
+                        options = vm.candidates(t.id, title, artist)
                         busy = false
-                        if (s == null) note = "Nichts Sicheres gefunden – trag die Angaben einfach selbst ein."
-                        else { title = s.title; artist = s.artist; s.album?.let { album = it }; s.year?.let { year = it.toString() }; note = "Bei MusicBrainz gefunden ✓ – prüfen und speichern." }
+                        note = if (options.isEmpty()) "Nichts gefunden – prüf die Schreibweise oder trag die Angaben selbst ein."
+                            else "Wähle den passenden Treffer – dann „Speichern“:"
                     }
-                }, enabled = !busy) { Text("Automatisch erkennen (MusicBrainz)") }
+                }, enabled = !busy && title.isNotBlank()) { Text("Bei MusicBrainz suchen (Titel genügt)") }
                 if (busy) LinearProgressIndicator(Modifier.fillMaxWidth())
                 note?.let { Text(it, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.primary) }
+                options.forEach { o ->
+                    Column(Modifier.fillMaxWidth().clickable {
+                        title = o.title; artist = o.artist; o.album?.let { album = it }; o.year?.let { year = it.toString() }
+                        options = emptyList(); note = "Übernommen ✓ – jetzt „Speichern“, dann gilt es überall."
+                    }.padding(vertical = 8.dp)) {
+                        Text("${o.title} · ${o.artist}", style = MaterialTheme.typography.bodyMedium)
+                        Text(listOfNotNull(o.album, o.year?.toString()).joinToString(" · "), style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    }
+                }
                 Text("Gilt sofort in der ganzen App und wird mit deinem Hub synchronisiert. Die Musikdatei bleibt unverändert.",
                     style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
