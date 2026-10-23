@@ -100,7 +100,8 @@ class LibraryViewModel(private val app: Application) : AndroidViewModel(app) {
         found.map { c ->
             val t = ReleaseMatcher.similarity(ReleaseMatcher.cleanTitle(title), ReleaseMatcher.cleanTitle(c.title))
             val a = if (artist.isBlank()) 0.5 else ReleaseMatcher.similarity(artist, c.artistCredit)
-            val len = if (duration != null && c.lengthSec != null) (1.0 - minOf(1.0, kotlin.math.abs(duration - c.lengthSec) / 30.0)) else 0.5
+            val cl = c.lengthSec // local copy: smart casts don't work across modules
+            val len = if (duration != null && cl != null) (1.0 - minOf(1.0, kotlin.math.abs(duration - cl) / 30.0)) else 0.5
             c to (t * 0.5 + a * 0.3 + len * 0.2)
         }.filter { it.second > 0.45 }.sortedByDescending { it.second }
             .map { (c, _) -> Suggestion(c.title, c.artistCredit, c.album, c.year) }.distinct().take(6)
