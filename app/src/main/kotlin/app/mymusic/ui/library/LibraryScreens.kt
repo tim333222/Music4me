@@ -2,6 +2,8 @@
 
 package app.mymusic.ui.library
 
+import kotlinx.coroutines.launch
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.foundation.combinedClickable
@@ -108,7 +110,7 @@ fun SectionScreen(section: Section, vm: LibraryViewModel, smart: SmartViewModel,
     when (section) {
         Section.HOME -> HomeScreen(smart, currentTrackId, open, onPlay)
         Section.SEARCH -> SearchScreen(smart, onBack = {}, open = open, onPlay = onPlay, asTab = true)
-        Section.LIBRARY -> LibraryHome(vm, open, onPlay)
+        Section.LIBRARY -> PullToSync(vm) { LibraryHome(vm, open, onPlay) }
     }
 }
 
@@ -143,6 +145,18 @@ private fun LibraryHome(vm: LibraryViewModel, open: (String) -> Unit, onPlay: Pl
             LibraryFilter.DOWNLOADED -> OfflinePanel(vm)
         }
     }
+}
+
+/** Pull down to fetch the newest data from your hub (like Spotify's refresh gesture). */
+@OptIn(androidx.compose.material3.ExperimentalMaterial3Api::class)
+@Composable
+private fun PullToSync(vm: LibraryViewModel, content: @Composable () -> Unit) {
+    var refreshing by remember { mutableStateOf(false) }
+    val scope = rememberCoroutineScope()
+    androidx.compose.material3.pulltorefresh.PullToRefreshBox(isRefreshing = refreshing, onRefresh = {
+        refreshing = true; vm.startSync()
+        scope.launch { kotlinx.coroutines.delay(2500); refreshing = false }
+    }) { content() }
 }
 
 /** Every song in your library, sortable. */

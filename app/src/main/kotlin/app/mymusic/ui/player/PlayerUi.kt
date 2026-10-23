@@ -1,5 +1,6 @@
 package app.mymusic.ui.player
 
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -69,6 +70,7 @@ private fun time(ms: Long): String { val s = ms / 1000; return "%d:%02d".format(
 
 @Composable
 fun MiniPlayer(vm: PlayerViewModel, onOpen: () -> Unit, modifier: Modifier = Modifier) {
+    val haptics = androidx.compose.ui.platform.LocalHapticFeedback.current
     val s by vm.state.collectAsStateWithLifecycle()
     if (!s.hasMedia) return
     Surface(color = MaterialTheme.colorScheme.surfaceContainerHigh, modifier = modifier.fillMaxWidth()) {
@@ -100,7 +102,7 @@ fun MiniPlayer(vm: PlayerViewModel, onOpen: () -> Unit, modifier: Modifier = Mod
                         color = if (s.error != null) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant,
                     )
                 }
-                IconButton(onClick = vm::togglePlay) { Icon(if (s.isPlaying) AppIcons.Pause else AppIcons.Play, if (s.isPlaying) "Pause" else "Abspielen") }
+                IconButton(onClick = { haptics.performHapticFeedback(androidx.compose.ui.hapticfeedback.HapticFeedbackType.ContextClick); vm.togglePlay() }) { Icon(if (s.isPlaying) AppIcons.Pause else AppIcons.Play, if (s.isPlaying) "Pause" else "Abspielen") }
                 IconButton(onClick = vm::next) { Icon(AppIcons.Next, "Nächster Titel") }
             }
         }
@@ -110,6 +112,7 @@ fun MiniPlayer(vm: PlayerViewModel, onOpen: () -> Unit, modifier: Modifier = Mod
 @Composable
 fun NowPlayingScreen(vm: PlayerViewModel, onClose: () -> Unit, onEditInfo: (String) -> Unit = {}, onTrackAction: (String, String) -> Unit = { _, _ -> },
                      onRadio: (String) -> Unit, onSaveFromTrack: (String, String) -> Unit) {
+    val haptics = androidx.compose.ui.platform.LocalHapticFeedback.current
     BackHandler(onBack = onClose)
     val s by vm.state.collectAsStateWithLifecycle()
     var panel by rememberSaveable { mutableStateOf("") } // "" | "queue" | "lyrics"
@@ -175,8 +178,16 @@ fun NowPlayingScreen(vm: PlayerViewModel, onClose: () -> Unit, onEditInfo: (Stri
                         ).joinToString(" · ")
                         if (sub.isNotEmpty()) Text(sub, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                     }
-                    if (s.mediaId != null && !isEpisode) IconButton(onClick = { vm.toggleFavorite() }) {
+                    if (s.mediaId != null && !isEpisode) IconButton(onClick = {
+                        haptics.performHapticFeedback(if (starred) androidx.compose.ui.hapticfeedback.HapticFeedbackType.ToggleOff else androidx.compose.ui.hapticfeedback.HapticFeedbackType.ToggleOn); vm.toggleFavorite()
+                    }) {
+                        // the heart pops briefly when you like a song
+                        var pop by remember { mutableStateOf(false) }
+                        LaunchedEffect(starred) { if (starred) { pop = true; delay(160); pop = false } }
+                        val scale by androidx.compose.animation.core.animateFloatAsState(if (pop) 1.35f else 1f,
+                            androidx.compose.animation.core.spring(dampingRatio = 0.35f, stiffness = 600f), label = "heart")
                         Icon(if (starred) AppIcons.Favorite else AppIcons.FavoriteBorder, if (starred) "Favorit entfernen" else "Als Favorit markieren",
+                            modifier = Modifier.graphicsLayer { scaleX = scale; scaleY = scale },
                             tint = if (starred) MaterialTheme.colorScheme.secondary else MaterialTheme.colorScheme.onSurface)
                     }
                     if (!isEpisode) IconButton(onClick = { panel = if (showLyrics) "" else "lyrics" }) {
@@ -312,6 +323,7 @@ private fun Progress(s: NowPlaying, vm: PlayerViewModel) {
 
 @Composable
 private fun Controls(s: NowPlaying, vm: PlayerViewModel) {
+    val haptics = androidx.compose.ui.platform.LocalHapticFeedback.current
     val active = MaterialTheme.colorScheme.primary
     val idle = MaterialTheme.colorScheme.onSurfaceVariant
     val isEpisode = s.mediaId?.startsWith("ep:") == true
@@ -319,14 +331,14 @@ private fun Controls(s: NowPlaying, vm: PlayerViewModel) {
     Column(horizontalAlignment = Alignment.CenterHorizontally) {
     // Teach the DJ: does this song fit? (learned per mix theme)
     if (!isEpisode && s.mediaId?.startsWith("ext:") != true) Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-        androidx.compose.material3.FilterChip(selected = rating < 0, onClick = { vm.rate(-1) }, label = { Text("🙁 passt nicht") })
-        androidx.compose.material3.FilterChip(selected = rating > 0, onClick = { vm.rate(1) }, label = { Text("😊 passt") })
+        androidx.compose.material3.FilterChip(selected = rating < 0, onClick = { haptics.performHapticFeedback(androidx.compose.ui.hapticfeedback.HapticFeedbackType.Confirm); vm.rate(-1) }, label = { Text("🙁 passt nicht") })
+        androidx.compose.material3.FilterChip(selected = rating > 0, onClick = { haptics.performHapticFeedback(androidx.compose.ui.hapticfeedback.HapticFeedbackType.Confirm); vm.rate(1) }, label = { Text("😊 passt") })
     }
     Row(Modifier.fillMaxWidth().padding(vertical = 8.dp), horizontalArrangement = Arrangement.SpaceEvenly, verticalAlignment = Alignment.CenterVertically) {
         if (isEpisode) IconButton(onClick = { vm.skipBy(-15_000) }) { Icon(AppIcons.Replay, "15 Sekunden zurück", tint = idle) }
         else IconButton(onClick = vm::toggleShuffle) { Icon(AppIcons.Shuffle, "Zufall", tint = if (s.shuffle) active else idle) }
         IconButton(onClick = vm::previous, modifier = Modifier.size(56.dp)) { Icon(AppIcons.Previous, "Vorheriger Titel", Modifier.size(34.dp)) }
-        FilledIconButton(onClick = vm::togglePlay, modifier = Modifier.size(76.dp)) {
+        FilledIconButton(onClick = { haptics.performHapticFeedback(androidx.compose.ui.hapticfeedback.HapticFeedbackType.ContextClick); vm.togglePlay() }, modifier = Modifier.size(76.dp)) {
             Icon(if (s.isPlaying) AppIcons.Pause else AppIcons.Play, if (s.isPlaying) "Pause" else "Abspielen", Modifier.size(42.dp))
         }
         IconButton(onClick = vm::next, modifier = Modifier.size(56.dp)) { Icon(AppIcons.Next, "Nächster Titel", Modifier.size(34.dp)) }
