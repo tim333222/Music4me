@@ -187,7 +187,7 @@ class NasImport(private val context: Context, private val container: AppContaine
                 val src = r.body.source()
                 if (src.request(MAX_BYTES + 1)) throw IOException("Datei zu groß")
                 tmp.outputStream().use { out -> out.write(src.readByteArray()) }
-                app.mymusic.core.sources.SourcePolicy.extension(r.header("Content-Type") ?: download)
+                SafePath.extension(r.header("Content-Type") ?: download)
             }
             progress("Wird auf dein NAS geladen …")
             val path = "Importiert/" + SafePath.importPath(t.artist, t.album, t.title, ext)

@@ -88,9 +88,6 @@ interface LibraryDao {
     @Query("SELECT * FROM track")
     suspend fun allTracks(): List<TrackEntity>
 
-    @Query("SELECT COUNT(*) FROM track WHERE missing = 0")
-    fun trackCount(): Flow<Int>
-
     @Query("SELECT * FROM track WHERE missing = 0 ORDER BY createdAtMs DESC")
     fun songsByAdded(): Flow<List<TrackEntity>>
     @Query("SELECT * FROM track WHERE missing = 0 ORDER BY title COLLATE NOCASE")
