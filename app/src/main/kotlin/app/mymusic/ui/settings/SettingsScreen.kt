@@ -87,6 +87,7 @@ fun SettingsScreen(onBack: () -> Unit, onEditServer: () -> Unit, onOpen: (String
     val hubStatus by vm.hubStatus.collectAsStateWithLifecycle()
     val hubPending by vm.hubPending.collectAsStateWithLifecycle()
     val hubUpload by vm.hubUpload.collectAsStateWithLifecycle()
+    val trackCount by vm.trackCount.collectAsStateWithLifecycle()
     var hubDialog by remember { mutableStateOf(false) }
     var expanded by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf(listOf<String>()) }
     val pickSongs = rememberLauncherForActivityResult(ActivityResultContracts.OpenMultipleDocuments()) { uris -> if (uris.isNotEmpty()) vm.importFiles(uris) }
@@ -236,9 +237,27 @@ fun SettingsScreen(onBack: () -> Unit, onEditServer: () -> Unit, onOpen: (String
             if (hub == null) item { Action("Zugangsdaten ändern", "Adresse, Benutzername oder Passwort", onClick = onEditServer) }
 
             /** A section that opens with a tap (keeps the settings short and easy to scan). */
-            fun section(name: String, content: () -> Unit) {
-                item(key = "h-$name") { Header(name, open = name in expanded) { expanded = if (name in expanded) expanded - name else expanded + name } }
+            fun section(name: String, about: String = "", content: () -> Unit) {
+                item(key = "h-$name") { Header(name, open = name in expanded, about = about) { expanded = if (name in expanded) expanded - name else expanded + name } }
                 if (name in expanded) content()
+            }
+            // ------------------------------------------------ status: everything important at a glance
+            item {
+                androidx.compose.material3.Surface(color = MaterialTheme.colorScheme.secondaryContainer, shape = MaterialTheme.shapes.large,
+                    modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp)) {
+                    Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                        Text(if (hub != null) "MyMusic Hub verbunden ✓" else "Kein Hub verbunden", style = MaterialTheme.typography.titleMedium,
+                            color = MaterialTheme.colorScheme.onSecondaryContainer)
+                        Text("$trackCount Titel in der Bibliothek" + (if (hubPending > 0) " · $hubPending Änderungen warten auf den Sync" else ""),
+                            style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSecondaryContainer)
+                        hubStatus?.let { Text(it, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSecondaryContainer) }
+                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.padding(top = 6.dp)) {
+                            if (hub != null) androidx.compose.material3.Button(onClick = { vm.hubSyncNow() }) { Text("Jetzt synchronisieren") }
+                            else androidx.compose.material3.Button(onClick = { hubDialog = true }) { Text("Hub verbinden") }
+                            androidx.compose.material3.OutlinedButton(onClick = { onOpen("check") }) { Text("Bibliothek prüfen") }
+                        }
+                    }
+                }
             }
             // ------------------------------------------------ home sync
             item { Header("Heim-Sync (NAS)") }
@@ -258,7 +277,7 @@ fun SettingsScreen(onBack: () -> Unit, onEditServer: () -> Unit, onOpen: (String
             }
 
             // ------------------------------------------------ library
-            section("Bibliothek") {
+            section("Bibliothek", "Aktualisieren, Sammlung prüfen (MusicBrainz), Wochen-Playlists, Künstler") {
             item {
                 Action("Jetzt aktualisieren", lastSync?.let { "Zuletzt: ${date(it.lastSyncAtMs)} · ${it.tracks} Titel · ${it.artists} Künstler" } ?: "Noch nie synchronisiert", onClick = { vm.syncNow() })
             }
@@ -284,7 +303,7 @@ fun SettingsScreen(onBack: () -> Unit, onEditServer: () -> Unit, onOpen: (String
 
             // ------------------------------------------------ playback
             }
-            section("Wiedergabe") {
+            section("Wiedergabe", "Lückenlose Wiedergabe, Wiedergabe-Optionen") {
             if (hub == null) item {
                 Action("Streaming-Qualität im WLAN", qualityLabel(prefs.streamQualityWifi)) {
                     choice = ChoiceDialog("Streaming-Qualität im WLAN", prefs.streamQualityWifi, qualities, hint = transcodeHint) { v -> vm.update { it.copy(streamQualityWifi = v) } }
@@ -300,7 +319,7 @@ fun SettingsScreen(onBack: () -> Unit, onEditServer: () -> Unit, onOpen: (String
 
             // ------------------------------------------------ downloads
             }
-            section("Offline & Downloads") {
+            section("Offline & Downloads", "Offline-Musik verwalten, nur im WLAN laden") {
             item { Info("Auf dem Gerät", "${downloads.completed} Titel · ${bytes(downloads.bytesOnDevice)}" + if (downloads.pending > 0) " · ${downloads.pending} werden geladen" else "") }
             item { Action("Offline-Bibliothek verwalten", "Was auf dem Gerät ist, Regeln, Speicher freigeben") { onOpen("offline") } }
             item { Toggle("Nur über WLAN laden", "Schont dein Datenvolumen", wifiOnly) { vm.setWifiOnly(it) } }
@@ -313,7 +332,7 @@ fun SettingsScreen(onBack: () -> Unit, onEditServer: () -> Unit, onOpen: (String
 
             // ------------------------------------------------ appearance
             }
-            section("Darstellung") {
+            section("Darstellung", "Hell/Dunkel, Farben vom Hintergrundbild, Songtexte, Erklärungen") {
             item {
                 val label = when (prefs.themeMode) { "light" -> "Hell"; "dark" -> "Dunkel"; else -> "Wie das System" }
                 Action("Design", label) {
@@ -336,7 +355,7 @@ fun SettingsScreen(onBack: () -> Unit, onEditServer: () -> Unit, onOpen: (String
 
             // ------------------------------------------------ AI DJ
             }
-            section("KI-DJ") {
+            section("KI-DJ", "KI auf dem Handy: herunterladen, testen, ein- und ausschalten") {
             item {
                 val st = modelState
                 Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
@@ -391,7 +410,7 @@ fun SettingsScreen(onBack: () -> Unit, onEditServer: () -> Unit, onOpen: (String
 
             // ------------------------------------------------ intelligence & privacy
             }
-            section("Intelligenz & Privatsphäre") {
+            section("Intelligenz & Privatsphäre", "Was der DJ gelernt hat, Hörverlauf, Zwischenspeicher") {
             item { Info("Alles bleibt auf deinem Gerät", "Empfehlungen, DJ und Suche laufen offline. Einzige Ausnahme, abschaltbar: Songtext-Anfragen an LRCLIB (nur Künstler, Titel, Album, Länge). Keine Werbung, kein Tracking.") }
             item {
                 Info("Was der DJ von dir gelernt hat", "$feedbackCount Bewertungen (😊/🙁 im Player) · dazu dein Hörverlauf: was du wann hörst, komplett hörst oder überspringst. Alles bleibt auf dem Gerät.")
@@ -411,7 +430,7 @@ fun SettingsScreen(onBack: () -> Unit, onEditServer: () -> Unit, onOpen: (String
 
             // ------------------------------------------------ backup
             }
-            section("Datensicherung") {
+            section("Datensicherung", "Sichern, wiederherstellen, automatische Sicherung") {
             item {
                 Info("Was gesichert wird", "Hörverlauf, Künstler-Korrekturen, Offline-Auswahl, Podcast-Abos mit Hörfortschritt und alle Einstellungen – ohne Passwort. " +
                     (if (prefs.lastBackupAtMs > 0) "Letzte Sicherung: ${date(prefs.lastBackupAtMs)}." else "Noch keine Sicherung.") +
@@ -433,14 +452,14 @@ fun SettingsScreen(onBack: () -> Unit, onEditServer: () -> Unit, onOpen: (String
 
             // ------------------------------------------------ about
             }
-            section("Über MyMusic") {
+            section("Über MyMusic", "Version, Absturzbericht, Lizenzen") {
             item { Info("Version", "${vm.version} · Kotlin · Jetpack Compose · Media3") }
             if (crash != null) item { Action("Letzten Absturzbericht anzeigen", "Zum Kopieren und Weiterleiten") { showCrash = true } }
             item { Action("Open-Source-Lizenzen", null) { showLicenses = true } }
 
             // ------------------------------------------------ danger zone
             }
-            section("Gefahrenzone") {
+            section("Gefahrenzone", "Alles auf diesem Gerät löschen") {
             item {
                 Danger("Server entfernen & alle Daten löschen", "Zugangsdaten, Bibliothek, Hörverlauf, Offline-Musik") {
                     confirm = ConfirmDialog(
@@ -465,7 +484,7 @@ private class TextDialog(val title: String, val initial: String, val hint: Strin
 private class ConfirmDialog(val title: String, val text: String, val action: String, val onConfirm: () -> Unit)
 
 @Composable
-private fun Header(text: String, open: Boolean? = null, onClick: (() -> Unit)? = null) {
+private fun Header(text: String, open: Boolean? = null, about: String = "", onClick: (() -> Unit)? = null) {
     Column(if (onClick != null) Modifier.fillMaxWidth().clickable(onClick = onClick) else Modifier) {
         HorizontalDivider(Modifier.padding(top = 12.dp), color = MaterialTheme.colorScheme.outlineVariant)
         Row(Modifier.fillMaxWidth().padding(start = 16.dp, end = 16.dp, top = 14.dp, bottom = 8.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -473,6 +492,8 @@ private fun Header(text: String, open: Boolean? = null, onClick: (() -> Unit)? =
                 color = MaterialTheme.colorScheme.primary, modifier = Modifier.weight(1f))
             if (open != null) Text(if (open) "▲" else "▼", color = MaterialTheme.colorScheme.onSurfaceVariant)
         }
+        if (open == false && about.isNotEmpty()) Text(about, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
+            modifier = Modifier.padding(start = 16.dp, end = 16.dp, bottom = 6.dp))
     }
 }
 

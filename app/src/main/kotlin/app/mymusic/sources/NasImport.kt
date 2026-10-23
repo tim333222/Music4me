@@ -62,6 +62,7 @@ class NasImport(private val context: Context, private val container: AppContaine
         val t = container.sources.resolve(track)
         val download = t.downloadUrl ?: throw IOException("Diese Quelle bietet den Titel nicht zum Download an")
         if (!t.license.allowsPersonalCopy) throw IOException("Die Lizenz erlaubt keine Kopie in deine Bibliothek")
+        if (container.hub != null) return@withContext importToHub(t, download, progress) // NAS only: through the MyMusic Hub
         val dav = container.settings.webDav.first() ?: throw IOException("Bitte zuerst den Musik-Ordner auf dem NAS (WebDAV) einrichten")
         requireSafeUrl(dav.url)
         requireSafeUrl(download)
@@ -174,6 +175,27 @@ class NasImport(private val context: Context, private val container: AppContaine
 
     /** Asks Navidrome to scan the music folder again (needs an admin account; silently skipped otherwise). */
     suspend fun rescan() = withContext(Dispatchers.IO) { container.config()?.let { c -> runCatching { container.client(c).call("startScan") } } }
+
+    /** Downloads the (licence-checked) file and puts it on the hub under "Importiert/Artist/Album/Title.ext". */
+    private suspend fun importToHub(t: app.mymusic.sources.ExternalTrack, download: String, progress: (String) -> Unit): String {
+        requireSafeUrl(download)
+        val tmp = File.createTempFile("import", ".bin", context.cacheDir)
+        try {
+            progress("Wird geladen …")
+            val ext = SubsonicClient.defaultHttp.newCall(Request.Builder().url(download).build()).execute().use { r ->
+                if (!r.isSuccessful) throw IOException("Download fehlgeschlagen (HTTP ${r.code})")
+                val src = r.body.source()
+                if (src.request(MAX_BYTES + 1)) throw IOException("Datei zu groß")
+                tmp.outputStream().use { out -> out.write(src.readByteArray()) }
+                app.mymusic.core.sources.SourcePolicy.extension(r.header("Content-Type") ?: download)
+            }
+            progress("Wird auf dein NAS geladen …")
+            val path = "Importiert/" + SafePath.importPath(t.artist, t.album, t.title, ext)
+            if (!container.hubSync.uploadFile(path, tmp)) throw IOException("Der Hub hat die Datei nicht angenommen")
+            app.mymusic.sync.HubSyncWorker.kickLater(context)
+            return "Auf deinem NAS gespeichert ✓ – erscheint in etwa einer Minute in der Bibliothek"
+        } finally { tmp.delete() }
+    }
 
     companion object { private const val MAX_BYTES = 300L * 1024 * 1024 }
 }

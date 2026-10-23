@@ -155,6 +155,8 @@ class SettingsViewModel(private val app: Application) : AndroidViewModel(app) {
         container.hubSync.test(h)
     }
 
+    val trackCount: StateFlow<Int> = container.db.library().trackCount().stateIn(viewModelScope, SharingStarted.Eagerly, 0)
+
     fun hubSyncNow() = work("Synchronisiere mit dem Hub …") {
         try { container.hubSync.syncNow() } catch (e: Exception) { "Sync fehlgeschlagen: ${e.message ?: e.javaClass.simpleName}" }
     }

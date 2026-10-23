@@ -390,6 +390,16 @@ class HubSync(private val context: Context, private val container: AppContainer)
         "$ok Songs auf dein NAS geladen" + (if (skipped > 0) ", $skipped übersprungen" else "") + " – sie erscheinen in etwa einer Minute in der Bibliothek."
     }
 
+    /** Uploads one file to the hub's music folder. */
+    suspend fun uploadFile(relativePath: String, file: java.io.File): Boolean = withContext(Dispatchers.IO) {
+        val h = container.settings.hub.first() ?: return@withContext false
+        put(h, URLEncoder.encode(relativePath, "UTF-8").replace("+", "%20"), object : RequestBody() {
+            override fun contentType() = "application/octet-stream".toMediaType()
+            override fun contentLength() = file.length()
+            override fun writeTo(sink: BufferedSink) { file.inputStream().use { i -> val b = ByteArray(64 * 1024); while (true) { val n = i.read(b); if (n < 0) break; sink.write(b, 0, n) } } }
+        })
+    }
+
     private fun put(h: ServerSettings.Hub, encodedPath: String, body: RequestBody): Boolean =
         http.newCall(req(h, "/api/v1/files/content?path=$encodedPath").put(body).build()).execute().use { up ->
             if (up.code == 401) throw IOException("Kopplungsschlüssel stimmt nicht")
