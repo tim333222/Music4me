@@ -258,10 +258,17 @@ class SmartViewModel(app: Application) : AndroidViewModel(app) {
         viewModelScope.launch {
             try {
                 val b = brain.get()
-                val r = withContext(Dispatchers.Default) {
-                    app.mymusic.core.recommend.AssistedIntentInterpreter(b.library.parser, b.catalog, b.library.resolution.artists.values, provider, b.taste) {
-                        app.mymusic.core.recommend.AiConsent(true, provider.displayName)
-                    }.interpret(text, context)
+                // Never wait forever: after 90 s the quick mix simply stays.
+                val r = kotlinx.coroutines.withTimeoutOrNull(90_000) {
+                    withContext(Dispatchers.Default) {
+                        app.mymusic.core.recommend.AssistedIntentInterpreter(b.library.parser, b.catalog, b.library.resolution.artists.values, provider, b.taste) {
+                            app.mymusic.core.recommend.AiConsent(true, provider.displayName)
+                        }.interpret(text, context)
+                    }
+                }
+                if (r == null) {
+                    if (mix.value?.playlist?.spec?.title == quickTitle) mix.value = mix.value?.let { it.copy(understood = it.understood.filterNot { n -> n.startsWith("KI verfeinert") }) }
+                    return@launch
                 }
                 val still = mix.value?.playlist?.spec?.title == quickTitle
                 val rs = r.spec

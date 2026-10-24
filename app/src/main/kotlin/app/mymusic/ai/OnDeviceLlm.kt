@@ -58,41 +58,36 @@ class OnDeviceLlm(private val model: File, private val scope: CoroutineScope, pr
         }
     }
 
+    /**
+     * The model only translates your wish into a few keywords (mood, style, years …) — your library is already known
+     * to the DJ, which picks the songs instantly. A tiny request and a short answer keep this fast on a phone CPU;
+     * a wish understood once is answered from memory.
+     */
     override fun draftSpec(envelope: AiRequestEnvelope): AiSpecDraft {
-        // The model on the phone has a limited window (~4000 tokens): a compact request with a fixed budget, and if it's
-        // still too long, a second, minimal try instead of giving up.
-        val text = try {
-            ask(compactMessage(envelope, MAX_CHARS))
-        } catch (e: Exception) {
-            if (e.message?.contains("too long", ignoreCase = true) == true || e.message?.contains("INVALID_ARGUMENT") == true)
-                ask(compactMessage(envelope.copy(artistHints = emptyList()), MAX_CHARS / 3))
-            else throw e
-        }
+        val key = app.mymusic.core.text.TextNormalizer.matchKey(envelope.requestText)
+        cached(key)?.let { return LlmProvider.parseDraft(it) }
+        val text = ask(tinyMessage(envelope))
+        remember(key, text)
         return LlmProvider.parseDraft(text)
     }
 
-    /** Request text within [maxChars]: artists that match the wish first, then the most present ones. */
-    private fun compactMessage(e: AiRequestEnvelope, maxChars: Int): String {
-        val wishKeys = e.requestText.lowercase().split(Regex("[^\\p{L}\\p{N}]+")).filter { it.length >= 3 }
-            .map { app.mymusic.core.text.TextNormalizer.matchKey(it) }
-        val (matching, others) = e.artistHints.partition { h -> val k = app.mymusic.core.text.TextNormalizer.matchKey(h); wishKeys.any { k.contains(it) } }
-        val head = buildString {
-            appendLine("Heute: ${e.today}")
-            appendLine("Bibliothek: ${e.librarySummary.take(maxChars / 4)}")
-            e.currentTrack?.let { appendLine("Gerade läuft: $it") }
-            if (e.mentionedArtists.isNotEmpty()) appendLine("Genannte Künstler: ${e.mentionedArtists.joinToString()}")
-            if (e.learned.isNotEmpty()) appendLine("Gelernt aus Bewertungen (beachten!): ${e.learned.joinToString("; ").take(maxChars / 6)}")
-        }
-        val tail = "\nWunsch: ${e.requestText}\nAntworte nur mit dem JSON-Objekt. /no_think"
-        val budget = maxChars - SYSTEM_LOCAL.length - head.length - tail.length
-        val artists = StringBuilder()
-        for (h in matching + others) {
-            if (artists.length + h.length + 2 > budget) break
-            if (artists.isNotEmpty()) artists.append("; ")
-            artists.append(h)
-        }
-        return head + (if (artists.isNotEmpty()) "Künstler (Genre, Sprache, Jahre): $artists" else "") + tail
+    private fun tinyMessage(e: AiRequestEnvelope): String = buildString {
+        e.librarySummary.lines().firstOrNull { it.contains("Genre", ignoreCase = true) }?.let { appendLine(it.take(280)) }
+        if (e.mentionedArtists.isNotEmpty()) appendLine("Genannte Künstler: ${e.mentionedArtists.joinToString().take(160)}")
+        if (e.learned.isNotEmpty()) appendLine("Gelernt: ${e.learned.take(3).joinToString("; ").take(200)}")
+        append("Wunsch: ${e.requestText.take(200)}\nNur das JSON. /no_think")
     }
+
+    // ---- memory of understood wishes (survives restarts, newest 150)
+    private fun cached(key: String): String? = runCatching { org.json.JSONObject(prefs.getString("answers", "{}")!!).optString(key).ifEmpty { null } }.getOrNull()
+    private fun remember(key: String, text: String) {
+        if (key.isEmpty() || !text.contains('{')) return
+        val o = runCatching { org.json.JSONObject(prefs.getString("answers", "{}")!!) }.getOrDefault(org.json.JSONObject())
+        o.put(key, text)
+        while (o.length() > 150) o.remove(o.keys().next())
+        prefs.edit().putString("answers", o.toString()).apply()
+    }
+
 
     /** One question, one answer — a fresh conversation each time, so requests never influence each other. */
     fun ask(user: String): String = try {
@@ -107,8 +102,8 @@ class OnDeviceLlm(private val model: File, private val scope: CoroutineScope, pr
 
     private fun newConversation() = engine().createConversation(
         ConversationConfig(
-            systemInstruction = Contents.of(SYSTEM_LOCAL),
-            maxOutputToken = 320,
+            systemInstruction = Contents.of(SYSTEM_TINY),
+            maxOutputToken = 160,
             thinkingConfig = ThinkingConfig(false),
             prefillPrefaceOnInit = true,
         )
@@ -141,8 +136,15 @@ class OnDeviceLlm(private val model: File, private val scope: CoroutineScope, pr
     val backend: String get() = backendName
 
     companion object {
-        /** ~3 characters per token: stays well inside the model's window together with the answer. */
-        private const val MAX_CHARS = 4800
+
+        /** Very short instructions: the model only translates the wish (the DJ knows your library). */
+        val SYSTEM_TINY = """
+            Du übersetzt Musikwünsche in ein JSON-Objekt für einen DJ. Antworte nur mit JSON.
+            Felder (nur die nötigen): title, energy (HIGH|LOW), curve (ASCENDING|DESCENDING|STEADY), yearFrom, yearTo,
+            durationMinutes, familiarity (0..1), variety (0..1), genres {"genre":1.0} nur bei ausdrücklich genanntem Stil,
+            preferGenres [] für Stimmungen, keywords [], explanation (ein kurzer deutscher Satz).
+            Beispiel – Wunsch "Fokus beim Lernen": {"title":"Fokus","energy":"LOW","curve":"STEADY","preferGenres":["lofi","ambient"],"explanation":"Ruhig und gleichmäßig zum Konzentrieren."}
+        """.trimIndent()
 
         /** Short instructions with one example — small models follow these much more reliably. */
         val SYSTEM_LOCAL = """
