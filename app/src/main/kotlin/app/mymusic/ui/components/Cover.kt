@@ -33,19 +33,21 @@ fun Cover(coverArt: String?, modifier: Modifier = Modifier, size: Int = 300, sha
     val placeholder = @Composable { GeneratedCover(title) }
     Box(modifier.clip(shape)) {
         if (coverArt == null) { placeholder(); return@Box }
-        val request = remember(coverArt, size) {
+        val hubUrl = container.hub?.url
+        val request = remember(coverArt, size, hubUrl) {
             // Either a server cover ID or a direct URL (e.g. a MusicBrainz cover chosen by the user).
             val isUrl = coverArt.startsWith("https://") || coverArt.startsWith("http://")
-            val key = if (isUrl) "url-$coverArt" else "cover-$coverArt-$size"
-            ImageRequest.Builder(context)
-                .data(if (isUrl) coverArt else container.resolve(AppContainer.coverUri(coverArt, size)))
+            val key = if (isUrl) "url-$coverArt" else "hub2-$coverArt-$size"
+            val data = if (isUrl) coverArt else container.resolve(AppContainer.coverUri(coverArt, size))
+            if (data == null) null else ImageRequest.Builder(context)
+                .data(data)
                 .memoryCacheKey(key)
                 .diskCacheKey(key)
                 .crossfade(true)
                 .build()
         }
         placeholder()
-        AsyncImage(model = request, contentDescription = null, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize())
+        if (request != null) AsyncImage(model = request, contentDescription = null, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize())
     }
 }
 

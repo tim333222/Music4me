@@ -118,6 +118,9 @@ class PlaybackService : MediaLibraryService() {
         // Play from the notification, lock screen or headphones always works — also after an error or at the end.
         val sessionPlayer = object : androidx.media3.common.ForwardingPlayer(player) {
             override fun play() {
+                // A watch, headphones or the car say "play" but nothing is loaded (e.g. after Android closed the app):
+                // continue the last queue exactly where it stopped.
+                if (mediaItemCount == 0) { main.launch { if (restoreQueue(player)) player.play() }; return }
                 when (playbackState) {
                     androidx.media3.common.Player.STATE_IDLE -> prepare()
                     androidx.media3.common.Player.STATE_ENDED -> seekToDefaultPosition()
@@ -197,7 +200,46 @@ class PlaybackService : MediaLibraryService() {
         super.onDestroy()
     }
 
+    /** Loads the last queue (songs and episodes, position, shuffle, repeat). False if there is nothing to continue. */
+    private suspend fun restoreQueue(player: ExoPlayer): Boolean {
+        val saved = withContext(Dispatchers.IO) { queueStore?.read() } ?: return false
+        val items = (application as MyMusicApp).container.podcasts.mediaItemsFor(saved.ids)
+        if (items.isEmpty() || player.mediaItemCount > 0) return player.mediaItemCount > 0
+        val currentId = saved.ids.getOrNull(saved.index)
+        val index = items.indexOfFirst { it.mediaId == currentId }.coerceAtLeast(0)
+        player.setMediaItems(items, index, if (items.getOrNull(index)?.mediaId == currentId) saved.positionMs else 0L)
+        player.shuffleModeEnabled = saved.shuffle
+        player.repeatMode = saved.repeatMode
+        player.prepare()
+        return true
+    }
+
     private inner class LibraryCallback : MediaLibrarySession.Callback {
+        /**
+         * Buttons from outside — smartwatch (Mi Fitness, Wear OS), Bluetooth headphones, car, keyboard: handled here
+         * directly, so play, pause, next and previous always reach the player, whatever sends them.
+         * The headset button keeps Media3's own handling (double press = next).
+         */
+        override fun onMediaButtonEvent(session: MediaSession, controllerInfo: MediaSession.ControllerInfo, intent: Intent): Boolean {
+            val event = if (android.os.Build.VERSION.SDK_INT >= 33) intent.getParcelableExtra(Intent.EXTRA_KEY_EVENT, android.view.KeyEvent::class.java)
+                else @Suppress("DEPRECATION") intent.getParcelableExtra(Intent.EXTRA_KEY_EVENT)
+            event ?: return false
+            val handled = event.keyCode in setOf(android.view.KeyEvent.KEYCODE_MEDIA_PLAY, android.view.KeyEvent.KEYCODE_MEDIA_PAUSE,
+                android.view.KeyEvent.KEYCODE_MEDIA_PLAY_PAUSE, android.view.KeyEvent.KEYCODE_MEDIA_NEXT, android.view.KeyEvent.KEYCODE_MEDIA_PREVIOUS,
+                android.view.KeyEvent.KEYCODE_MEDIA_STOP)
+            if (!handled) return false
+            if (event.action != android.view.KeyEvent.ACTION_DOWN || event.repeatCount > 0) return true // one press = one action
+            val p = session.player
+            when (event.keyCode) {
+                android.view.KeyEvent.KEYCODE_MEDIA_PLAY -> p.play()
+                android.view.KeyEvent.KEYCODE_MEDIA_PAUSE, android.view.KeyEvent.KEYCODE_MEDIA_STOP -> p.pause()
+                android.view.KeyEvent.KEYCODE_MEDIA_PLAY_PAUSE -> if (p.playWhenReady && p.playbackState != androidx.media3.common.Player.STATE_ENDED) p.pause() else p.play()
+                android.view.KeyEvent.KEYCODE_MEDIA_NEXT -> p.seekToNext()
+                android.view.KeyEvent.KEYCODE_MEDIA_PREVIOUS -> p.seekToPrevious()
+            }
+            return true
+        }
+
         private val auto get() = autoLibrary!!
 
         override fun onGetLibraryRoot(

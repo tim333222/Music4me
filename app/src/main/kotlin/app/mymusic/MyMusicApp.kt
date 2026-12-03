@@ -1,5 +1,6 @@
 package app.mymusic
 
+import kotlinx.coroutines.flow.first
 import android.app.Application
 import coil3.ImageLoader
 import coil3.PlatformContext
@@ -126,7 +127,8 @@ class AppContainer(private val context: Context) {
      * at load time, so the auth token never leaves the app (e.g. to lock screen, Bluetooth or car controllers).
      */
     /** The hub, once set up: the app's only music server. */
-    @Volatile var hub: app.mymusic.data.settings.ServerSettings.Hub? = null
+    @Volatile var hub: app.mymusic.data.settings.ServerSettings.Hub? =
+        runCatching { kotlinx.coroutines.runBlocking(Dispatchers.IO) { settings.hub.first() } }.getOrNull()?.takeIf { it.key.isNotBlank() }
         private set
     /** Song ID → file path on the hub (for streaming). */
     private val trackPaths = java.util.concurrent.ConcurrentHashMap<String, String>()

@@ -59,7 +59,8 @@ interface LibraryDao {
     @Query("SELECT COUNT(*) FROM track WHERE missing = 0")
     fun trackCount(): Flow<Int>
 
-    @Query("SELECT coverArt FROM track WHERE id = :id")
+    @Query("""SELECT COALESCE((SELECT c.coverUrl FROM album_check c WHERE c.albumId = t.albumId AND c.useMbCover = 1 AND c.coverUrl IS NOT NULL),
+              t.coverArt, a.coverArt) FROM track t LEFT JOIN album a ON a.id = t.albumId WHERE t.id = :id""")
     suspend fun coverArtFor(id: String): String?
 
     /** "Lieblingssongs": everything you hearted. */

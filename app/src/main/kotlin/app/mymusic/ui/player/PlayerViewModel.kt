@@ -352,6 +352,7 @@ class PlayerViewModel(app: Application) : AndroidViewModel(app) {
         uri == null -> null
         uri.scheme == "https" || uri.scheme == "http" -> uri.toString() // podcast artwork
         uri.authority == app.mymusic.AppContainer.COVER_AUTHORITY && uri.lastPathSegment == "url" -> uri.getQueryParameter("u")
+        uri.lastPathSegment?.startsWith("t-") == true -> null // song without artwork: the app looks it up itself
         uri.scheme == app.mymusic.AppContainer.SCHEME || uri.authority == app.mymusic.AppContainer.COVER_AUTHORITY -> uri.lastPathSegment
         else -> null
     }

@@ -19,7 +19,7 @@ object CoverColors {
     suspend fun accent(context: Context, coverArt: String): Color? = withContext(Dispatchers.IO) {
         val container = (context.applicationContext as MyMusicApp).container
         val url = container.resolve(AppContainer.coverUri(coverArt, 128)) ?: return@withContext null
-        val key = "cover-$coverArt-128"
+        val key = "hub2-cover-$coverArt-128"
         val request = ImageRequest.Builder(context).data(url).memoryCacheKey(key).diskCacheKey(key).allowHardware(false).build()
         val result = SingletonImageLoader.get(context).execute(request) as? SuccessResult ?: return@withContext null
         vivid(result.image.toBitmap())

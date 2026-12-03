@@ -1,5 +1,13 @@
 package app.mymusic.ui.player
 
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.foundation.interaction.collectIsPressedAsState
+import androidx.compose.foundation.basicMarquee
+import androidx.compose.ui.unit.sp
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.shadow
+import androidx.compose.ui.draw.blur
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
@@ -35,7 +43,6 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import app.mymusic.core.lyrics.LyricsTimeline
 import kotlinx.coroutines.delay
-import androidx.compose.material3.FilledIconButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearProgressIndicator
@@ -73,13 +80,9 @@ fun MiniPlayer(vm: PlayerViewModel, onOpen: () -> Unit, modifier: Modifier = Mod
     val haptics = androidx.compose.ui.platform.LocalHapticFeedback.current
     val s by vm.state.collectAsStateWithLifecycle()
     if (!s.hasMedia) return
-    Surface(color = MaterialTheme.colorScheme.surfaceContainerHigh, modifier = modifier.fillMaxWidth()) {
+    Surface(color = MaterialTheme.colorScheme.surfaceContainerHigh, shape = androidx.compose.foundation.shape.RoundedCornerShape(16.dp),
+        shadowElevation = 10.dp, modifier = modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 6.dp)) {
         Column {
-            LinearProgressIndicator(
-                progress = { if (s.durationMs > 0) (s.positionMs.toFloat() / s.durationMs).coerceIn(0f, 1f) else 0f },
-                modifier = Modifier.fillMaxWidth().height(2.dp),
-                trackColor = MaterialTheme.colorScheme.surfaceContainerHighest,
-            )
             var drag by remember { mutableStateOf(0f) }
             Row(
                 Modifier.fillMaxWidth()
@@ -94,9 +97,9 @@ fun MiniPlayer(vm: PlayerViewModel, onOpen: () -> Unit, modifier: Modifier = Mod
                     .clickable(onClick = onOpen).padding(horizontal = 10.dp, vertical = 8.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                Cover(s.coverArt, Modifier.size(46.dp), size = 128)
+                Cover(s.coverArt, Modifier.size(44.dp), size = 128, shape = androidx.compose.foundation.shape.RoundedCornerShape(8.dp), title = s.album ?: s.title)
                 Column(Modifier.weight(1f).padding(horizontal = 12.dp)) {
-                    Text(s.title ?: "", style = MaterialTheme.typography.titleMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    Text(s.title ?: "", style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.SemiBold), maxLines = 1, overflow = TextOverflow.Ellipsis)
                     Text(
                         s.error ?: s.artist ?: "", style = MaterialTheme.typography.bodySmall, maxLines = 1, overflow = TextOverflow.Ellipsis,
                         color = if (s.error != null) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant,
@@ -105,6 +108,13 @@ fun MiniPlayer(vm: PlayerViewModel, onOpen: () -> Unit, modifier: Modifier = Mod
                 IconButton(onClick = { haptics.performHapticFeedback(androidx.compose.ui.hapticfeedback.HapticFeedbackType.ContextClick); vm.togglePlay() }) { Icon(if (s.isPlaying) AppIcons.Pause else AppIcons.Play, if (s.isPlaying) "Pause" else "Abspielen") }
                 IconButton(onClick = vm::next) { Icon(AppIcons.Next, "Nächster Titel") }
             }
+            // a hair-thin progress line along the bottom edge
+            LinearProgressIndicator(
+                progress = { if (s.durationMs > 0) (s.positionMs.toFloat() / s.durationMs).coerceIn(0f, 1f) else 0f },
+                modifier = Modifier.fillMaxWidth().padding(horizontal = 14.dp).height(2.dp).clip(androidx.compose.foundation.shape.CircleShape),
+                trackColor = MaterialTheme.colorScheme.surfaceContainerHighest, drawStopIndicator = {},
+            )
+            Spacer(Modifier.height(4.dp))
         }
     }
 }
@@ -112,6 +122,22 @@ fun MiniPlayer(vm: PlayerViewModel, onOpen: () -> Unit, modifier: Modifier = Mod
 @Composable
 fun NowPlayingScreen(vm: PlayerViewModel, onClose: () -> Unit, onEditInfo: (String) -> Unit = {}, onTrackAction: (String, String) -> Unit = { _, _ -> },
                      onRadio: (String) -> Unit, onSaveFromTrack: (String, String) -> Unit) {
+    // Like Apple Music: the player is always dark, with white type — the colour comes from the cover.
+    val scheme = androidx.compose.material3.darkColorScheme().copy(
+        primary = androidx.compose.ui.graphics.Color.White, onPrimary = androidx.compose.ui.graphics.Color.Black, secondary = androidx.compose.ui.graphics.Color(0xFFFF375F), onSurface = androidx.compose.ui.graphics.Color.White, onBackground = androidx.compose.ui.graphics.Color.White,
+        onSurfaceVariant = androidx.compose.ui.graphics.Color.White.copy(alpha = 0.62f), primaryContainer = androidx.compose.ui.graphics.Color.White.copy(alpha = 0.16f), onPrimaryContainer = androidx.compose.ui.graphics.Color.White,
+        secondaryContainer = androidx.compose.ui.graphics.Color.White.copy(alpha = 0.16f), onSecondaryContainer = androidx.compose.ui.graphics.Color.White, background = androidx.compose.ui.graphics.Color.Black,
+    )
+    MaterialTheme(colorScheme = scheme, typography = MaterialTheme.typography, shapes = MaterialTheme.shapes) {
+        androidx.compose.runtime.CompositionLocalProvider(androidx.compose.material3.LocalContentColor provides androidx.compose.ui.graphics.Color.White) {
+            NowPlayingBody(vm, onClose, onEditInfo, onTrackAction, onRadio, onSaveFromTrack)
+        }
+    }
+}
+
+@Composable
+private fun NowPlayingBody(vm: PlayerViewModel, onClose: () -> Unit, onEditInfo: (String) -> Unit, onTrackAction: (String, String) -> Unit,
+                           onRadio: (String) -> Unit, onSaveFromTrack: (String, String) -> Unit) {
     val haptics = androidx.compose.ui.platform.LocalHapticFeedback.current
     BackHandler(onBack = onClose)
     val s by vm.state.collectAsStateWithLifecycle()
@@ -159,7 +185,12 @@ fun NowPlayingScreen(vm: PlayerViewModel, onClose: () -> Unit, onEditInfo: (Stri
             confirmButton = { TextButton(onClick = { sleepDialog = false }) { Text("Schließen") } },
         )
     }
-    Box(Modifier.fillMaxSize().background(Brush.verticalGradient(listOf(animatedTint, bg, bg)))) {
+    Box(Modifier.fillMaxSize().background(androidx.compose.ui.graphics.Color.Black)) {
+        // The cover, enlarged and softly blurred, fills the background (Android 12+; older devices get the colour gradient).
+        Cover(s.coverArt, Modifier.fillMaxSize().graphicsLayer { alpha = 0.85f; scaleX = 1.3f; scaleY = 1.3f }.blur(90.dp),
+            size = 128, shape = androidx.compose.ui.graphics.RectangleShape, title = s.album ?: s.title)
+        Box(Modifier.fillMaxSize().background(Brush.verticalGradient(listOf(
+            animatedTint.copy(alpha = 0.55f), androidx.compose.ui.graphics.Color.Black.copy(alpha = 0.45f), androidx.compose.ui.graphics.Color.Black.copy(alpha = 0.78f)))))
         BoxWithConstraints(Modifier.fillMaxSize().statusBarsPadding().navigationBarsPadding()) {
             val wide = maxWidth > 720.dp && maxWidth > maxHeight
             val avail = maxHeight - 56.dp
@@ -167,7 +198,10 @@ fun NowPlayingScreen(vm: PlayerViewModel, onClose: () -> Unit, onEditInfo: (Stri
             val stackedCover = minOf(maxWidth - 40.dp, avail - 260.dp, 460.dp)
             val sideCover = minOf(maxWidth * 0.40f, avail - 200.dp).coerceAtLeast(84.dp)
             Column(Modifier.fillMaxSize()) {
-                Row(Modifier.fillMaxWidth().height(56.dp).padding(horizontal = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+                Box(Modifier.fillMaxWidth().padding(top = 6.dp), contentAlignment = Alignment.Center) {
+                    Box(Modifier.size(width = 38.dp, height = 5.dp).background(androidx.compose.ui.graphics.Color.White.copy(alpha = 0.35f), androidx.compose.foundation.shape.CircleShape))
+                }
+                Row(Modifier.fillMaxWidth().height(50.dp).padding(horizontal = 4.dp), verticalAlignment = Alignment.CenterVertically) {
                     IconButton(onClick = onClose) { Icon(AppIcons.Collapse, "Schließen") }
                     Column(Modifier.weight(1f)) {
                         Text(if (isEpisode) "Podcast" else "Läuft gerade", style = MaterialTheme.typography.titleMedium)
@@ -224,7 +258,7 @@ fun NowPlayingScreen(vm: PlayerViewModel, onClose: () -> Unit, onEditInfo: (Stri
                 when {
                     wide -> Row(Modifier.fillMaxSize().padding(horizontal = 24.dp), horizontalArrangement = Arrangement.spacedBy(32.dp)) {
                         Column(Modifier.weight(1f).fillMaxSize(), verticalArrangement = Arrangement.Center) {
-                            Cover(s.coverArt, Modifier.size(minOf(avail - 250.dp, 360.dp).coerceAtLeast(120.dp)).coverGestures(vm, onClose), size = 600, shape = MaterialTheme.shapes.large)
+                            Artwork(s, Modifier.size(minOf(avail - 250.dp, 360.dp).coerceAtLeast(120.dp)), vm, onClose)
                             Spacer(Modifier.height(12.dp))
                             TrackInfo(s); Progress(s, vm); Controls(s, vm)
                         }
@@ -244,13 +278,13 @@ fun NowPlayingScreen(vm: PlayerViewModel, onClose: () -> Unit, onEditInfo: (Stri
                         horizontalAlignment = Alignment.CenterHorizontally,
                         verticalArrangement = Arrangement.SpaceEvenly,
                     ) {
-                        Cover(s.coverArt, Modifier.size(stackedCover).coverGestures(vm, onClose), size = 600, shape = MaterialTheme.shapes.large)
+                        Artwork(s, Modifier.size(stackedCover), vm, onClose)
                         Column { TrackInfo(s); Progress(s, vm); Controls(s, vm) }
                     }
                     else -> Column(Modifier.fillMaxSize().padding(horizontal = 16.dp), verticalArrangement = Arrangement.SpaceEvenly) {
                         // Compact/square screens (e.g. Titan 2 Elite): cover beside the title, everything visible without scrolling.
                         Row(verticalAlignment = Alignment.CenterVertically) {
-                            Cover(s.coverArt, Modifier.size(sideCover).coverGestures(vm, onClose), size = 600, shape = MaterialTheme.shapes.medium)
+                            Artwork(s, Modifier.size(sideCover), vm, onClose, corner = 10.dp)
                             Spacer(Modifier.width(14.dp))
                             Box(Modifier.weight(1f)) { TrackInfo(s) }
                         }
@@ -293,12 +327,15 @@ fun NowPlayingScreen(vm: PlayerViewModel, onClose: () -> Unit, onEditInfo: (Stri
     }
 }
 
+@OptIn(androidx.compose.foundation.ExperimentalFoundationApi::class)
 @Composable
 private fun TrackInfo(s: NowPlaying) {
     Column(Modifier.fillMaxWidth()) {
-        Text(s.title ?: "Nichts wird abgespielt", style = MaterialTheme.typography.headlineSmall, maxLines = 2, overflow = TextOverflow.Ellipsis)
-        Text(s.artist ?: "", style = MaterialTheme.typography.titleMedium, color = MaterialTheme.colorScheme.primary, maxLines = 2, overflow = TextOverflow.Ellipsis)
-        s.album?.let { Text(it, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis) }
+        Text(s.title ?: "Nichts wird abgespielt", style = MaterialTheme.typography.headlineSmall.copy(fontWeight = FontWeight.Bold, letterSpacing = (-0.3).sp),
+            maxLines = 1, modifier = Modifier.basicMarquee(initialDelayMillis = 2500))
+        Text(s.artist ?: "", style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Medium), color = MaterialTheme.colorScheme.onSurfaceVariant,
+            maxLines = 1, overflow = TextOverflow.Ellipsis)
+        s.album?.let { Text(it, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.45f), maxLines = 1, overflow = TextOverflow.Ellipsis) }
         s.error?.let { Text(it, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodyMedium) }
     }
 }
@@ -313,6 +350,9 @@ private fun Progress(s: NowPlaying, vm: PlayerViewModel) {
             onValueChange = { dragging = it },
             onValueChangeFinished = { dragging?.let { vm.seekTo((it * dur).toLong()) }; dragging = null },
             enabled = s.durationMs > 0,
+            colors = androidx.compose.material3.SliderDefaults.colors(
+                thumbColor = androidx.compose.ui.graphics.Color.White, activeTrackColor = androidx.compose.ui.graphics.Color.White.copy(alpha = 0.9f), inactiveTrackColor = androidx.compose.ui.graphics.Color.White.copy(alpha = 0.22f),
+                activeTickColor = androidx.compose.ui.graphics.Color.Transparent, inactiveTickColor = androidx.compose.ui.graphics.Color.Transparent),
         )
         Row(Modifier.fillMaxWidth()) {
             Text(time(dragging?.let { (it * dur).toLong() } ?: s.positionMs), style = MaterialTheme.typography.labelMedium, modifier = Modifier.weight(1f))
@@ -337,11 +377,15 @@ private fun Controls(s: NowPlaying, vm: PlayerViewModel) {
     Row(Modifier.fillMaxWidth().padding(vertical = 8.dp), horizontalArrangement = Arrangement.SpaceEvenly, verticalAlignment = Alignment.CenterVertically) {
         if (isEpisode) IconButton(onClick = { vm.skipBy(-15_000) }) { Icon(AppIcons.Replay, "15 Sekunden zurück", tint = idle) }
         else IconButton(onClick = vm::toggleShuffle) { Icon(AppIcons.Shuffle, "Zufall", tint = if (s.shuffle) active else idle) }
-        IconButton(onClick = vm::previous, modifier = Modifier.size(56.dp)) { Icon(AppIcons.Previous, "Vorheriger Titel", Modifier.size(34.dp)) }
-        FilledIconButton(onClick = { haptics.performHapticFeedback(androidx.compose.ui.hapticfeedback.HapticFeedbackType.ContextClick); vm.togglePlay() }, modifier = Modifier.size(76.dp)) {
-            Icon(if (s.isPlaying) AppIcons.Pause else AppIcons.Play, if (s.isPlaying) "Pause" else "Abspielen", Modifier.size(42.dp))
+        PressGlyph({ haptics.performHapticFeedback(androidx.compose.ui.hapticfeedback.HapticFeedbackType.ContextClick); vm.previous() }, "Vorheriger Titel", 64.dp) {
+            Icon(AppIcons.Previous, null, Modifier.size(44.dp))
         }
-        IconButton(onClick = vm::next, modifier = Modifier.size(56.dp)) { Icon(AppIcons.Next, "Nächster Titel", Modifier.size(34.dp)) }
+        PressGlyph({ haptics.performHapticFeedback(androidx.compose.ui.hapticfeedback.HapticFeedbackType.ContextClick); vm.togglePlay() }, if (s.isPlaying) "Pause" else "Abspielen", 84.dp) {
+            androidx.compose.animation.Crossfade(s.isPlaying, label = "playPause") { playing -> Icon(if (playing) AppIcons.Pause else AppIcons.Play, null, Modifier.size(64.dp)) }
+        }
+        PressGlyph({ haptics.performHapticFeedback(androidx.compose.ui.hapticfeedback.HapticFeedbackType.ContextClick); vm.next() }, "Nächster Titel", 64.dp) {
+            Icon(AppIcons.Next, null, Modifier.size(44.dp))
+        }
         if (isEpisode) IconButton(onClick = { vm.skipBy(30_000) }) { Icon(AppIcons.Forward, "30 Sekunden vor", tint = idle) }
         else IconButton(onClick = vm::cycleRepeat) {
             Icon(if (s.repeatMode == Player.REPEAT_MODE_ONE) AppIcons.RepeatOne else AppIcons.Repeat, "Wiederholen",
@@ -354,6 +398,31 @@ private fun Controls(s: NowPlaying, vm: PlayerViewModel) {
         }
     }
     }
+}
+
+/** The artwork like Apple Music: rounded, with a deep soft shadow, and it shrinks gently while paused. */
+@Composable
+private fun Artwork(s: NowPlaying, modifier: Modifier, vm: PlayerViewModel, onClose: () -> Unit, corner: androidx.compose.ui.unit.Dp = 14.dp) {
+    val shape = androidx.compose.foundation.shape.RoundedCornerShape(corner)
+    val scale by androidx.compose.animation.core.animateFloatAsState(if (s.isPlaying || !s.hasMedia) 1f else 0.84f,
+        androidx.compose.animation.core.spring(dampingRatio = 0.62f, stiffness = 240f), label = "artScale")
+    val lift by androidx.compose.animation.core.animateDpAsState(if (s.isPlaying) 28.dp else 10.dp, label = "artShadow")
+    Box(modifier.graphicsLayer { scaleX = scale; scaleY = scale }
+        .shadow(lift, shape, ambientColor = androidx.compose.ui.graphics.Color.Black, spotColor = androidx.compose.ui.graphics.Color.Black)) {
+        Cover(s.coverArt, Modifier.fillMaxSize().coverGestures(vm, onClose), size = 600, shape = shape, title = s.album ?: s.title)
+    }
+}
+
+/** A control without a circle or ripple that gives way under the finger — like the controls in Apple Music. */
+@Composable
+private fun PressGlyph(onClick: () -> Unit, label: String, size: androidx.compose.ui.unit.Dp, content: @Composable () -> Unit) {
+    val source = remember { androidx.compose.foundation.interaction.MutableInteractionSource() }
+    val pressed by source.collectIsPressedAsState()
+    val scale by androidx.compose.animation.core.animateFloatAsState(if (pressed) 0.8f else 1f,
+        androidx.compose.animation.core.spring(dampingRatio = 0.5f, stiffness = 900f), label = "press")
+    Box(Modifier.size(size).graphicsLayer { scaleX = scale; scaleY = scale }
+        .clickable(interactionSource = source, indication = null, role = androidx.compose.ui.semantics.Role.Button, onClickLabel = label, onClick = onClick)
+        .semantics { contentDescription = label }, contentAlignment = Alignment.Center) { content() }
 }
 
 private fun LazyListScope.upNext(s: NowPlaying, vm: PlayerViewModel) {
