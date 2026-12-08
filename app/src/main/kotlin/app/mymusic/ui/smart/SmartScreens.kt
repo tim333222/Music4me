@@ -77,9 +77,7 @@ private fun greeting(): String = when (Calendar.getInstance().get(Calendar.HOUR_
 }
 
 @Composable
-private fun Title(text: String) {
-    Text(text, style = MaterialTheme.typography.titleLarge, modifier = Modifier.padding(start = 16.dp, end = 16.dp, top = 22.dp, bottom = 10.dp))
-}
+private fun Title(text: String) = app.mymusic.ui.design.SectionHeader(text)
 
 // ------------------------------------------------------------------ home
 
@@ -117,10 +115,13 @@ fun HomeScreen(smart: SmartViewModel, currentTrackId: () -> String?, open: (Stri
 
     LazyColumn(Modifier.fillMaxSize().statusBarsPadding()) {
         item {
-            Row(Modifier.padding(start = 16.dp, end = 8.dp, top = 8.dp), verticalAlignment = Alignment.CenterVertically) {
-                Text(greeting(), style = MaterialTheme.typography.headlineMedium, modifier = Modifier.weight(1f))
-                IconButton(onClick = { open("settings") }) { Icon(AppIcons.Settings, "Einstellungen") }
+            app.mymusic.ui.design.LargeTitle(greeting()) {
+                IconButton(onClick = { open("settings") }) { Icon(AppIcons.Settings, "Einstellungen", tint = MaterialTheme.colorScheme.primary) }
             }
+        }
+        // The DJ first: the heart of the app, one tap away.
+        item {
+            DjPrompt(input, { input = it }, busy, message, onSubmit = { submit(it) }, onFocus = { if (!busy) { input = ""; smart.prewarmAi() } })
         }
         item {
             // Quick access, like the tile grid at the top of Spotify's home: liked songs + recently played albums.
@@ -142,7 +143,7 @@ fun HomeScreen(smart: SmartViewModel, currentTrackId: () -> String?, open: (Stri
                     }
                 }
             }
-            Column(Modifier.padding(horizontal = 16.dp, vertical = 8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            Column(Modifier.padding(horizontal = 16.dp, vertical = 10.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 tiles.chunked(2).forEach { pair ->
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         pair.forEach { (route, name, cover) -> QuickTile(name, cover, route == "liked", Modifier.weight(1f)) { open(route) } }
@@ -152,50 +153,9 @@ fun HomeScreen(smart: SmartViewModel, currentTrackId: () -> String?, open: (Stri
             }
         }
         item {
-            Surface(color = MaterialTheme.colorScheme.surfaceContainerHigh, shape = MaterialTheme.shapes.large, modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp)) {
-                Column(Modifier.padding(16.dp)) {
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        Icon(AppIcons.Spark, null, tint = MaterialTheme.colorScheme.primary)
-                        Spacer(Modifier.width(8.dp))
-                        Text("Dein DJ", style = MaterialTheme.typography.titleMedium)
-                    }
-                    Text("Sag, was du hören willst – ich baue es aus deiner Bibliothek.", style = MaterialTheme.typography.bodyMedium,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(top = 2.dp, bottom = 8.dp))
-                    OutlinedTextField(
-                        value = input, onValueChange = { input = it }, singleLine = true,
-                        placeholder = { Text("z. B. Eine Stunde Chill für die Nachtfahrt") },
-                        trailingIcon = {
-                            if (busy) CircularProgressIndicator(Modifier.size(20.dp), strokeWidth = 2.dp)
-                            else IconButton(onClick = { submit(input) }) { Icon(AppIcons.Send, "Los", tint = MaterialTheme.colorScheme.primary) }
-                        },
-                        keyboardOptions = KeyboardOptions(imeAction = ImeAction.Send),
-                        keyboardActions = KeyboardActions(onSend = { submit(input) }),
-                        shape = MaterialTheme.shapes.large,
-                        modifier = Modifier.fillMaxWidth().onFocusChanged { if (it.isFocused && !busy) { input = ""; smart.prewarmAi() } }, // tap → fresh start, AI warms up
-                    )
-                    message?.let { Text(it, color = MaterialTheme.colorScheme.primary, style = MaterialTheme.typography.bodyMedium, modifier = Modifier.padding(top = 8.dp)) }
-                    LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.padding(top = 8.dp)) {
-                        items(djExamples) { ex -> SuggestionChip(onClick = { input = ex; submit(ex) }, label = { Text(ex) }) }
-                    }
-                }
-            }
-        }
-        item {
             Title("Deine Mixe")
             LazyRow(contentPadding = PaddingValues(horizontal = 16.dp), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                items(presetCards) { c ->
-                    Box(
-                        Modifier.size(150.dp).background(Brush.linearGradient(listOf(c.from, c.to)), MaterialTheme.shapes.large)
-                            .clickable(enabled = !busy) { smart.openPreset(c.preset) { open("mix") } }
-                            .padding(14.dp)
-                    ) {
-                        Icon(AppIcons.Spark, null, tint = Color.White.copy(alpha = 0.9f))
-                        Column(Modifier.align(Alignment.BottomStart)) {
-                            Text(c.title, color = Color.White, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.ExtraBold)
-                            Text(c.subtitle, color = Color.White.copy(alpha = 0.88f), style = MaterialTheme.typography.bodySmall, maxLines = 2, overflow = TextOverflow.Ellipsis)
-                        }
-                    }
-                }
+                items(presetCards) { c -> MixCard(c.title, c.subtitle, c.from, c.to, enabled = !busy) { smart.openPreset(c.preset) { open("mix") } } }
             }
             if (busy) LinearProgressIndicator(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp))
         }
@@ -224,11 +184,7 @@ fun HomeScreen(smart: SmartViewModel, currentTrackId: () -> String?, open: (Stri
             Title("Zuletzt gehört")
             LazyRow(contentPadding = PaddingValues(horizontal = 16.dp), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                 itemsIndexed(recent, key = { _, t -> t.id }) { i, t ->
-                    Column(Modifier.width(128.dp).clickable { onPlay(recent, i, false) }) {
-                        Cover(app.mymusic.ui.components.albumCover(t.albumId, t.coverArt), Modifier.size(128.dp), size = 300, shape = MaterialTheme.shapes.medium, title = t.albumTitle ?: t.title)
-                        Text(t.title, style = MaterialTheme.typography.titleSmall, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = 6.dp))
-                        Text(t.artistCredit ?: "", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                    }
+                    app.mymusic.ui.design.MediaTile(app.mymusic.ui.components.albumCover(t.albumId, t.coverArt), t.title, t.artistCredit, Modifier.width(128.dp)) { onPlay(recent, i, false) }
                 }
             }
         }
@@ -266,11 +222,7 @@ private fun ArtistBubble(a: ArtistEntity, caption: String?, onClick: () -> Unit)
 
 @Composable
 private fun AlbumTile(a: AlbumEntity, onClick: () -> Unit) {
-    Column(Modifier.width(140.dp).clickable(onClick = onClick)) {
-        Cover(app.mymusic.ui.components.albumCover(a.id, a.coverArt), Modifier.size(140.dp), size = 300, shape = MaterialTheme.shapes.medium, title = a.name)
-        Text(a.name, style = MaterialTheme.typography.titleSmall, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = 6.dp))
-        Text(a.artistCredit ?: "", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
-    }
+    app.mymusic.ui.design.MediaTile(app.mymusic.ui.components.albumCover(a.id, a.coverArt), a.name, a.artistCredit, Modifier.width(132.dp), onClick = onClick)
 }
 
 // ------------------------------------------------------------------ mix
@@ -482,16 +434,16 @@ fun DiscoverScreen(smart: SmartViewModel, onBack: () -> Unit, open: (String) -> 
 
 /** A compact tile of the quick-access grid on the home screen. */
 @Composable
-private fun QuickTile(name: String, cover: String?, liked: Boolean, modifier: Modifier, onClick: () -> Unit) {
+internal fun QuickTile(name: String, cover: String?, liked: Boolean, modifier: Modifier, onClick: () -> Unit) {
     Row(
-        modifier.height(56.dp).clip(MaterialTheme.shapes.small).background(MaterialTheme.colorScheme.surfaceVariant).clickable(onClick = onClick),
+        modifier.height(52.dp).clip(androidx.compose.foundation.shape.RoundedCornerShape(10.dp)).background(MaterialTheme.colorScheme.surfaceContainer).clickable(onClick = onClick),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        if (liked) Box(Modifier.size(56.dp).background(Brush.linearGradient(listOf(Color(0xFF5B3CC4), Color(0xFFB8E1F5)))), contentAlignment = Alignment.Center) {
+        if (liked) Box(Modifier.size(52.dp).background(Brush.linearGradient(listOf(Color(0xFFFF375F), Color(0xFFAF52DE)))), contentAlignment = Alignment.Center) {
             Icon(AppIcons.Favorite, null, tint = Color.White)
-        } else Cover(cover, Modifier.size(56.dp), size = 128, shape = androidx.compose.ui.graphics.RectangleShape)
-        Text(name, style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.Bold, maxLines = 2, overflow = TextOverflow.Ellipsis,
-            modifier = Modifier.padding(horizontal = 8.dp))
+        } else Cover(cover, Modifier.size(52.dp), size = 128, shape = androidx.compose.ui.graphics.RectangleShape, title = name)
+        Text(name, style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.SemiBold, maxLines = 2, overflow = TextOverflow.Ellipsis,
+            modifier = Modifier.padding(horizontal = 10.dp))
     }
 }
 
@@ -537,3 +489,57 @@ private fun BrowseStart(recent: List<String>, genres: List<String>, onRecent: (S
         }
     }
 }
+
+/** The DJ prompt: one calm field with a spark, example wishes underneath. */
+@Composable
+internal fun DjPrompt(input: String, onInput: (String) -> Unit, busy: Boolean, message: String?, onSubmit: (String) -> Unit, onFocus: () -> Unit) {
+    Column(Modifier.padding(top = 6.dp)) {
+        Surface(color = MaterialTheme.colorScheme.surfaceContainer, shape = androidx.compose.foundation.shape.RoundedCornerShape(16.dp),
+            modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp)) {
+            Row(Modifier.padding(start = 12.dp, end = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+                Box(Modifier.size(32.dp).background(Brush.linearGradient(listOf(Color(0xFFFF375F), Color(0xFFAF52DE))), CircleShape), contentAlignment = Alignment.Center) {
+                    Icon(AppIcons.Spark, null, tint = Color.White, modifier = Modifier.size(18.dp))
+                }
+                androidx.compose.material3.TextField(
+                    value = input, onValueChange = onInput, singleLine = true,
+                    placeholder = { Text("Was möchtest du hören?") },
+                    colors = androidx.compose.material3.TextFieldDefaults.colors(
+                        focusedContainerColor = Color.Transparent, unfocusedContainerColor = Color.Transparent,
+                        focusedIndicatorColor = Color.Transparent, unfocusedIndicatorColor = Color.Transparent),
+                    keyboardOptions = KeyboardOptions(imeAction = ImeAction.Send),
+                    keyboardActions = KeyboardActions(onSend = { onSubmit(input) }),
+                    modifier = Modifier.weight(1f).onFocusChanged { if (it.isFocused) onFocus() },
+                )
+                if (busy) CircularProgressIndicator(Modifier.size(20.dp).padding(end = 8.dp), strokeWidth = 2.dp)
+                else if (input.isNotBlank()) IconButton(onClick = { onSubmit(input) }) { Icon(AppIcons.Send, "Los", tint = MaterialTheme.colorScheme.primary) }
+            }
+        }
+        message?.let { Text(it, color = MaterialTheme.colorScheme.primary, style = MaterialTheme.typography.bodyMedium, modifier = Modifier.padding(horizontal = 20.dp, vertical = 6.dp)) }
+        LazyRow(contentPadding = PaddingValues(horizontal = 16.dp), horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.padding(top = 10.dp)) {
+            items(djExamples) { ex ->
+                Text(ex, style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.onSurface,
+                    modifier = Modifier.clip(androidx.compose.foundation.shape.RoundedCornerShape(50)).background(MaterialTheme.colorScheme.surfaceContainerHigh)
+                        .clickable { onInput(ex); onSubmit(ex) }.padding(horizontal = 14.dp, vertical = 8.dp))
+            }
+        }
+    }
+}
+
+/** A mix as a colourful card (like the mixes in Apple Music). */
+@Composable
+internal fun MixCard(title: String, subtitle: String, from: Color, to: Color, enabled: Boolean = true, onClick: () -> Unit) {
+    val side = if (app.mymusic.ui.design.Ds.isShort()) 136.dp else 152.dp
+    Box(
+        Modifier.size(side).clip(androidx.compose.foundation.shape.RoundedCornerShape(14.dp)).background(Brush.linearGradient(listOf(from, to)))
+            .clickable(enabled = enabled, onClick = onClick).padding(12.dp)
+    ) {
+        Icon(AppIcons.Spark, null, tint = Color.White.copy(alpha = 0.9f), modifier = Modifier.size(20.dp))
+        Column(Modifier.align(Alignment.BottomStart)) {
+            Text(title, color = Color.White, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+            Text(subtitle, color = Color.White.copy(alpha = 0.85f), style = MaterialTheme.typography.bodySmall, maxLines = 2, overflow = TextOverflow.Ellipsis)
+        }
+    }
+}
+
+/** Sample data for screenshot tests of the home screen. */
+internal val PresetSamples: List<Triple<String, String, Pair<Color, Color>>> get() = presetCards.map { Triple(it.title, it.subtitle, it.from to it.to) }

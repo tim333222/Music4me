@@ -679,16 +679,19 @@ internal fun TrackRow(
     t: TrackEntity, cover: Boolean, number: Int?, showCredit: Boolean, offlineState: Int?,
     hideAlbum: Boolean = false, onClick: () -> Unit,
 ) {
-    val meta = listOfNotNull(
+    val duration = t.durationSec?.let { "%d:%02d".format(it / 60, it % 60) }
+    val details = listOfNotNull(
         if (showCredit) t.artistCredit else null,
         if (hideAlbum) null else t.albumTitle,
         if (hideAlbum) null else t.year?.toString(),
-        t.durationSec?.let { "%d:%02d".format(it / 60, it % 60) },
-    ).joinToString(" · ")
+    )
+    // Inside an album with nothing else to say: duration on the right, one line per song (like Apple Music).
+    val oneLine = details.isEmpty()
+    val meta = (details + listOfNotNull(duration)).joinToString(" · ")
     app.mymusic.ui.components.SwipeToQueue(t) {
     val menu = app.mymusic.ui.components.LocalTrackMenu.current
     Column {
-    Row(Modifier.fillMaxWidth().combinedClickable(onClick = onClick, onLongClick = { menu?.track = t }).padding(start = 20.dp, end = 4.dp, top = 7.dp, bottom = 7.dp), verticalAlignment = Alignment.CenterVertically) {
+    Row(Modifier.fillMaxWidth().combinedClickable(onClick = onClick, onLongClick = { menu?.track = t }).padding(start = 20.dp, end = 4.dp, top = if (oneLine) 11.dp else 7.dp, bottom = if (oneLine) 11.dp else 7.dp), verticalAlignment = Alignment.CenterVertically) {
         when {
             cover -> Cover(app.mymusic.ui.components.albumCover(t.albumId, t.coverArt), Modifier.size(44.dp), size = 128,
                 shape = androidx.compose.foundation.shape.RoundedCornerShape(6.dp), title = t.albumTitle ?: t.title)
@@ -696,9 +699,10 @@ internal fun TrackRow(
                 textAlign = androidx.compose.ui.text.style.TextAlign.Center, modifier = Modifier.width(26.dp))
         }
         Column(Modifier.weight(1f).padding(start = 14.dp)) {
-            Text(t.title, style = MaterialTheme.typography.bodyLarge, maxLines = 1, overflow = TextOverflow.Ellipsis)
-            Text(meta, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            Text(t.title, style = MaterialTheme.typography.bodyLarge, maxLines = if (oneLine) 2 else 1, overflow = TextOverflow.Ellipsis)
+            if (!oneLine) Text(meta, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
         }
+        if (oneLine && duration != null) Text(duration, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(start = 8.dp))
         when (offlineState) {
             Download.STATE_COMPLETED -> Icon(AppIcons.DownloadDone, "Offline", Modifier.size(18.dp), tint = MaterialTheme.colorScheme.primary)
             Download.STATE_QUEUED, Download.STATE_DOWNLOADING, Download.STATE_RESTARTING ->

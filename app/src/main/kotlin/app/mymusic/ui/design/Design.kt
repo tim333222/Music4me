@@ -96,7 +96,8 @@ fun NavRow(
     divider: Boolean = true, titleColor: Color = Color.Unspecified, onClick: () -> Unit,
 ) {
     Column(Modifier.fillMaxWidth().clickable(onClick = onClick)) {
-        Row(Modifier.fillMaxWidth().padding(start = 16.dp, end = 12.dp, top = 11.dp, bottom = 11.dp), verticalAlignment = Alignment.CenterVertically) {
+        val v = if (Ds.isShort()) 8.dp else 11.dp // denser on the Titan, so more fits above the fold
+        Row(Modifier.fillMaxWidth().padding(start = 16.dp, end = 12.dp, top = v, bottom = v), verticalAlignment = Alignment.CenterVertically) {
             if (badge != null) Box(Modifier.size(30.dp).background(badge, RoundedCornerShape(8.dp)), contentAlignment = Alignment.Center) {
                 Icon(icon, null, tint = Color.White, modifier = Modifier.size(19.dp))
             } else Icon(icon, null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(26.dp))
@@ -115,7 +116,7 @@ fun NavRow(
 /** An iOS-style rounded group of rows. */
 @Composable
 fun InsetGroup(modifier: Modifier = Modifier, content: @Composable ColumnScope.() -> Unit) {
-    Surface(color = MaterialTheme.colorScheme.surfaceContainer, shape = RoundedCornerShape(14.dp),
+    Surface(color = MaterialTheme.colorScheme.surfaceContainer, contentColor = MaterialTheme.colorScheme.onSurface, shape = RoundedCornerShape(14.dp),
         modifier = modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 6.dp)) { Column(content = content) }
 }
 

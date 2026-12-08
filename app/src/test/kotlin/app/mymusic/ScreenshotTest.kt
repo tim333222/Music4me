@@ -1,7 +1,13 @@
 package app.mymusic
 
 import android.graphics.Bitmap
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.lazy.LazyRow
+import androidx.compose.ui.unit.dp
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.lazy.LazyColumn
@@ -98,6 +104,28 @@ class ScreenshotTest {
         item { SettingsOverview {} }
     }
 
+    @Composable private fun home() = LazyColumn(Modifier.statusBarsPadding()) {
+        item { LargeTitle("Guten Abend") { IconButton(onClick = {}) { Icon(AppIcons.Settings, null, tint = MaterialTheme.colorScheme.primary) } } }
+        item { app.mymusic.ui.smart.DjPrompt("", {}, false, null, {}, {}) }
+        item {
+            Column(Modifier.padding(horizontal = 16.dp, vertical = 10.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                listOf(listOf("Lieblingssongs" to true, "Goldberg-Variationen" to false), listOf("Gold" to false, "Nocturnes" to false)).forEach { row ->
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        row.forEach { (n, liked) -> app.mymusic.ui.smart.QuickTile(n, null, liked, Modifier.weight(1f)) {} }
+                    }
+                }
+            }
+        }
+        item { app.mymusic.ui.design.SectionHeader("Deine Mixe") }
+        item {
+            LazyRow(contentPadding = PaddingValues(horizontal = 16.dp), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                items(app.mymusic.ui.smart.PresetSamples.size) { i -> val (t, sub, c) = app.mymusic.ui.smart.PresetSamples[i]; app.mymusic.ui.smart.MixCard(t, sub, c.first, c.second) {} }
+            }
+        }
+    }
+
+    @Test @Config(qualifiers = TITAN) fun titanHome() = shot("titan-0-home") { home() }
+    @Test @Config(qualifiers = PHONE) fun phoneHome() = shot("phone-0-home") { home() }
     @Test @Config(qualifiers = TITAN) fun titanLibrary() = shot("titan-1-library") { library() }
     @Test @Config(qualifiers = TITAN) fun titanAlbum() = shot("titan-2-album") { albumScreen() }
     @Test @Config(qualifiers = TITAN) fun titanSettings() = shot("titan-3-settings") { settings() }
