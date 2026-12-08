@@ -161,7 +161,9 @@ class AssistedIntentInterpreter(
             targetDurationSec = d.durationMinutes?.takeIf { it in 1..1440 }?.times(60) ?: base.targetDurationSec,
             familiarity = d.familiarity?.coerceIn(0.0, 1.0) ?: base.familiarity,
             variety = d.variety?.coerceIn(0.0, 1.0) ?: base.variety,
-            energyPreference = d.energy?.let { e -> EnergyPreference.entries.firstOrNull { it.name.equals(e, true) } } ?: base.energyPreference,
+            // A mood with a limit (sleep, relax) stays calm, whatever the model says.
+            energyPreference = if (base.maxEnergy != null) EnergyPreference.LOW
+                else d.energy?.let { e -> EnergyPreference.entries.firstOrNull { it.name.equals(e, true) } } ?: base.energyPreference,
             energyCurve = d.curve?.let { e -> EnergyCurve.entries.firstOrNull { it.name.equals(e, true) } } ?: base.energyCurve,
         )
         return IntentResult(IntentKind.PLAYLIST, spec, listOfNotNull("Interpretiert mit ${provider?.displayName}", d.explanation?.take(300)) + notes)

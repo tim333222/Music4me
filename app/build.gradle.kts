@@ -17,8 +17,10 @@ android {
         applicationId = "app.mymusic"
         minSdk = 26
         targetSdk = 36
-        versionCode = 2
-        versionName = "1.0.0"
+        // CI builds count up (GitHub run number), so the app can tell whether a newer build exists.
+        val build = System.getenv("GITHUB_RUN_NUMBER")?.toIntOrNull()
+        versionCode = build ?: 2
+        versionName = if (build != null) "1.$build" else "1.0.0"
     }
 
     // A fixed debug key: CI otherwise generates a new one per run, and Android refuses to update an

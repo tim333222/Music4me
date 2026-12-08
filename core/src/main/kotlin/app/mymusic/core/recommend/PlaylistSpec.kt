@@ -58,6 +58,11 @@ data class PlaylistSpec(
     val excludeLanguages: Set<String> = emptySet(),
     /** Soft wish: these genres are favoured, others still allowed (unlike [genreWeights], which filters). */
     val preferGenres: Set<String> = emptySet(),
+    /**
+     * Upper energy limit for mood mixes (sleep 0.32, relax 0.45, focus 0.5). Only songs whose calm is known take part —
+     * a song nobody knows anything about never ends up in a sleep mix.
+     */
+    val maxEnergy: Double? = null,
     /** Only artists from these countries (ISO codes, e.g. "CH"), known from MusicBrainz. */
     val countries: Set<String> = emptySet(),
     /** Theme of the mix ("Fokus", "Regentag") — your ratings are learned per theme. */

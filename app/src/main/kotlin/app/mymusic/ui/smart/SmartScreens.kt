@@ -209,7 +209,7 @@ fun HomeScreen(smart: SmartViewModel, currentTrackId: () -> String?, open: (Stri
                 items(weekly, key = { it.first }) { (id, name, sub) ->
                     Box(
                         Modifier.size(width = 220.dp, height = 96.dp)
-                            .background(Brush.linearGradient(listOf(Color(0xFFFFB45C), Color(0xFFB8336A))), MaterialTheme.shapes.large)
+                            .background(Brush.linearGradient(listOf(Color(0xFFFF375F), Color(0xFFAF52DE))), MaterialTheme.shapes.large)
                             .clickable { open("playlist:$id") }.padding(14.dp)
                     ) {
                         Column(Modifier.align(Alignment.BottomStart)) {

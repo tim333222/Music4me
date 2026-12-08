@@ -142,6 +142,12 @@ private fun MainUi() {
         )
     }
 
+    // Once a day, quietly: is there a newer MyMusic on GitHub?
+    LaunchedEffect(Unit) {
+        val u = (context.applicationContext as MyMusicApp).container.updater.checkDaily()
+        if (u != null) player.message.value = "Neue Version 1.${u.build} verfügbar – Einstellungen → „Update installieren“"
+    }
+
     if (showPlayer) {
         NowPlayingScreen(player, onClose = { showPlayer = false }, onEditInfo = { id -> uiScope.launch { library.trackById(id)?.let { editing = it } } },
             onTrackAction = { action, id ->

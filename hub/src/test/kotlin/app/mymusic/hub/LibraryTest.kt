@@ -42,4 +42,13 @@ class LibraryTest {
         assertNull(store.get("track", id)?.data, "…and devices learn it through a deletion in the feed")
         store.close()
     }
+
+    @Test
+    fun discFoldersBelongToTheirAlbum() {
+        assertEquals("Klassik/Bach - Goldberg", Library.albumFolder("Klassik/Bach - Goldberg/CD 1/01 Aria.flac"))
+        assertEquals("Klassik/Bach - Goldberg", Library.albumFolder("Klassik/Bach - Goldberg/Disc2/01 Var.flac"))
+        assertEquals("ABBA/Gold", Library.albumFolder("ABBA/Gold/01 Waterloo.mp3"))
+        assertEquals("CD 1", Library.albumFolder("CD 1/01 x.mp3"), "a top-level CD folder stays as it is")
+        assertEquals("", Library.albumFolder("loose.mp3"))
+    }
 }

@@ -259,6 +259,25 @@ class SettingsViewModel(private val app: Application) : AndroidViewModel(app) {
 
     fun clearCrashReport() { CrashReporter.clear(app); crashReport.value = null }
 
+    // ---- updates from GitHub
+    val update = container.updater.available
+    val installedVersion: String get() = container.updater.currentVersion
+
+    fun checkUpdate() = work("Suche nach Updates …") {
+        try { container.updater.check()?.let { "Neue Version 1.${it.build} verfügbar – „Update installieren“ tippen" } ?: "MyMusic ist aktuell (Version $installedVersion)" }
+        catch (e: app.mymusic.update.Updater.NotPublic) { e.message ?: "" }
+        catch (e: Exception) { "Update-Suche fehlgeschlagen: ${e.message ?: e.javaClass.simpleName}" }
+    }
+
+    fun installUpdate() = work("Update wird geladen …") {
+        try {
+            val u = container.updater.available.value ?: container.updater.check() ?: return@work "MyMusic ist aktuell"
+            val file = container.updater.download(u)
+            if (container.updater.install(file)) "Installation gestartet – bestätige sie im Android-Dialog"
+            else "Erlaube MyMusic einmal, Updates zu installieren, dann nochmals „Update installieren“ tippen"
+        } catch (e: Exception) { "Update fehlgeschlagen: ${e.message ?: e.javaClass.simpleName}" }
+    }
+
     private fun work(progress: String, block: suspend () -> String) = viewModelScope.launch {
         busy.value = true
         message.value = progress

@@ -88,6 +88,7 @@ fun SettingsScreen(onBack: () -> Unit, onEditServer: () -> Unit, onOpen: (String
     val hubPending by vm.hubPending.collectAsStateWithLifecycle()
     val hubUpload by vm.hubUpload.collectAsStateWithLifecycle()
     val trackCount by vm.trackCount.collectAsStateWithLifecycle()
+    val update by vm.update.collectAsStateWithLifecycle()
     var hubDialog by remember { mutableStateOf(false) }
     var expanded by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf(listOf<String>()) }
     val pickSongs = rememberLauncherForActivityResult(ActivityResultContracts.OpenMultipleDocuments()) { uris -> if (uris.isNotEmpty()) vm.importFiles(uris) }
@@ -255,6 +256,11 @@ fun SettingsScreen(onBack: () -> Unit, onEditServer: () -> Unit, onOpen: (String
                             if (hub != null) androidx.compose.material3.Button(onClick = { vm.hubSyncNow() }) { Text("Jetzt synchronisieren") }
                             else androidx.compose.material3.Button(onClick = { hubDialog = true }) { Text("Hub verbinden") }
                             androidx.compose.material3.OutlinedButton(onClick = { onOpen("check") }) { Text("Bibliothek prüfen") }
+                        }
+                        update?.let { u ->
+                            androidx.compose.material3.FilledTonalButton(onClick = { vm.installUpdate() }, modifier = Modifier.padding(top = 4.dp)) {
+                                Text("Update installieren · Version 1.${u.build}")
+                            }
                         }
                     }
                 }
@@ -454,6 +460,7 @@ fun SettingsScreen(onBack: () -> Unit, onEditServer: () -> Unit, onOpen: (String
             }
             section("Über MyMusic", "Version, Absturzbericht, Lizenzen") {
             item { Info("Version", "${vm.version} · Kotlin · Jetpack Compose · Media3") }
+            item { Action("Nach Updates suchen", "Installiert: Version ${vm.installedVersion} · neue Versionen kommen direkt von GitHub") { vm.checkUpdate() } }
             if (crash != null) item { Action("Letzten Absturzbericht anzeigen", "Zum Kopieren und Weiterleiten") { showCrash = true } }
             item { Action("Open-Source-Lizenzen", null) { showLicenses = true } }
 

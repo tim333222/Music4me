@@ -14,48 +14,58 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 
-// MyMusic identity: warm amber/coral accents on a deep, neutral-dark base. High contrast first:
-// body text ≥ 13:1, secondary text ≥ 9:1 against the background.
-private val Amber = Color(0xFFFFB45C)
-private val Coral = Color(0xFFFF8A6B)
+// MyMusic identity, Apple-style: true black / pure white, the neutral greys of iOS for surfaces and secondary text,
+// and ONE accent colour. Selected chips and containers stay neutral grey — colour only where it means something.
+private val Accent = Color(0xFFFF375F)       // dark mode accent (pink-red)
+private val AccentLight = Color(0xFFE0143E)  // light mode: darker, so small accent text stays readable on white
 
 private val Dark = darkColorScheme(
-    primary = Amber, onPrimary = Color(0xFF2A1700),
-    primaryContainer = Color(0xFF6B4511), onPrimaryContainer = Color(0xFFFFE0BF),
-    secondary = Coral, onSecondary = Color(0xFF3A0B00),
-    secondaryContainer = Color(0xFF6E3020), onSecondaryContainer = Color(0xFFFFDAD1),
-    background = Color(0xFF121015), onBackground = Color(0xFFF4F0F7),
-    surface = Color(0xFF121015), onSurface = Color(0xFFF4F0F7),
-    surfaceVariant = Color(0xFF2A2630), onSurfaceVariant = Color(0xFFD0C8D8),
-    surfaceContainerLowest = Color(0xFF0D0B10), surfaceContainerLow = Color(0xFF1A171E),
-    surfaceContainer = Color(0xFF201C25), surfaceContainerHigh = Color(0xFF29242F), surfaceContainerHighest = Color(0xFF332D3A),
-    outline = Color(0xFF948C9E), outlineVariant = Color(0xFF4A4452),
-    error = Color(0xFFFFB4AB), onError = Color(0xFF690005),
+    primary = Accent, onPrimary = Color.White,
+    primaryContainer = Color(0xFF3A1520), onPrimaryContainer = Color(0xFFFFD9DF),
+    secondary = Color(0xFFFF6482), onSecondary = Color.White,
+    secondaryContainer = Color(0xFF2C2C2E), onSecondaryContainer = Color.White,
+    tertiary = Color(0xFF64D2FF), onTertiary = Color.Black,
+    tertiaryContainer = Color(0xFF1C2E38), onTertiaryContainer = Color(0xFFD6F2FF),
+    background = Color.Black, onBackground = Color.White,
+    surface = Color.Black, onSurface = Color.White,
+    surfaceVariant = Color(0xFF1C1C1E), onSurfaceVariant = Color(0xFFA1A1A6),
+    surfaceContainerLowest = Color.Black, surfaceContainerLow = Color(0xFF0E0E0F),
+    surfaceContainer = Color(0xFF1C1C1E), surfaceContainerHigh = Color(0xFF242426), surfaceContainerHighest = Color(0xFF3A3A3C),
+    surfaceTint = Color.Transparent, // no coloured tint on raised surfaces
+    outline = Color(0xFF48484A), outlineVariant = Color(0xFF2C2C2E),
+    error = Color(0xFFFF453A), onError = Color.White,
 )
 
 private val Light = lightColorScheme(
-    primary = Color(0xFFA35B00), onPrimary = Color.White,
-    primaryContainer = Color(0xFFFFDDB8), onPrimaryContainer = Color(0xFF2A1700),
-    secondary = Color(0xFFB0412A), onSecondary = Color.White,
-    secondaryContainer = Color(0xFFFFDAD1), onSecondaryContainer = Color(0xFF3B0A00),
-    background = Color(0xFFFFF8F5), onBackground = Color(0xFF1E1A22),
-    surface = Color(0xFFFFF8F5), onSurface = Color(0xFF1E1A22),
-    surfaceVariant = Color(0xFFF1E6EF), onSurfaceVariant = Color(0xFF51475C),
-    surfaceContainer = Color(0xFFF7EDF2), surfaceContainerHigh = Color(0xFFF1E6EE), surfaceContainerHighest = Color(0xFFEADFE8),
+    primary = AccentLight, onPrimary = Color.White,
+    primaryContainer = Color(0xFFFFE3E8), onPrimaryContainer = Color(0xFF5C0016),
+    secondary = Color(0xFFD12B4F), onSecondary = Color.White,
+    secondaryContainer = Color(0xFFE5E5EA), onSecondaryContainer = Color.Black,
+    tertiary = Color(0xFF0071A4), onTertiary = Color.White,
+    tertiaryContainer = Color(0xFFDDF3FF), onTertiaryContainer = Color(0xFF00344D),
+    background = Color.White, onBackground = Color.Black,
+    surface = Color.White, onSurface = Color.Black,
+    surfaceVariant = Color(0xFFF2F2F7), onSurfaceVariant = Color(0xFF6C6C70),
+    surfaceContainerLowest = Color.White, surfaceContainerLow = Color(0xFFF7F7FA),
+    surfaceContainer = Color(0xFFF2F2F7), surfaceContainerHigh = Color(0xFFEBEBF0), surfaceContainerHighest = Color(0xFFD1D1D6),
+    surfaceTint = Color.Transparent,
+    outline = Color(0xFFC6C6C8), outlineVariant = Color(0xFFE5E5EA),
+    error = Color(0xFFD70015), onError = Color.White,
 )
 
 private val base = Typography()
 private val AppTypography = base.copy(
-    headlineLarge = base.headlineLarge.copy(fontWeight = FontWeight.Black, letterSpacing = (-0.5).sp),
-    headlineMedium = base.headlineMedium.copy(fontWeight = FontWeight.Black, letterSpacing = (-0.5).sp),
-    headlineSmall = base.headlineSmall.copy(fontWeight = FontWeight.ExtraBold),
+    headlineLarge = base.headlineLarge.copy(fontWeight = FontWeight.Bold, letterSpacing = (-0.6).sp),
+    headlineMedium = base.headlineMedium.copy(fontWeight = FontWeight.Bold, letterSpacing = (-0.5).sp),
+    headlineSmall = base.headlineSmall.copy(fontWeight = FontWeight.Bold, letterSpacing = (-0.3).sp),
     titleLarge = base.titleLarge.copy(fontWeight = FontWeight.Bold),
     titleMedium = base.titleMedium.copy(fontWeight = FontWeight.SemiBold),
     labelLarge = base.labelLarge.copy(fontWeight = FontWeight.SemiBold),
 )
 
 private val AppShapes = Shapes(
-    small = RoundedCornerShape(8.dp), medium = RoundedCornerShape(14.dp), large = RoundedCornerShape(22.dp),
+    extraSmall = RoundedCornerShape(6.dp), small = RoundedCornerShape(8.dp), medium = RoundedCornerShape(12.dp),
+    large = RoundedCornerShape(18.dp), extraLarge = RoundedCornerShape(26.dp),
 )
 
 /** User settings available everywhere in the UI (lyrics size, mix reasons, …). */

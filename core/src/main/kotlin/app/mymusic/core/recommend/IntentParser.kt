@@ -114,6 +114,7 @@ class LocalIntentParser(
         // ---- Concepts: eras, people, occasions. Mapped to constraints, adapted to *your* library. ------
         var keywords = emptySet<String>()
         var preferGenres = emptySet<String>()
+        var maxEnergy: Double? = null
         var preferPopular = false
         var titleOverride: String? = null
         val thisYear = java.time.Instant.ofEpochMilli(ctx.nowMs).atZone(java.time.ZoneOffset.UTC).year
@@ -154,6 +155,24 @@ class LocalIntentParser(
             preferPopular = true; familiarity = maxOf(familiarity, 0.8)
             if (titleOverride == null) titleOverride = "Deine Hits"
         }
+        // ---- Moods with a clear limit: these filter strictly (a sleep mix never contains dance-pop, however loved).
+        when {
+            has("einschlaf", "schlafen", "zum schlaf", "schlafenszeit", "bettzeit", "gute nacht", "gutenacht", "wiegenlied", "schlaflied",
+                "sleep", "bedtime", "lullaby", "zur ruhe kommen", "beruhigend", "beruhigen", "schlummer") -> {
+                energyPref = EnergyPreference.LOW; curve = EnergyCurve.DESCENDING; maxEnergy = 0.32
+                preferGenres = MusicCharacter.SLEEP_GENRES; variety = minOf(variety, 0.55)
+                notes += "Nur nachweislich ruhige Musik – Klassik, Ambient, Klavier bevorzugt"
+                if (titleOverride == null) titleOverride = "Zum Einschlafen"
+            }
+            has("entspann", "relax", "abschalten", "runterkommen", "herunterkommen", "zur ruhe", "durchatmen", "wellness", "meditat", "yoga", "spa") -> {
+                energyPref = EnergyPreference.LOW; curve = EnergyCurve.STEADY; maxEnergy = if (has("meditat", "yoga")) 0.3 else 0.45
+                preferGenres = MusicCharacter.CALM_GENRES
+                if (titleOverride == null) titleOverride = if (has("meditat")) "Meditation" else if (has("yoga")) "Yoga" else "Entspannen"
+            }
+            has("ruhig", "chill", "gemütlich", "gemuetlich", "mellow", "calm", "leise", "sanft", "soft") && energyPref != EnergyPreference.HIGH -> {
+                maxEnergy = 0.5; preferGenres = MusicCharacter.CALM_GENRES
+            }
+        }
         when {
             has("weihnacht", "christmas", "xmas", "advent", "nikolaus", "heiligabend") -> {
                 keywords = setOf("christmas", "weihnacht", "xmas", "santa", "jingle", "advent", "noel", "navidad", "snow")
@@ -178,7 +197,7 @@ class LocalIntentParser(
             has("arbeit", "büro", "buero", "homeoffice", "lernen", "fokus", "focus", "konzentr", "study") || hasWord("work", "working") -> {
                 // Calm and even, but varied — and instrumental styles favoured, not forced (one pianist must not fill the mix).
                 energyPref = EnergyPreference.LOW; curve = EnergyCurve.STEADY; variety = maxOf(variety, 0.6)
-                preferGenres = FOCUS_GENRES
+                preferGenres = FOCUS_GENRES; if (maxEnergy == null) maxEnergy = 0.5
                 if (titleOverride == null) titleOverride = "Fokus"
             }
             has("putzen", "aufräumen", "aufraeumen", "haushalt", "cleaning") -> {
@@ -342,7 +361,7 @@ class LocalIntentParser(
 
         val understoodSomething = artists.isNotEmpty() || genres.isNotEmpty() || years != null || duration != null ||
             mode != MixMode.GENERAL || moodWords.isNotEmpty() || excludeWindow != null || curve != EnergyCurve.NONE || wantsFamiliar || wantsDiscovery ||
-            keywords.isNotEmpty() || preferPopular || titleOverride != null || energyPref != EnergyPreference.NONE || language != null || countries.isNotEmpty() ||
+            keywords.isNotEmpty() || preferPopular || titleOverride != null || energyPref != EnergyPreference.NONE || language != null || countries.isNotEmpty() || maxEnergy != null ||
             negLang.isNotEmpty() || negatedGenres.get().isNotEmpty()
         if (!understoodSomething) {
             // Free text: maybe it's a song title ("Wake Me Up") → radio from that song.
@@ -379,7 +398,7 @@ class LocalIntentParser(
             excludeTrackIds = if (mode == MixMode.REMIXES && current != null) setOf(current.id) else emptySet(),
             randomSeed = ctx.nowMs / 60_000,
             keywords = keywords, preferPopular = preferPopular, language = language,
-            excludeGenres = negatedGenres.get().toSet(), excludeLanguages = negLang, preferGenres = preferGenres,
+            excludeGenres = negatedGenres.get().toSet(), excludeLanguages = negLang, preferGenres = preferGenres, maxEnergy = maxEnergy,
             context = titleOverride, countries = countries,
         )
         return IntentResult(IntentKind.PLAYLIST, spec, notes.distinct())

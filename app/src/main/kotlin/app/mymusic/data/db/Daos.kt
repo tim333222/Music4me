@@ -89,6 +89,13 @@ interface LibraryDao {
     @Query("SELECT * FROM track")
     suspend fun allTracks(): List<TrackEntity>
 
+    @Query("UPDATE track SET albumId = :albumId WHERE id = :id")
+    suspend fun setAlbumId(id: String, albumId: String)
+
+    /** Albums no present song belongs to anymore (old IDs, deleted music) are hidden. */
+    @Query("UPDATE album SET missing = 1 WHERE missing = 0 AND id NOT IN (SELECT DISTINCT albumId FROM track WHERE missing = 0 AND albumId IS NOT NULL)")
+    suspend fun hideAlbumsWithoutSongs()
+
     @Query("SELECT * FROM track WHERE albumId = :albumId AND missing = 0")
     suspend fun albumTracksOnce(albumId: String): List<TrackEntity>
 
@@ -206,10 +213,10 @@ interface AlbumDao {
     @Query("SELECT * FROM album WHERE id = :id")
     fun album(id: String): Flow<AlbumEntity?>
 
-    @Query("SELECT * FROM track WHERE albumId = :id AND missing = 0 ORDER BY discNumber, trackNumber, title")
+    @Query("SELECT * FROM track WHERE albumId = :id AND missing = 0 ORDER BY COALESCE(discNumber, 1), COALESCE(trackNumber, 9999), title COLLATE NOCASE")
     fun albumTracks(id: String): Flow<List<TrackEntity>>
 
-    @Query("SELECT * FROM track WHERE albumId = :id AND missing = 0 ORDER BY discNumber, trackNumber, title")
+    @Query("SELECT * FROM track WHERE albumId = :id AND missing = 0 ORDER BY COALESCE(discNumber, 1), COALESCE(trackNumber, 9999), title COLLATE NOCASE")
     suspend fun albumTracksOnce(id: String): List<TrackEntity>
 
     @Query("SELECT * FROM album WHERE missing = 0 ORDER BY name COLLATE NOCASE LIMIT :limit OFFSET :offset")
@@ -431,6 +438,9 @@ interface AlbumCheckDao {
 
     @Query("SELECT * FROM album_check WHERE albumId = :id")
     suspend fun get(id: String): AlbumCheckEntity?
+
+    @Query("DELETE FROM album_check WHERE albumId = :id")
+    suspend fun deleteFor(id: String)
 
     @Query("SELECT * FROM album_check")
     suspend fun allOnce(): List<AlbumCheckEntity>

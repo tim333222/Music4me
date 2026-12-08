@@ -35,6 +35,10 @@ data class CatalogTrack(
     val addedAtMs: Long? = null,
     val available: Boolean = true,
     val albumTitle: String? = null,
+    /** Composer credit (classical music), when the file says so. */
+    val composer: String? = null,
+    /** The artist credit as written ("Berliner Philharmoniker, Herbert von Karajan"). */
+    val artistCredit: String? = null,
 ) {
     /** Computed once at construction (hot path in similarity scoring). */
     val artistIds: Set<String> = primaryArtistIds + featuredArtistIds
@@ -96,6 +100,9 @@ object GenreEnergy {
         "chill" to 0.25, "jazz" to 0.35, "folk" to 0.35, "acoustic" to 0.28, "singersongwriter" to 0.32, "bossanova" to 0.3, "soundtrack" to 0.35,
         "newage" to 0.18, "lounge" to 0.28, "ambient" to 0.15, "classical" to 0.2, "orchestral" to 0.3, "piano" to 0.2, "meditation" to 0.1,
         "sleep" to 0.08, "instrumental" to 0.3, "idm" to 0.55, "breakbeat" to 0.75,
+        "klassik" to 0.2, "baroque" to 0.3, "barock" to 0.3, "romantic" to 0.3, "opera" to 0.45, "oper" to 0.45, "choral" to 0.25,
+        "chamber" to 0.22, "kammermusik" to 0.22, "symphony" to 0.4, "neoclassical" to 0.15, "modernclassical" to 0.15, "minimalism" to 0.18,
+        "lullaby" to 0.05, "volksmusik" to 0.55, "gospel" to 0.5, "musical" to 0.55, "worldmusic" to 0.45,
     ).sortedByDescending { it.first.length } // most specific first ("deephouse" before "house")
 
     fun of(genreKey: String): Double? =
@@ -195,13 +202,21 @@ class Catalog(tracks: List<CatalogTrack>, artistCountry: Map<String, String> = e
         if (VersionTag.ACOUSTIC in t.versionTags) e -= 0.2
         if (VersionTag.INSTRUMENTAL in t.versionTags) e -= 0.05
         if (VersionTag.REMIX in t.versionTags || VersionTag.EXTENDED in t.versionTags) e += 0.08
+        // Movement markings say a lot about classical pieces: an Adagio is calm, a Presto is not.
+        if (MusicCharacter.hasClassicalGenre(genres.keys)) e += when (MusicCharacter.tempoHint(t.title)) { -1 -> -0.1; 1 -> 0.25; else -> 0.0 }
         return EnergyEstimate(e.coerceIn(0.0, 1.0), EnergySource.GENRE)
     }
 
     fun effectiveGenres(t: CatalogTrack): Pair<Map<String, Double>, Boolean> = effectiveGenreCache.getOrPut(t.id) { computeEffectiveGenres(t) }
 
     private fun computeEffectiveGenres(t: CatalogTrack): Pair<Map<String, Double>, Boolean> {
-        if (t.genres.isNotEmpty()) return t.genres.associateWith { 1.0 } to false
+        // Classical music is recognised from the song itself (catalogue numbers, forms, ensembles, composers).
+        val classical = MusicCharacter.isClassical(t.title, t.albumTitle, t.artistCredit, t.composer, t.genres)
+        if (t.genres.isNotEmpty()) {
+            val g = t.genres.associateWith { 1.0 }
+            return (if (classical && !MusicCharacter.hasClassicalGenre(t.genres)) g + ("classical" to 1.0) else g) to false
+        }
+        if (classical) return mapOf("classical" to 1.0) to false
         val acc = HashMap<String, Double>()
         t.primaryArtistIds.forEach { a -> artistGenres[a]?.forEach { (g, s) -> acc.merge(g, s * 0.6, ::max) } }
         return acc to acc.isNotEmpty()
@@ -251,7 +266,8 @@ class Catalog(tracks: List<CatalogTrack>, artistCountry: Map<String, String> = e
                 year = r.year?.takeIf { it in 1900..2100 }, durationSec = r.durationSec ?: 0, bpm = r.bpm?.takeIf { it in 30..300 },
                 versionTags = ti.versionTags, favorite = r.starred, rating = r.userRating, serverPlayCount = r.serverPlayCount,
                 addedAtMs = r.createdAtEpochMs, available = availableIds?.contains(r.serverId) ?: true,
-                albumTitle = r.albumTitle,
+                albumTitle = r.albumTitle, artistCredit = r.artistCredit,
+                composer = r.contributors.firstOrNull { it.role == app.mymusic.core.artist.CreditRole.COMPOSER }?.artist?.name,
             )
         }, artistCountries.let { c ->
             if (c.isEmpty()) emptyMap()

@@ -109,6 +109,19 @@ class PlaylistEngine(
      * playlist is built without it — and says so, instead of coming back empty.
      */
     fun generate(spec: PlaylistSpec): GeneratedPlaylist {
+        var r = generateByCountry(spec)
+        val limit = spec.maxEnergy ?: return r
+        // Too little music whose calm is known: widen the limit a little — and say so, never fill up with party songs.
+        if (r.trackIds.size < MIN_MOOD_TRACKS) for (step in listOf(0.12, 0.24)) {
+            val wider = generateByCountry(spec.copy(maxEnergy = limit + step))
+            if (wider.trackIds.size > r.trackIds.size) r = wider.copy(warnings = wider.warnings +
+                "Wenig nachweislich ruhige Musik erkannt – etwas weiter gefasst. Tipp: „Sammlung prüfen“ ergänzt Genres über MusicBrainz.")
+            if (r.trackIds.size >= MIN_MOOD_TRACKS) break
+        }
+        return r
+    }
+
+    private fun generateByCountry(spec: PlaylistSpec): GeneratedPlaylist {
         val r = generateFiltered(spec)
         if (spec.countries.isEmpty() || r.trackIds.isNotEmpty()) return r
         val loose = generateFiltered(spec.copy(countries = emptySet()))
@@ -152,8 +165,9 @@ class PlaylistEngine(
                 if (spec.keywords.none { k -> hay.contains(TextNormalizer.matchKey(k)) }) return@filter false
             }
             // A mood request filters, it doesn't just nudge: no hard techno in a sleep mix, however loved it is.
+            spec.maxEnergy?.let { limit -> val e = catalog.energy(t) ?: return@filter false; if (e.value > limit) return@filter false }
             catalog.energy(t)?.let { e ->
-                if (spec.energyPreference == EnergyPreference.LOW && e.value > 0.62) return@filter false
+                if (spec.energyPreference == EnergyPreference.LOW && e.value > 0.55) return@filter false
                 if (spec.energyPreference == EnergyPreference.HIGH && e.value < 0.45) return@filter false
             }
             if (requestedGenres.isNotEmpty()) {
@@ -367,7 +381,7 @@ class PlaylistEngine(
             s += 0.5 * d
             if (d > 0.35) reasons += "hörst du oft am ${taste.nowDaypart.label}"
         }
-        if (spec.preferGenres.isNotEmpty() && t.genres.any { g -> spec.preferGenres.any { p -> p == g || GenreVocabulary.matches(p, g) } }) {
+        if (spec.preferGenres.isNotEmpty() && catalog.effectiveGenres(t).first.keys.any { g -> spec.preferGenres.any { p -> p == g || GenreVocabulary.matches(p, g) } }) {
             s += 0.45
             reasons += "passt zur Stimmung"
         }
@@ -384,7 +398,7 @@ class PlaylistEngine(
         val proxy = energyProxy(t)
         when (spec.energyPreference) {
             EnergyPreference.HIGH -> s += if (proxy != null) 0.8 * proxy else -0.2
-            EnergyPreference.LOW -> s += if (proxy != null) 0.8 * (1 - proxy) else -0.2
+            EnergyPreference.LOW -> s += if (proxy != null) 0.8 * (1 - proxy) else -0.7 // unknown calm counts against it
             EnergyPreference.NONE -> {}
         }
         if (spec.mode == MixMode.REDISCOVER) reasons += taste.daysSincePlayed(t.id)?.let { "seit ${it.roundToInt()} Tagen nicht gehört" } ?: "lange nicht gehört"
@@ -529,6 +543,8 @@ class PlaylistEngine(
     }
 
     companion object {
+        /** A mood mix should have at least this many songs before its energy limit is widened. */
+        const val MIN_MOOD_TRACKS = 8
         val COUNTRY_NAMES = mapOf("CH" to "Schweiz", "AT" to "Österreich", "DE" to "Deutschland", "US" to "USA", "GB" to "Grossbritannien",
             "SE" to "Schweden", "IE" to "Irland", "CA" to "Kanada", "AU" to "Australien", "NO" to "Norwegen", "IT" to "Italien", "FR" to "Frankreich")
         fun fmt(sec: Int): String = if (sec >= 3600) "%d h %02d min".format(sec / 3600, (sec % 3600) / 60) else "${(sec / 60.0).roundToInt()} min"

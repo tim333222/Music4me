@@ -34,7 +34,8 @@ class Library(private val store: SqliteSyncStore, private val files: MusicFiles)
                 if (!isAudio(path)) continue
                 seen += path
                 val old = known[path]?.data?.let { JSONObject(it) }
-                val unchanged = old != null && old.optLong("size") == size && old.optLong("mtime") == mtime
+                // Unchanged file, read by the current reader version (a newer reader re-reads everything once: e.g. composer, album folder).
+                val unchanged = old != null && old.optLong("size") == size && old.optLong("mtime") == mtime && old.optInt("rv") >= READER_VERSION
                 val dir = path.substringBeforeLast('/', "")
                 val coverAdded = unchanged && !old!!.optBoolean("cover") &&
                     coverInDir.getOrPut(dir) { files.resolve(path)?.let { folderCover(it) } != null }
@@ -52,7 +53,8 @@ class Library(private val store: SqliteSyncStore, private val files: MusicFiles)
         val f = files.resolve(path)!!
         val parts = path.split('/')
         val fromName = Regex("^\\s*(\\d{1,3})\\s*[-.]?\\s*(.+)$").find(f.nameWithoutExtension)
-        val o = JSONObject().put("id", idOf(path)).put("path", path).put("size", size).put("mtime", mtime)
+        val o = JSONObject().put("id", idOf(path)).put("path", path).put("size", size).put("mtime", mtime).put("rv", READER_VERSION)
+            .put("albumKey", albumFolder(path))
             .put("title", fromName?.groupValues?.get(2) ?: f.nameWithoutExtension)
             .put("artist", parts.getOrNull(parts.size - 3) ?: "").put("album", parts.getOrNull(parts.size - 2) ?: "")
             .put("track", fromName?.groupValues?.get(1)?.toIntOrNull() ?: 0).put("suffix", f.extension.lowercase())
@@ -69,6 +71,9 @@ class Library(private val store: SqliteSyncStore, private val files: MusicFiles)
                 field(FieldKey.DISC_NO)?.substringBefore('/')?.toIntOrNull()?.let { o.put("disc", it) }
                 field(FieldKey.YEAR)?.take(4)?.toIntOrNull()?.let { o.put("year", it) }
                 field(FieldKey.GENRE)?.let { o.put("genre", it) }
+                field(FieldKey.COMPOSER)?.let { o.put("composer", it) }
+                runCatching { FieldKey.valueOf("WORK") }.getOrNull()?.let(::field)?.let { o.put("work", it) } // only where the tag library knows it
+                field(FieldKey.DISC_TOTAL)?.toIntOrNull()?.let { o.put("discTotal", it) }
                 o.put("cover", runCatching { tag.firstArtwork != null }.getOrDefault(false))
             }
         }
@@ -95,6 +100,20 @@ class Library(private val store: SqliteSyncStore, private val files: MusicFiles)
     }
 
     companion object {
+        /** Bump when the reader learns something new: every file is read once more. */
+        const val READER_VERSION = 2
+
+        /**
+         * The album folder of a file: its folder, with "CD 1", "Disc 2", "Disk 3" sub-folders counted as the album
+         * above them — so a classical box set is one album, whatever artist each track names.
+         */
+        fun albumFolder(path: String): String {
+            val dir = path.substringBeforeLast('/', "")
+            val last = dir.substringAfterLast('/')
+            return if (Regex("(?i)^(cd|disc|disk|dvd|teil|part|vol\\.?|volume)\\s*[-_.]?\\s*\\d{1,2}\\b.*").matches(last) && dir.contains('/'))
+                dir.substringBeforeLast('/') else dir
+        }
+
         private val AUDIO = setOf("mp3", "flac", "m4a", "aac", "ogg", "opus", "wav", "aiff", "alac", "wma")
         fun isAudio(path: String) = path.substringAfterLast('.', "").lowercase() in AUDIO
         /** Stable song ID from its path (the same on every device and after every restart). */

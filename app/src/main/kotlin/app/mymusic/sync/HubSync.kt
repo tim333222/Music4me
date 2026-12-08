@@ -128,6 +128,13 @@ class HubSync(private val context: Context, private val container: AppContainer)
             if (!resp.optBoolean("more") && batch.size < 500) break
         }
         if (tracksChanged.isNotEmpty() || tracksRemoved.isNotEmpty()) HubLibrary(container).apply(tracksChanged, tracksRemoved)
+        if (!prefs.getBoolean("albums-v2", false)) {
+            // New album logic (folders, classical): rebuilt once right away, without waiting for news from the hub.
+            HubLibrary(container).rebuildAlbums()
+            runCatching { app.mymusic.data.sync.LibrarySync(container.db, null).resolveArtists() }
+            container.brain.catalogChanged()
+            prefs.edit().putBoolean("albums-v2", true).apply()
+        }
         else if (libraryChanged) {
             runCatching { app.mymusic.data.sync.LibrarySync(container.db, null).resolveArtists() }
             container.brain.catalogChanged()

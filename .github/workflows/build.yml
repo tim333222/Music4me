@@ -95,3 +95,15 @@ jobs:
           name: MyMusic-debug-apk
           path: app/build/outputs/apk/debug/*.apk
           if-no-files-found: error
+
+      # In-app updates: the app fetches the newest release (works once the repository is public).
+      - name: Publish release for in-app updates
+        if: github.ref == 'refs/heads/main' && success()
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          APK=$(ls app/build/outputs/apk/debug/*.apk | head -1)
+          cp "$APK" MyMusic.apk
+          git log -1 --pretty=%B | head -c 1500 > notes.txt
+          gh release create "build-${{ github.run_number }}" MyMusic.apk --title "MyMusic ${{ github.run_number }}" --notes-file notes.txt --latest
+          gh release list --limit 50 --json tagName -q '.[5:][].tagName' | xargs -r -n1 gh release delete --cleanup-tag -y || true

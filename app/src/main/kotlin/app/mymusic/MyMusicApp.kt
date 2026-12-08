@@ -74,6 +74,7 @@ class AppContainer(private val context: Context) {
     @Volatile private var aiKey: String? = null
 
     val localModel = app.mymusic.ai.LocalModel(context)
+    val updater: app.mymusic.update.Updater by lazy { app.mymusic.update.Updater(context) }
     val hubSync: app.mymusic.sync.HubSync by lazy { app.mymusic.sync.HubSync(context, this) }
     private var onDevice: app.mymusic.ai.OnDeviceLlm? = null
 
