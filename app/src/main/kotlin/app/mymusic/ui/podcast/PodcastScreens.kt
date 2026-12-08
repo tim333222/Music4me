@@ -2,6 +2,8 @@
 
 package app.mymusic.ui.podcast
 
+import androidx.compose.ui.draw.clip
+import app.mymusic.ui.design.tileRows
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
@@ -103,16 +105,18 @@ fun PodcastsSection(open: (String) -> Unit, embedded: Boolean = false, vm: Podca
     val importer = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri -> uri?.let(vm::importOpml) }
     val exporter = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("text/x-opml")) { uri -> uri?.let(vm::exportOpml) }
 
+    val podcastColumns = if (androidx.compose.ui.platform.LocalConfiguration.current.screenWidthDp >= 600) 4 else 2
     LazyColumn(Modifier.fillMaxSize()) {
         item {
-            Row((if (embedded) Modifier else Modifier.statusBarsPadding()).padding(start = 16.dp, end = 4.dp, top = if (embedded) 0.dp else 8.dp),
+            Row((if (embedded) Modifier else Modifier.statusBarsPadding()).padding(start = 20.dp, end = 4.dp, top = if (embedded) 0.dp else 8.dp),
                 verticalAlignment = Alignment.CenterVertically) {
-                Text(if (embedded) "Deine Podcasts" else "Podcasts",
-                    style = if (embedded) MaterialTheme.typography.titleMedium else MaterialTheme.typography.headlineMedium, modifier = Modifier.weight(1f))
-                IconButton(onClick = { open("podcast-search") }) { Icon(AppIcons.Add, "Podcast hinzufügen") }
-                IconButton(onClick = vm::refresh) { Icon(AppIcons.Refresh, "Nach neuen Folgen suchen") }
+                // Embedded in the library the screen title already says "Podcasts": only the actions here.
+                if (embedded) Spacer(Modifier.weight(1f))
+                else Text("Podcasts", style = MaterialTheme.typography.headlineLarge, modifier = Modifier.weight(1f))
+                IconButton(onClick = { open("podcast-search") }) { Icon(AppIcons.Add, "Podcast hinzufügen", tint = MaterialTheme.colorScheme.primary) }
+                IconButton(onClick = vm::refresh) { Icon(AppIcons.Refresh, "Nach neuen Folgen suchen", tint = MaterialTheme.colorScheme.primary) }
                 Box {
-                    IconButton(onClick = { menu = true }) { Icon(AppIcons.More, "Mehr") }
+                    IconButton(onClick = { menu = true }) { Icon(AppIcons.More, "Mehr", tint = MaterialTheme.colorScheme.primary) }
                     DropdownMenu(expanded = menu, onDismissRequest = { menu = false }) {
                         DropdownMenuItem(text = { Text("Abos importieren (OPML)") }, onClick = { menu = false; importer.launch(arrayOf("*/*")) })
                         DropdownMenuItem(text = { Text("Abos exportieren (OPML)") }, onClick = { menu = false; exporter.launch("MyMusic-Podcasts.opml") })
@@ -133,7 +137,7 @@ fun PodcastsSection(open: (String) -> Unit, embedded: Boolean = false, vm: Podca
             }
         }
         if (resume.isNotEmpty()) {
-            item { Text("Weiterhören", style = MaterialTheme.typography.titleLarge, modifier = Modifier.padding(start = 16.dp, top = 16.dp, bottom = 6.dp)) }
+            item { app.mymusic.ui.design.SectionHeader("Weiterhören") }
             items(resume, key = { "r-${it.episode.id}" }) { row ->
                 EpisodeLine(row.episode, row.podcastTitle, row.episode.imageUrl ?: row.podcastImage, null) {
                     scope.launch { player.playItems(vm.itemsFor(listOf(row)), 0, row.episode.positionMs) }
@@ -141,7 +145,7 @@ fun PodcastsSection(open: (String) -> Unit, embedded: Boolean = false, vm: Podca
             }
         }
         if (fresh.isNotEmpty()) {
-            item { Text("Neue Folgen", style = MaterialTheme.typography.titleLarge, modifier = Modifier.padding(start = 16.dp, top = 16.dp, bottom = 6.dp)) }
+            item { app.mymusic.ui.design.SectionHeader("Neue Folgen") }
             items(fresh.filter { f -> resume.none { it.episode.id == f.episode.id } }, key = { "n-${it.episode.id}" }) { row ->
                 EpisodeLine(row.episode, row.podcastTitle, row.episode.imageUrl ?: row.podcastImage, null) {
                     scope.launch { player.playItems(vm.itemsFor(listOf(row)), 0, if (row.episode.played) 0 else row.episode.positionMs) }
@@ -149,18 +153,13 @@ fun PodcastsSection(open: (String) -> Unit, embedded: Boolean = false, vm: Podca
             }
         }
         if (subs.isNotEmpty()) {
-            item {
-                Text("Deine Abos", style = MaterialTheme.typography.titleLarge, modifier = Modifier.padding(start = 16.dp, top = 20.dp, bottom = 6.dp))
-                LazyRow(contentPadding = PaddingValues(horizontal = 16.dp), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                    items(subs, key = { it.podcast.id }) { s ->
-                        Column(Modifier.width(132.dp).clickable { open("podcast:${s.podcast.id}") }) {
-                            Box {
-                                Cover(s.podcast.imageUrl, Modifier.size(132.dp), size = 300, shape = MaterialTheme.shapes.medium)
-                                if (s.unplayed > 0) Badge(Modifier.align(Alignment.TopEnd).padding(6.dp)) { Text("${s.unplayed}") }
-                            }
-                            Text(s.podcast.title, style = MaterialTheme.typography.bodyMedium, maxLines = 2, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = 6.dp))
-                        }
-                    }
+            item { app.mymusic.ui.design.SectionHeader("Deine Abos") }
+            // Shows as a grid of tiles (2 across on the Titan), a dot with the number of new episodes.
+            tileRows(subs, podcastColumns, key = { it.podcast.id }) { s, m ->
+                Box(m) {
+                    app.mymusic.ui.design.MediaTile(s.podcast.imageUrl, s.podcast.title,
+                        if (s.unplayed > 0) "${s.unplayed} neue Folge" + (if (s.unplayed == 1) "" else "n") else null) { open("podcast:${s.podcast.id}") }
+                    if (s.unplayed > 0) Badge(Modifier.align(Alignment.TopEnd).padding(6.dp), containerColor = MaterialTheme.colorScheme.primary) { Text("${s.unplayed}") }
                 }
             }
         }
@@ -169,21 +168,26 @@ fun PodcastsSection(open: (String) -> Unit, embedded: Boolean = false, vm: Podca
 }
 
 @Composable
-private fun EpisodeLine(e: EpisodeEntity, podcastTitle: String?, image: String?, downloadState: Int?, menu: (@Composable () -> Unit)? = null, onPlay: () -> Unit) {
-    Row(Modifier.fillMaxWidth().clickable(onClick = onPlay).padding(start = 16.dp, end = 4.dp, top = 8.dp, bottom = 8.dp), verticalAlignment = Alignment.CenterVertically) {
-        Cover(image, Modifier.size(56.dp), size = 128)
-        Column(Modifier.weight(1f).padding(start = 12.dp)) {
-            podcastTitle?.let { Text(it, style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.primary, maxLines = 1, overflow = TextOverflow.Ellipsis) }
-            Text(e.title, style = MaterialTheme.typography.bodyLarge, maxLines = 2, overflow = TextOverflow.Ellipsis,
+internal fun EpisodeLine(e: EpisodeEntity, podcastTitle: String?, image: String?, downloadState: Int?, menu: (@Composable () -> Unit)? = null, onPlay: () -> Unit) {
+    Column {
+    Row(Modifier.fillMaxWidth().clickable(onClick = onPlay).padding(start = 20.dp, end = 4.dp, top = 10.dp, bottom = 10.dp), verticalAlignment = Alignment.CenterVertically) {
+        Cover(image, Modifier.size(56.dp), size = 128, shape = androidx.compose.foundation.shape.RoundedCornerShape(8.dp), title = podcastTitle ?: e.title)
+        Column(Modifier.weight(1f).padding(start = 14.dp)) {
+            podcastTitle?.let { Text(it.uppercase(), style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis) }
+            Text(e.title, style = MaterialTheme.typography.bodyLarge.copy(fontWeight = androidx.compose.ui.text.font.FontWeight.SemiBold), maxLines = 2, overflow = TextOverflow.Ellipsis,
                 color = if (e.played) MaterialTheme.colorScheme.onSurfaceVariant else MaterialTheme.colorScheme.onSurface)
             Text(status(e) + when (downloadState) { Download.STATE_COMPLETED -> " · offline"; Download.STATE_DOWNLOADING, Download.STATE_QUEUED -> " · lädt …"; else -> "" },
                 style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
             val total = (e.durationSec ?: 0) * 1000L
             if (!e.played && e.positionMs > 0 && total > 0) {
-                LinearProgressIndicator(progress = { (e.positionMs.toFloat() / total).coerceIn(0f, 1f) }, modifier = Modifier.fillMaxWidth().padding(top = 4.dp))
+                LinearProgressIndicator(progress = { (e.positionMs.toFloat() / total).coerceIn(0f, 1f) },
+                    modifier = Modifier.fillMaxWidth(0.6f).padding(top = 6.dp).height(3.dp).clip(androidx.compose.foundation.shape.CircleShape),
+                    trackColor = MaterialTheme.colorScheme.surfaceContainerHighest, drawStopIndicator = {})
             }
         }
         menu?.invoke()
+    }
+    androidx.compose.material3.HorizontalDivider(Modifier.padding(start = 90.dp), thickness = 0.5.dp, color = MaterialTheme.colorScheme.outlineVariant)
     }
 }
 

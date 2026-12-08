@@ -124,6 +124,20 @@ class ScreenshotTest {
         }
     }
 
+    private fun episode(n: Int, title: String, position: Long = 0) = app.mymusic.data.db.EpisodeEntity(
+        id = "e$n", podcastId = "p", guid = "g$n", title = title, description = null, audioUrl = "", mimeType = null,
+        publishedAtMs = 1_796_000_000_000L - n * 86_400_000L, durationSec = 3400, imageUrl = null, positionMs = position, addedAtMs = 0)
+
+    @Composable private fun podcasts() = LazyColumn(Modifier.statusBarsPadding()) {
+        item { app.mymusic.ui.design.BackBar("Podcasts", {}) }
+        item { app.mymusic.ui.design.SectionHeader("Weiterhören") }
+        item { app.mymusic.ui.podcast.EpisodeLine(episode(1, "Folge 212: Wie klingt die Zukunft?", 1_200_000), "Hotel Matze", null, null) {} }
+        item { app.mymusic.ui.design.SectionHeader("Neue Folgen") }
+        item { app.mymusic.ui.podcast.EpisodeLine(episode(2, "Die Musik der Alpen – Jodel, Ländler und Alphorn"), "SRF Musikwelle", null, null) {} }
+        item { app.mymusic.ui.podcast.EpisodeLine(episode(3, "Bach für Einsteiger"), "Klassik verstehen", null, null) {} }
+    }
+
+    @Test @Config(qualifiers = TITAN) fun titanPodcasts() = shot("titan-4-podcasts") { podcasts() }
     @Test @Config(qualifiers = TITAN) fun titanHome() = shot("titan-0-home") { home() }
     @Test @Config(qualifiers = PHONE) fun phoneHome() = shot("phone-0-home") { home() }
     @Test @Config(qualifiers = TITAN) fun titanLibrary() = shot("titan-1-library") { library() }
