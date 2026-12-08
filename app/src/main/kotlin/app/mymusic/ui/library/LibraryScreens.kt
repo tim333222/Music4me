@@ -89,7 +89,7 @@ enum class Section(val label: String, val icon: ImageVector) {
 }
 
 /** Filter chips of the library (one place for everything you own, like Spotify's "Your Library"). */
-private enum class LibraryFilter(val label: String) {
+internal enum class LibraryFilter(val label: String) {
     SONGS("Alle Titel"), PLAYLISTS("Playlists"), ALBUMS("Alben"), ARTISTS("Künstler"), PODCASTS("Podcasts"), DOWNLOADED("Heruntergeladen"),
 }
 
@@ -116,10 +116,25 @@ fun SectionScreen(section: Section, vm: LibraryViewModel, smart: SmartViewModel,
 
 @Composable
 private fun LibraryHome(vm: LibraryViewModel, open: (String) -> Unit, onPlay: PlayAction) {
-    var filterName by rememberSaveable { mutableStateOf(LibraryFilter.SONGS.name) }
+    var categoryName by rememberSaveable { mutableStateOf<String?>(null) }
     var query by rememberSaveable { mutableStateOf("") }
     var searching by rememberSaveable { mutableStateOf(false) }
-    val filter = LibraryFilter.entries.firstOrNull { it.name == filterName } ?: LibraryFilter.PLAYLISTS
+    val category = categoryName?.let { n -> LibraryFilter.entries.firstOrNull { it.name == n } }
+    BackHandler(enabled = category != null) { categoryName = null }
+    if (category != null) {
+        Column(Modifier.fillMaxSize().statusBarsPadding()) {
+            app.mymusic.ui.design.BackBar(category.label, onBack = { categoryName = null })
+            when (category) {
+                LibraryFilter.PLAYLISTS -> PlaylistsList(vm, open)
+                LibraryFilter.SONGS -> SongsList(vm, onPlay)
+                LibraryFilter.ALBUMS -> AlbumsGrid(vm, open)
+                LibraryFilter.ARTISTS -> ArtistsList(vm, open)
+                LibraryFilter.PODCASTS -> app.mymusic.ui.podcast.PodcastsSection(open, embedded = true)
+                LibraryFilter.DOWNLOADED -> OfflinePanel(vm)
+            }
+        }
+        return
+    }
     Column(Modifier.fillMaxSize().statusBarsPadding()) {
         LibraryHeader(vm, "Bibliothek", open, onSearch = { searching = !searching; if (!searching) query = "" })
         if (searching) {
@@ -130,20 +145,42 @@ private fun LibraryHome(vm: LibraryViewModel, open: (String) -> Unit, onPlay: Pl
                 shape = MaterialTheme.shapes.large, modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 4.dp),
             )
         }
-        LazyRow(contentPadding = PaddingValues(horizontal = 16.dp, vertical = 6.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            items(LibraryFilter.entries.toList(), key = { it.name }) { f ->
-                FilterChip(selected = f == filter, onClick = { filterName = f.name }, label = { Text(f.label) })
+        if (query.isNotBlank()) { LibrarySearch(vm, query, open); return@Column }
+        val summary by vm.lastSync.collectAsStateWithLifecycle()
+        val albums by vm.albums.collectAsStateWithLifecycle()
+        val playlists by vm.playlists.collectAsStateWithLifecycle()
+        val liked by vm.liked.collectAsStateWithLifecycle()
+        val recent by vm.recentAlbums.collectAsStateWithLifecycle()
+        LibraryOverview(
+            LibraryCounts(songs = summary?.tracks, albums = albums.size.takeIf { it > 0 }, artists = summary?.artists,
+                playlists = playlists.size.takeIf { it > 0 }, liked = liked.size.takeIf { it > 0 }),
+            recent, onCategory = { categoryName = it.name }, onLiked = { open("liked") }, onAlbum = { open("album:$it") },
+        )
+    }
+}
+
+/** How much of each kind the library holds (null = unknown, not shown). */
+internal data class LibraryCounts(val songs: Int? = null, val albums: Int? = null, val artists: Int? = null, val playlists: Int? = null, val liked: Int? = null)
+
+/** The library at a glance, like Apple Music: categories as clear rows, newest albums as tiles. */
+@Composable
+internal fun LibraryOverview(counts: LibraryCounts, recent: List<AlbumEntity>, onCategory: (LibraryFilter) -> Unit, onLiked: () -> Unit, onAlbum: (String) -> Unit) {
+    val columns = if (androidx.compose.ui.platform.LocalConfiguration.current.screenWidthDp >= 600) 4 else 2
+    LazyColumn(Modifier.fillMaxSize()) {
+        item { app.mymusic.ui.design.NavRow(AppIcons.Playlist, "Playlists", value = counts.playlists?.toString()) { onCategory(LibraryFilter.PLAYLISTS) } }
+        item { app.mymusic.ui.design.NavRow(AppIcons.Mic, "Künstler", value = counts.artists?.toString()) { onCategory(LibraryFilter.ARTISTS) } }
+        item { app.mymusic.ui.design.NavRow(AppIcons.Album, "Alben", value = counts.albums?.toString()) { onCategory(LibraryFilter.ALBUMS) } }
+        item { app.mymusic.ui.design.NavRow(AppIcons.Note, "Titel", value = counts.songs?.toString()) { onCategory(LibraryFilter.SONGS) } }
+        item { app.mymusic.ui.design.NavRow(AppIcons.Favorite, "Lieblingssongs", value = counts.liked?.toString(), onClick = onLiked) }
+        item { app.mymusic.ui.design.NavRow(AppIcons.Podcast, "Podcasts") { onCategory(LibraryFilter.PODCASTS) } }
+        item { app.mymusic.ui.design.NavRow(AppIcons.DownloadDone, "Heruntergeladen", divider = false) { onCategory(LibraryFilter.DOWNLOADED) } }
+        if (recent.isNotEmpty()) {
+            item { app.mymusic.ui.design.SectionHeader("Zuletzt hinzugefügt", "Alle") { onCategory(LibraryFilter.ALBUMS) } }
+            app.mymusic.ui.design.tileRows(recent, columns, key = { it.id }) { a, m ->
+                app.mymusic.ui.design.MediaTile(app.mymusic.ui.components.albumCover(a.id, a.coverArt), a.name, a.artistCredit, m) { onAlbum(a.id) }
             }
         }
-        if (query.isNotBlank()) { LibrarySearch(vm, query, open); return@Column }
-        when (filter) {
-            LibraryFilter.PLAYLISTS -> { LikedSongsRow(vm) { open("liked") }; PlaylistsList(vm, open) }
-            LibraryFilter.SONGS -> SongsList(vm, onPlay)
-            LibraryFilter.ALBUMS -> AlbumsGrid(vm, open)
-            LibraryFilter.ARTISTS -> ArtistsList(vm, open)
-            LibraryFilter.PODCASTS -> app.mymusic.ui.podcast.PodcastsSection(open, embedded = true)
-            LibraryFilter.DOWNLOADED -> OfflinePanel(vm)
-        }
+        item { Spacer(Modifier.height(24.dp)) }
     }
 }
 
@@ -211,19 +248,6 @@ private fun LibrarySearch(vm: LibraryViewModel, query: String, open: (String) ->
 }
 
 /** "Lieblingssongs" — always on top of your playlists. */
-@Composable
-private fun LikedSongsRow(vm: LibraryViewModel, onClick: () -> Unit) {
-    val liked by vm.liked.collectAsStateWithLifecycle()
-    Row(Modifier.fillMaxWidth().clickable(onClick = onClick).padding(horizontal = 16.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
-        Box(Modifier.size(56.dp).background(Brush.linearGradient(listOf(Color(0xFF5B3CC4), Color(0xFFB8E1F5))), MaterialTheme.shapes.small), contentAlignment = Alignment.Center) {
-            Icon(AppIcons.Favorite, null, tint = Color.White)
-        }
-        Column(Modifier.padding(start = 12.dp)) {
-            Text("Lieblingssongs", style = MaterialTheme.typography.bodyLarge, fontWeight = FontWeight.SemiBold)
-            Text("Playlist · ${liked.size} Titel", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-        }
-    }
-}
 
 @Composable
 private fun LikedScreen(vm: LibraryViewModel, onBack: () -> Unit, onPlay: PlayAction) {
@@ -231,11 +255,16 @@ private fun LikedScreen(vm: LibraryViewModel, onBack: () -> Unit, onPlay: PlayAc
     val snap by vm.downloads.collectAsStateWithLifecycle()
     LazyColumn(Modifier.fillMaxSize()) {
         item {
-            Box(Modifier.fillMaxWidth().background(Brush.verticalGradient(listOf(Color(0xFF5B3CC4), MaterialTheme.colorScheme.background))).statusBarsPadding()) {
-                Column(Modifier.padding(bottom = 8.dp)) {
-                    IconButton(onClick = onBack) { Icon(AppIcons.Back, "Zurück") }
-                    Text("Lieblingssongs", style = MaterialTheme.typography.headlineLarge, fontWeight = FontWeight.ExtraBold, modifier = Modifier.padding(horizontal = 16.dp, vertical = 24.dp))
-                    Text("${tracks.size} Titel · alles, was du mit ♥ markiert hast", style = MaterialTheme.typography.bodyMedium, modifier = Modifier.padding(horizontal = 16.dp))
+            Column(Modifier.statusBarsPadding()) {
+                app.mymusic.ui.design.BackBar(null, onBack)
+                Row(Modifier.fillMaxWidth().padding(start = 20.dp, end = 20.dp, top = 4.dp, bottom = 12.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Box(Modifier.size(if (app.mymusic.ui.design.Ds.isShort()) 124.dp else 160.dp)
+                        .background(Brush.linearGradient(listOf(Color(0xFFFF375F), Color(0xFFAF52DE))), androidx.compose.foundation.shape.RoundedCornerShape(12.dp)),
+                        contentAlignment = Alignment.Center) { Icon(AppIcons.Favorite, null, tint = Color.White, modifier = Modifier.size(52.dp)) }
+                    Column(Modifier.weight(1f).padding(start = 16.dp)) {
+                        Text("Lieblingssongs", style = MaterialTheme.typography.titleLarge.copy(fontWeight = FontWeight.Bold))
+                        Text("${tracks.size} Titel · alles mit ♥", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    }
                 }
             }
         }
@@ -252,21 +281,17 @@ private fun LikedScreen(vm: LibraryViewModel, onBack: () -> Unit, onPlay: PlayAc
 private fun LibraryHeader(vm: LibraryViewModel, title: String, open: (String) -> Unit, onSearch: (() -> Unit)? = null) {
     val sync by vm.sync.collectAsStateWithLifecycle()
     val summary by vm.lastSync.collectAsStateWithLifecycle()
-    Column(Modifier.padding(start = 16.dp, end = 8.dp, top = 8.dp)) {
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            Text(title, style = MaterialTheme.typography.headlineMedium, modifier = Modifier.weight(1f))
+    Column {
+        app.mymusic.ui.design.LargeTitle(title) {
             if (sync.running) CircularProgressIndicator(Modifier.size(22.dp).padding(end = 4.dp), strokeWidth = 2.dp)
-            else IconButton(onClick = vm::startSync) { Icon(AppIcons.Refresh, "Bibliothek aktualisieren") }
-            onSearch?.let { IconButton(onClick = it) { Icon(AppIcons.Search, "In der Bibliothek suchen") } }
-            IconButton(onClick = { open("settings") }) { Icon(AppIcons.Settings, "Einstellungen") }
+            onSearch?.let { IconButton(onClick = it) { Icon(AppIcons.Search, "In der Bibliothek suchen", tint = MaterialTheme.colorScheme.primary) } }
+            IconButton(onClick = { open("settings") }) { Icon(AppIcons.Settings, "Einstellungen", tint = MaterialTheme.colorScheme.primary) }
         }
+        // Only what matters right now: progress while syncing, or a problem. (Counts are in the rows.)
         val line = when {
             sync.running -> "${sync.phase}${sync.done?.let { " · $it" } ?: ""}"
             sync.error != null -> sync.error
-            else -> summary?.let { s ->
-                "${s.tracks} Titel · ${s.artists} Künstler · " + DateFormat.getDateTimeInstance(DateFormat.SHORT, DateFormat.SHORT).format(Date(s.lastSyncAtMs)) +
-                    (if (s.missing > 0) " · ${s.missing} nicht mehr auf dem Server" else "")
-            }
+            else -> summary?.takeIf { it.missing > 0 }?.let { "${it.missing} Titel nicht mehr auf dem Server" }
         }
         line?.let {
             Text(it, style = MaterialTheme.typography.bodySmall, maxLines = 2, overflow = TextOverflow.Ellipsis,
@@ -360,13 +385,8 @@ private fun AlbumsGrid(vm: LibraryViewModel, open: (String) -> Unit) {
 
 @Composable
 private fun AlbumCard(a: AlbumEntity, modifier: Modifier, onClick: () -> Unit) {
-    Column(modifier.clickable(onClick = onClick)) {
-        Cover(app.mymusic.ui.components.albumCover(a.id, a.coverArt), Modifier.fillMaxWidth().aspectRatio(1f), size = 300, shape = MaterialTheme.shapes.medium, title = a.name)
-        Spacer(Modifier.height(6.dp))
-        Text(a.name, style = MaterialTheme.typography.titleSmall, maxLines = 2, overflow = TextOverflow.Ellipsis)
-        Text(listOfNotNull(a.artistCredit, a.year?.toString()).joinToString(" · "), style = MaterialTheme.typography.bodySmall,
-            color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
-    }
+    app.mymusic.ui.design.MediaTile(app.mymusic.ui.components.albumCover(a.id, a.coverArt), a.name,
+        listOfNotNull(a.artistCredit, a.year?.toString()).joinToString(" · ").ifEmpty { null }, modifier, onClick = onClick)
 }
 
 @Composable
@@ -471,41 +491,26 @@ fun DetailScreen(route: String, vm: LibraryViewModel, smart: SmartViewModel, onB
 }
 
 @Composable
-private fun Hero(coverArt: String?, title: String, subtitle: String?, onBack: () -> Unit) {
-    val bg = MaterialTheme.colorScheme.background
-    Box(Modifier.fillMaxWidth().height(300.dp)) {
-        Cover(coverArt, Modifier.fillMaxSize(), size = 600, shape = RectangleShape)
-        Box(Modifier.fillMaxSize().background(Brush.verticalGradient(listOf(bg.copy(alpha = 0.35f), Color.Transparent, bg.copy(alpha = 0.75f), bg))))
-        IconButton(
-            onClick = onBack,
-            colors = IconButtonDefaults.iconButtonColors(containerColor = bg.copy(alpha = 0.6f)),
-            modifier = Modifier.statusBarsPadding().padding(8.dp),
-        ) { Icon(AppIcons.Back, "Zurück") }
-        Column(Modifier.align(Alignment.BottomStart).padding(horizontal = 16.dp, vertical = 8.dp)) {
-            Text(title, style = MaterialTheme.typography.headlineLarge, maxLines = 2, overflow = TextOverflow.Ellipsis)
-            subtitle?.let { Text(it, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant) }
-        }
+internal fun Hero(coverArt: String?, title: String, subtitle: String?, onBack: () -> Unit, meta: String? = null, round: Boolean = false) {
+    Column(Modifier.statusBarsPadding()) {
+        app.mymusic.ui.design.BackBar(null, onBack)
+        app.mymusic.ui.design.CollectionHeader(coverArt, title, subtitle, meta, round)
     }
 }
 
 @Composable
-private fun ActionRow(tracks: List<TrackEntity>, states: Map<String, Int>, offline: Boolean, onPlay: PlayAction, onToggleOffline: (() -> Unit)?) {
+internal fun ActionRow(tracks: List<TrackEntity>, states: Map<String, Int>, offline: Boolean, onPlay: PlayAction, onToggleOffline: (() -> Unit)?) {
     val done = tracks.count { states[it.id] == Download.STATE_COMPLETED }
-    Row(Modifier.fillMaxWidth().padding(start = 8.dp, end = 16.dp, top = 4.dp, bottom = 8.dp), verticalAlignment = Alignment.CenterVertically) {
-        onToggleOffline?.let {
-            IconButton(onClick = it) {
-                Icon(if (offline) AppIcons.DownloadDone else AppIcons.Download, if (offline) "Offline gespeichert – entfernen" else "Offline speichern",
+    Column(Modifier.padding(bottom = 6.dp)) {
+        app.mymusic.ui.design.PlayButtons(onPlay = { onPlay(tracks, 0, false) }, onShuffle = { onPlay(tracks, 0, true) })
+        onToggleOffline?.let { toggle ->
+            Row(Modifier.fillMaxWidth().clickable(onClick = toggle).padding(horizontal = 20.dp, vertical = 10.dp), verticalAlignment = Alignment.CenterVertically) {
+                Icon(if (offline) AppIcons.DownloadDone else AppIcons.Download, null, Modifier.size(20.dp),
                     tint = if (offline) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant)
+                Spacer(Modifier.width(10.dp))
+                Text(if (offline) "Offline gespeichert · $done von ${tracks.size}" else if (done > 0) "$done von ${tracks.size} offline · alle laden" else "Offline verfügbar machen",
+                    style = MaterialTheme.typography.bodyMedium, color = if (offline) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant)
             }
-        }
-        if (offline || done > 0) Text("$done/${tracks.size} offline", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-        Spacer(Modifier.weight(1f))
-        IconButton(onClick = { onPlay(tracks, 0, true) }, modifier = Modifier.size(52.dp)) {
-            Icon(AppIcons.Shuffle, "Zufällig abspielen", Modifier.size(28.dp), tint = MaterialTheme.colorScheme.primary)
-        }
-        Spacer(Modifier.width(8.dp))
-        androidx.compose.material3.FilledIconButton(onClick = { onPlay(tracks, 0, false) }, modifier = Modifier.size(58.dp), shape = CircleShape) {
-            Icon(AppIcons.Play, "Abspielen", Modifier.size(32.dp))
         }
     }
 }
@@ -532,7 +537,7 @@ private fun ArtistDetail(vm: LibraryViewModel, smart: SmartViewModel, artistId: 
     }
 
     LazyColumn(Modifier.fillMaxSize()) {
-        item { Hero(artist?.coverArt, artist?.displayName ?: "", subtitle, onBack) }
+        item { Hero(artist?.coverArt, artist?.displayName ?: "", null, onBack, meta = subtitle, round = true) }
         if (all.isNotEmpty()) item {
             Column {
                 ActionRow(all, snap.states, offline, onPlay) { vm.setOffline(OfflineManager.ARTIST, artistId, artist?.displayName ?: "Künstler", !offline) }
@@ -602,11 +607,11 @@ private fun AlbumDetail(vm: LibraryViewModel, smart: SmartViewModel, albumId: St
     val rules by vm.rules.collectAsStateWithLifecycle()
     val snap by vm.downloads.collectAsStateWithLifecycle()
     val offline = rules.any { it.key == OfflineManager.key(OfflineManager.ALBUM, albumId) || it.kind == OfflineManager.LIBRARY }
-    val subtitle = album?.let { a -> listOfNotNull(a.artistCredit, a.year?.toString(), "${tracks.size} Titel", minutes(a.durationSec)).joinToString(" · ") }
+    val albumMeta = album?.let { a -> listOfNotNull(a.year?.toString(), "${tracks.size} Titel", minutes(a.durationSec)).joinToString(" · ") }
     val multiDisc = tracks.mapNotNull { it.discNumber }.toSet().size > 1
 
     LazyColumn(Modifier.fillMaxSize()) {
-        item { Hero(app.mymusic.ui.components.albumCover(albumId, album?.coverArt), album?.name ?: "", subtitle, onBack) }
+        item { Hero(app.mymusic.ui.components.albumCover(albumId, album?.coverArt), album?.name ?: "", album?.artistCredit, onBack, meta = albumMeta) }
         if (tracks.isNotEmpty()) item {
             Column {
                 ActionRow(tracks, snap.states, offline, onPlay) { vm.setOffline(OfflineManager.ALBUM, albumId, "Album: ${album?.name ?: ""}", !offline) }
@@ -653,7 +658,7 @@ private fun PlaylistDetail(vm: LibraryViewModel, playlistId: String, onBack: () 
         if (playlistId.startsWith("local:")) "⏳ wartet auf Upload zu deinem Server" else null).joinToString(" · ")
 
     LazyColumn(Modifier.fillMaxSize()) {
-        item { Hero(playlist?.coverArt, playlist?.name ?: "", subtitle, onBack) }
+        item { Hero(playlist?.coverArt, playlist?.name ?: "", null, onBack, meta = subtitle) }
         if (tracks.isNotEmpty()) item {
             ActionRow(tracks, snap.states, offline, onPlay) { vm.setOffline(OfflineManager.PLAYLIST, playlistId, "Playlist: ${playlist?.name ?: ""}", !offline) }
         }
@@ -665,13 +670,11 @@ private fun PlaylistDetail(vm: LibraryViewModel, playlistId: String, onBack: () 
 }
 
 @Composable
-private fun SectionTitle(text: String) {
-    Text(text, style = MaterialTheme.typography.titleLarge, modifier = Modifier.padding(start = 16.dp, end = 16.dp, top = 20.dp, bottom = 8.dp))
-}
+private fun SectionTitle(text: String) = app.mymusic.ui.design.SectionHeader(text)
 
 @OptIn(androidx.compose.foundation.ExperimentalFoundationApi::class)
 @Composable
-private fun TrackRow(
+internal fun TrackRow(
     t: TrackEntity, cover: Boolean, number: Int?, showCredit: Boolean, offlineState: Int?,
     hideAlbum: Boolean = false, onClick: () -> Unit,
 ) {
@@ -683,13 +686,15 @@ private fun TrackRow(
     ).joinToString(" · ")
     app.mymusic.ui.components.SwipeToQueue(t) {
     val menu = app.mymusic.ui.components.LocalTrackMenu.current
-    Row(Modifier.fillMaxWidth().combinedClickable(onClick = onClick, onLongClick = { menu?.track = t }).padding(start = 16.dp, end = 4.dp, top = 6.dp, bottom = 6.dp), verticalAlignment = Alignment.CenterVertically) {
+    Column {
+    Row(Modifier.fillMaxWidth().combinedClickable(onClick = onClick, onLongClick = { menu?.track = t }).padding(start = 20.dp, end = 4.dp, top = 7.dp, bottom = 7.dp), verticalAlignment = Alignment.CenterVertically) {
         when {
-            cover -> Cover(app.mymusic.ui.components.albumCover(t.albumId, t.coverArt), Modifier.size(46.dp), size = 128, title = t.albumTitle ?: t.title)
-            else -> Text(number?.toString() ?: "–", style = MaterialTheme.typography.titleMedium, color = MaterialTheme.colorScheme.onSurfaceVariant,
-                modifier = Modifier.width(32.dp))
+            cover -> Cover(app.mymusic.ui.components.albumCover(t.albumId, t.coverArt), Modifier.size(44.dp), size = 128,
+                shape = androidx.compose.foundation.shape.RoundedCornerShape(6.dp), title = t.albumTitle ?: t.title)
+            else -> Text(number?.toString() ?: "", style = MaterialTheme.typography.bodyLarge, color = MaterialTheme.colorScheme.onSurfaceVariant,
+                textAlign = androidx.compose.ui.text.style.TextAlign.Center, modifier = Modifier.width(26.dp))
         }
-        Column(Modifier.weight(1f).padding(start = 12.dp)) {
+        Column(Modifier.weight(1f).padding(start = 14.dp)) {
             Text(t.title, style = MaterialTheme.typography.bodyLarge, maxLines = 1, overflow = TextOverflow.Ellipsis)
             Text(meta, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
         }
@@ -699,6 +704,8 @@ private fun TrackRow(
                 Icon(AppIcons.Download, "Wird geladen", Modifier.size(18.dp), tint = MaterialTheme.colorScheme.onSurfaceVariant)
         }
         app.mymusic.ui.components.TrackMenuButton(t)
+    }
+    androidx.compose.material3.HorizontalDivider(Modifier.padding(start = if (cover) 78.dp else 60.dp), thickness = 0.5.dp, color = MaterialTheme.colorScheme.outlineVariant)
     }
     }
 }

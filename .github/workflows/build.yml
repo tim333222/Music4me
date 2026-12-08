@@ -71,7 +71,13 @@ jobs:
 
       - name: Build debug APK and run unit tests
         if: hashFiles('app/build.gradle.kts') != ''
-        run: gradle assembleDebug testDebugUnitTest lintDebug --no-daemon --stacktrace --continue 2>&1 | tee ci-app.log; python3 tools/ci/lint-summary.py app/build/reports/lint-results-debug.xml > ci-lint.txt || true
+        run: gradle assembleDebug lintDebug --no-daemon --stacktrace --continue 2>&1 | tee ci-app.log; python3 tools/ci/lint-summary.py app/build/reports/lint-results-debug.xml > ci-lint.txt || true
+
+      # Screens drawn as pictures (Titan 2 Elite and a tall phone) — never blocks the app build.
+      - name: Screenshots of the main screens
+        if: always() && hashFiles('app/build.gradle.kts') != ''
+        continue-on-error: true
+        run: gradle :app:testDebugUnitTest --no-daemon --stacktrace 2>&1 | tee ci-screens.log
 
       - name: Publish logs to ci-logs branch
         if: always()

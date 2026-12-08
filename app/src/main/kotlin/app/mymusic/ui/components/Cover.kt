@@ -29,10 +29,11 @@ import coil3.request.crossfade
 @Composable
 fun Cover(coverArt: String?, modifier: Modifier = Modifier, size: Int = 300, shape: Shape = MaterialTheme.shapes.small, title: String? = null) {
     val context = LocalContext.current
-    val container = remember { (context.applicationContext as MyMusicApp).container }
+    // Null in previews and screenshot tests: then the generated cover is shown.
+    val container = remember { (context.applicationContext as? MyMusicApp)?.container }
     val placeholder = @Composable { GeneratedCover(title) }
     Box(modifier.clip(shape)) {
-        if (coverArt == null) { placeholder(); return@Box }
+        if (coverArt == null || container == null) { placeholder(); return@Box }
         val hubUrl = container.hub?.url
         val request = remember(coverArt, size, hubUrl) {
             // Either a server cover ID or a direct URL (e.g. a MusicBrainz cover chosen by the user).

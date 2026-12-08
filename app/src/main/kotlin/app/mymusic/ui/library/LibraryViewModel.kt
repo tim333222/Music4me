@@ -244,6 +244,10 @@ class LibraryViewModel(private val app: Application) : AndroidViewModel(app) {
         when (s) { SongSort.ADDED -> l.songsByAdded(); SongSort.TITLE -> l.songsByTitle(); SongSort.ARTIST -> l.songsByArtist(); SongSort.ALBUM -> l.songsByAlbum(); SongSort.PLAYS -> l.songsByPlays() }
     }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
 
+    /** The newest albums, for "Zuletzt hinzugefügt" on the library overview. */
+    val recentAlbums: StateFlow<List<AlbumEntity>> = container.db.albums().albumsByAdded().map { it.take(8) }
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
+
     val liked: StateFlow<List<TrackEntity>> = container.db.library().starredTracks()
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
 

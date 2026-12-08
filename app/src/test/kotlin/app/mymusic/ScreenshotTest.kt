@@ -1,0 +1,112 @@
+package app.mymusic
+
+import android.graphics.Bitmap
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Surface
+import androidx.compose.runtime.Composable
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.asAndroidBitmap
+import androidx.compose.ui.test.captureToImage
+import androidx.compose.ui.test.junit4.createComposeRule
+import androidx.compose.ui.test.onRoot
+import app.mymusic.data.db.AlbumEntity
+import app.mymusic.data.db.TrackEntity
+import app.mymusic.ui.components.AppIcons
+import app.mymusic.ui.design.LargeTitle
+import app.mymusic.ui.library.ActionRow
+import app.mymusic.ui.library.Hero
+import app.mymusic.ui.library.LibraryCounts
+import app.mymusic.ui.library.LibraryOverview
+import app.mymusic.ui.library.TrackRow
+import app.mymusic.ui.settings.SettingsOverview
+import app.mymusic.ui.theme.MyMusicTheme
+import org.junit.Rule
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.annotation.Config
+import org.robolectric.annotation.GraphicsMode
+import java.io.File
+
+/**
+ * Draws the main screens as pictures (build/screenshots), in the Titan 2 Elite's size (411 × 457 dp) and a tall
+ * phone's, so the design can be checked without a device. Published with the CI logs.
+ */
+@RunWith(RobolectricTestRunner::class)
+@GraphicsMode(GraphicsMode.Mode.NATIVE)
+@Config(sdk = [35], application = android.app.Application::class)
+class ScreenshotTest {
+    @get:Rule val compose = createComposeRule()
+
+    private fun shot(name: String, content: @Composable () -> Unit) {
+        compose.setContent {
+            MyMusicTheme(mode = "dark") { Surface(Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) { content() } }
+        }
+        compose.waitForIdle()
+        val bitmap = compose.onRoot().captureToImage().asAndroidBitmap()
+        val dir = File("build/screenshots").apply { mkdirs() }
+        File(dir, "$name.png").outputStream().use { bitmap.compress(Bitmap.CompressFormat.PNG, 100, it) }
+    }
+
+    private val albums = listOf(
+        album("a1", "Goldberg-Variationen", "Johann Sebastian Bach", 1981), album("a2", "Gold", "ABBA", 1992),
+        album("a3", "Nocturnes", "Frédéric Chopin", 1965), album("a4", "Divide", "Ed Sheeran", 2017),
+    )
+    private fun album(id: String, name: String, artist: String, year: Int) = AlbumEntity(id, name, artist, year, null, 12, 3000, 0, 0)
+    private fun track(n: Int, title: String, artist: String, album: String) = TrackEntity(
+        id = "t$n", title = title, artistCredit = artist, albumId = "a1", albumTitle = album, albumArtistCredit = null, artistsJson = null,
+        albumArtistsJson = null, contributorsJson = null, genresJson = null, durationSec = 180 + n * 13, year = 1981, bpm = null, trackNumber = n,
+        discNumber = 1, musicBrainzId = null, coverArt = null, suffix = "flac", bitRate = null, sizeBytes = null, path = null, playCount = null,
+        createdAtMs = 0, starred = false, userRating = null, contentHash = "", syncGeneration = 0, missing = false,
+    )
+    private val goldberg = listOf(
+        track(1, "Goldberg-Variationen, BWV 988: Aria", "Glenn Gould", "Goldberg-Variationen"),
+        track(2, "Variatio 1 a 1 Clav.", "Glenn Gould", "Goldberg-Variationen"),
+        track(3, "Variatio 2 a 1 Clav.", "Glenn Gould", "Goldberg-Variationen"),
+        track(4, "Variatio 3 a 1 Clav. Canone all'Unisuono", "Glenn Gould", "Goldberg-Variationen"),
+        track(5, "Variatio 4 a 1 Clav.", "Glenn Gould", "Goldberg-Variationen"),
+        track(6, "Variatio 5 a 1 ovvero 2 Clav.", "Glenn Gould", "Goldberg-Variationen"),
+    )
+
+    @Composable private fun library() = Column(Modifier.statusBarsPadding()) {
+        LargeTitle("Bibliothek") {
+            IconButton(onClick = {}) { Icon(AppIcons.Search, null, tint = MaterialTheme.colorScheme.primary) }
+            IconButton(onClick = {}) { Icon(AppIcons.Settings, null, tint = MaterialTheme.colorScheme.primary) }
+        }
+        LibraryOverview(LibraryCounts(songs = 4210, albums = 318, artists = 612, playlists = 14, liked = 230), albums, {}, {}, {})
+    }
+
+    @Composable private fun albumScreen() = LazyColumn {
+        item { Hero(null, "Goldberg-Variationen", "Johann Sebastian Bach", {}, meta = "1981 · 32 Titel · 51 min") }
+        item { ActionRow(goldberg, emptyMap(), false, { _, _, _ -> }) {} }
+        goldberg.forEach { t -> item { TrackRow(t, cover = false, number = t.trackNumber, showCredit = false, offlineState = null, hideAlbum = true) {} } }
+    }
+
+    @Composable private fun settings() = LazyColumn {
+        item {
+            app.mymusic.ui.design.StatusCard(true, "Mit deinem NAS verbunden", listOf("4210 Titel in deiner Bibliothek", "Synchronisiert ✓ (14:03)")) {
+                androidx.compose.material3.Button(onClick = {}) { androidx.compose.material3.Text("Synchronisieren") }
+                androidx.compose.material3.OutlinedButton(onClick = {}) { androidx.compose.material3.Text("Prüfen") }
+            }
+        }
+        item { SettingsOverview {} }
+    }
+
+    @Test @Config(qualifiers = TITAN) fun titanLibrary() = shot("titan-1-library") { library() }
+    @Test @Config(qualifiers = TITAN) fun titanAlbum() = shot("titan-2-album") { albumScreen() }
+    @Test @Config(qualifiers = TITAN) fun titanSettings() = shot("titan-3-settings") { settings() }
+    @Test @Config(qualifiers = PHONE) fun phoneLibrary() = shot("phone-1-library") { library() }
+    @Test @Config(qualifiers = PHONE) fun phoneAlbum() = shot("phone-2-album") { albumScreen() }
+
+    companion object {
+        /** Unihertz Titan 2 Elite: 1080 × 1200 px, about 411 × 457 dp. */
+        const val TITAN = "w411dp-h457dp-xhdpi"
+        const val PHONE = "w411dp-h891dp-xhdpi"
+    }
+}

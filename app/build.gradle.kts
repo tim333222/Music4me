@@ -5,6 +5,8 @@ plugins {
 }
 
 android {
+    // Screenshot tests (Robolectric draws the screens on the JVM, e.g. in the Titan 2 Elite's size).
+    testOptions { unitTests { isIncludeAndroidResources = true } }
     // Lint reports every finding (CI summarises them) instead of stopping the build.
     lint {
         abortOnError = false
@@ -63,6 +65,11 @@ dependencies {
     implementation(libs.compose.ui.tooling.preview)
     implementation(libs.compose.material3)
     debugImplementation(libs.compose.ui.tooling)
+    debugImplementation("androidx.compose.ui:ui-test-manifest")
+    testImplementation("junit:junit:4.13.2")
+    testImplementation("org.robolectric:robolectric:4.14.1")
+    testImplementation(platform(libs.compose.bom))
+    testImplementation("androidx.compose.ui:ui-test-junit4")
 
     implementation(libs.media3.exoplayer)
     implementation(libs.media3.session)

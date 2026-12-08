@@ -13,6 +13,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
@@ -69,7 +70,9 @@ private fun date(ms: Long) = DateFormat.getDateTimeInstance(DateFormat.MEDIUM, D
 
 @Composable
 fun SettingsScreen(onBack: () -> Unit, onEditServer: () -> Unit, onOpen: (String) -> Unit = {}, vm: SettingsViewModel = viewModel()) {
-    BackHandler(onBack = onBack)
+    // The overview lists the groups; a tap opens one group's page (back closes it again).
+    var openSection by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf<String?>(null) }
+    BackHandler { if (openSection != null) openSection = null else onBack() }
     val prefs by vm.prefs.collectAsStateWithLifecycle()
     val config by vm.config.collectAsStateWithLifecycle()
     val lastSync by vm.lastSync.collectAsStateWithLifecycle()
@@ -90,7 +93,6 @@ fun SettingsScreen(onBack: () -> Unit, onEditServer: () -> Unit, onOpen: (String
     val trackCount by vm.trackCount.collectAsStateWithLifecycle()
     val update by vm.update.collectAsStateWithLifecycle()
     var hubDialog by remember { mutableStateOf(false) }
-    var expanded by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf(listOf<String>()) }
     val pickSongs = rememberLauncherForActivityResult(ActivityResultContracts.OpenMultipleDocuments()) { uris -> if (uris.isNotEmpty()) vm.importFiles(uris) }
     val pickFolder = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocumentTree()) { uri -> uri?.let(vm::importFolder) }
     if (hubDialog) {
@@ -218,9 +220,9 @@ fun SettingsScreen(onBack: () -> Unit, onEditServer: () -> Unit, onOpen: (String
     }
 
     Column(Modifier.fillMaxSize().statusBarsPadding()) {
-        Row(Modifier.padding(start = 4.dp, end = 16.dp, top = 4.dp), verticalAlignment = Alignment.CenterVertically) {
-            IconButton(onClick = onBack) { Icon(AppIcons.Back, "Zurück") }
-            Text("Einstellungen", style = MaterialTheme.typography.headlineMedium)
+        Row(Modifier.fillMaxWidth().padding(start = 4.dp, end = 16.dp, top = 4.dp, bottom = 2.dp), verticalAlignment = Alignment.CenterVertically) {
+            IconButton(onClick = { if (openSection != null) openSection = null else onBack() }) { Icon(AppIcons.Back, "Zurück", tint = MaterialTheme.colorScheme.primary) }
+            Text(openSection ?: "Einstellungen", style = MaterialTheme.typography.headlineSmall, maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
         }
         if (busy) LinearProgressIndicator(Modifier.fillMaxWidth())
         message?.let {
@@ -229,44 +231,42 @@ fun SettingsScreen(onBack: () -> Unit, onEditServer: () -> Unit, onOpen: (String
             }
         }
         LazyColumn(Modifier.fillMaxSize().widthIn(max = 720.dp)) {
-            // ------------------------------------------------ server
-            if (hub == null) item { Header("Server") }
-            if (hub == null) item {
+            // ------------------------------------------------ server (only without a hub: the old Navidrome login)
+            val showServer = hub == null && openSection == "Heim-Sync & NAS"
+            if (showServer) item { Header("Server") }
+            if (showServer) item {
                 Info("Verbunden mit", config?.let { "${it.baseUrl} · ${it.username}" + (if (it.insecureHttp) " · unverschlüsselt (HTTP)" else "") + (if (it.trustedFingerprint != null) " · eigenes Zertifikat" else "") } ?: "–")
             }
-            if (hub == null) item { Action("Verbindung testen", "Prüft Erreichbarkeit und Fähigkeiten des Servers", onClick = { vm.testConnection() }) }
-            if (hub == null) item { Action("Zugangsdaten ändern", "Adresse, Benutzername oder Passwort", onClick = onEditServer) }
+            if (showServer) item { Action("Verbindung testen", "Prüft Erreichbarkeit und Fähigkeiten des Servers", onClick = { vm.testConnection() }) }
+            if (showServer) item { Action("Zugangsdaten ändern", "Adresse, Benutzername oder Passwort", onClick = onEditServer) }
 
-            /** A section that opens with a tap (keeps the settings short and easy to scan). */
+            /** One group's page: shown only when that group is open (the overview lists the groups). */
             fun section(name: String, about: String = "", content: () -> Unit) {
-                item(key = "h-$name") { Header(name, open = name in expanded, about = about) { expanded = if (name in expanded) expanded - name else expanded + name } }
-                if (name in expanded) content()
+                if (openSection != name) return
+                if (about.isNotEmpty()) item(key = "about-$name") { app.mymusic.ui.design.GroupCaption(about) }
+                content()
             }
-            // ------------------------------------------------ status: everything important at a glance
-            item {
-                androidx.compose.material3.Surface(color = MaterialTheme.colorScheme.secondaryContainer, shape = MaterialTheme.shapes.large,
-                    modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp)) {
-                    Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                        Text(if (hub != null) "MyMusic Hub verbunden ✓" else "Kein Hub verbunden", style = MaterialTheme.typography.titleMedium,
-                            color = MaterialTheme.colorScheme.onSecondaryContainer)
-                        Text("$trackCount Titel in der Bibliothek" + (if (hubPending > 0) " · $hubPending Änderungen warten auf den Sync" else ""),
-                            style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSecondaryContainer)
-                        hubStatus?.let { Text(it, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSecondaryContainer) }
-                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.padding(top = 6.dp)) {
-                            if (hub != null) androidx.compose.material3.Button(onClick = { vm.hubSyncNow() }) { Text("Jetzt synchronisieren") }
-                            else androidx.compose.material3.Button(onClick = { hubDialog = true }) { Text("Hub verbinden") }
-                            androidx.compose.material3.OutlinedButton(onClick = { onOpen("check") }) { Text("Bibliothek prüfen") }
-                        }
-                        update?.let { u ->
-                            androidx.compose.material3.FilledTonalButton(onClick = { vm.installUpdate() }, modifier = Modifier.padding(top = 4.dp)) {
-                                Text("Update installieren · Version 1.${u.build}")
-                            }
-                        }
+            // ------------------------------------------------ overview: status at a glance, then the groups
+            if (openSection == null) item {
+                app.mymusic.ui.design.StatusCard(
+                    ok = hub != null, title = if (hub != null) "Mit deinem NAS verbunden" else "Noch kein NAS verbunden",
+                    details = listOfNotNull("$trackCount Titel in deiner Bibliothek", hubStatus, if (hubPending > 0) "$hubPending Änderungen warten auf den Sync" else null),
+                ) {
+                    if (hub != null) androidx.compose.material3.Button(onClick = { vm.hubSyncNow() }) { Text("Synchronisieren") }
+                    else androidx.compose.material3.Button(onClick = { hubDialog = true }) { Text("NAS verbinden") }
+                    androidx.compose.material3.OutlinedButton(onClick = { onOpen("check") }) { Text("Prüfen") }
+                }
+            }
+            update?.let { u ->
+                if (openSection == null) item {
+                    app.mymusic.ui.design.InsetGroup {
+                        app.mymusic.ui.design.NavRow(AppIcons.Download, "Update installieren", "Version 1.${u.build} ist bereit", badge = app.mymusic.ui.design.Ds.Green, divider = false) { vm.installUpdate() }
                     }
                 }
             }
+            if (openSection == null) item { SettingsOverview { openSection = it } }
             // ------------------------------------------------ home sync
-            item { Header("Heim-Sync (NAS)") }
+            section("Heim-Sync & NAS", "Dein NAS ist der Mittelpunkt: Von hier kommen Musik und Daten für alle Geräte.") {
             item { Action("MyMusic Hub", hub?.url ?: "Nicht eingerichtet – tippen zum Verbinden") { hubDialog = true } }
             if (hub != null) {
                 item {
@@ -280,6 +280,8 @@ fun SettingsScreen(onBack: () -> Unit, onEditServer: () -> Unit, onOpen: (String
                 item { Action("Musik vom Handy hinzufügen: Dateien …", "Z. B. gekaufte Songs – landen auf deinem NAS und in der Bibliothek") { pickSongs.launch(arrayOf("audio/*")) } }
                 item { Action("Musik vom Handy hinzufügen: ganzer Ordner …", "Z. B. „Download“ – alle Musikdateien darin, auch in Unterordnern") { pickFolder.launch(null) } }
                 item { Info("Was synchronisiert wird", "Musikdateien (Erstbefüllung), korrigierte Angaben, 😊/🙁-Bewertungen, Hörverlauf und gelöschte Songs – automatisch im Heimnetz. Gelöschte Songs landen auf dem NAS 30 Tage im Papierkorb.") }
+            }
+
             }
 
             // ------------------------------------------------ library
@@ -416,7 +418,7 @@ fun SettingsScreen(onBack: () -> Unit, onEditServer: () -> Unit, onOpen: (String
 
             // ------------------------------------------------ intelligence & privacy
             }
-            section("Intelligenz & Privatsphäre", "Was der DJ gelernt hat, Hörverlauf, Zwischenspeicher") {
+            section("Lernen & Privatsphäre", "Was der DJ gelernt hat, Hörverlauf, Zwischenspeicher") {
             item { Info("Alles bleibt auf deinem Gerät", "Empfehlungen, DJ und Suche laufen offline. Einzige Ausnahme, abschaltbar: Songtext-Anfragen an LRCLIB (nur Künstler, Titel, Album, Länge). Keine Werbung, kein Tracking.") }
             item {
                 Info("Was der DJ von dir gelernt hat", "$feedbackCount Bewertungen (😊/🙁 im Player) · dazu dein Hörverlauf: was du wann hörst, komplett hörst oder überspringst. Alles bleibt auf dem Gerät.")
@@ -466,7 +468,7 @@ fun SettingsScreen(onBack: () -> Unit, onEditServer: () -> Unit, onOpen: (String
 
             // ------------------------------------------------ danger zone
             }
-            section("Gefahrenzone", "Alles auf diesem Gerät löschen") {
+            section("Zurücksetzen", "Alles auf diesem Gerät löschen") {
             item {
                 Danger("Server entfernen & alle Daten löschen", "Zugangsdaten, Bibliothek, Hörverlauf, Offline-Musik") {
                     confirm = ConfirmDialog(
@@ -506,9 +508,15 @@ private fun Header(text: String, open: Boolean? = null, about: String = "", onCl
 
 @Composable
 private fun Action(title: String, subtitle: String?, color: Color = Color.Unspecified, onClick: () -> Unit) {
-    Column(Modifier.fillMaxWidth().clickable(onClick = onClick).padding(horizontal = 16.dp, vertical = 12.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-        Text(title, style = MaterialTheme.typography.bodyLarge, color = if (color == Color.Unspecified) MaterialTheme.colorScheme.onSurface else color)
-        subtitle?.let { Text(it, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant) }
+    Column(Modifier.fillMaxWidth().clickable(onClick = onClick)) {
+        Row(Modifier.fillMaxWidth().padding(start = 20.dp, end = 12.dp, top = 13.dp, bottom = 13.dp), verticalAlignment = Alignment.CenterVertically) {
+            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                Text(title, style = MaterialTheme.typography.bodyLarge, color = if (color == Color.Unspecified) MaterialTheme.colorScheme.onSurface else color)
+                subtitle?.let { Text(it, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant) }
+            }
+            Icon(AppIcons.ChevronRight, null, tint = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.5f), modifier = Modifier.size(20.dp))
+        }
+        HorizontalDivider(Modifier.padding(start = 20.dp), thickness = 0.5.dp, color = MaterialTheme.colorScheme.outlineVariant)
     }
 }
 
@@ -517,19 +525,64 @@ private fun Danger(title: String, subtitle: String?, onClick: () -> Unit) = Acti
 
 @Composable
 private fun Info(title: String, text: String) {
-    Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 10.dp)) {
-        Text(title, style = MaterialTheme.typography.bodyLarge)
-        Text(text, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+    Column(Modifier.fillMaxWidth()) {
+        Column(Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 12.dp)) {
+            Text(title, style = MaterialTheme.typography.bodyLarge)
+            Text(text, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        }
+        HorizontalDivider(Modifier.padding(start = 20.dp), thickness = 0.5.dp, color = MaterialTheme.colorScheme.outlineVariant)
     }
 }
 
 @Composable
 private fun Toggle(title: String, subtitle: String?, checked: Boolean, onChange: (Boolean) -> Unit) {
-    Row(Modifier.fillMaxWidth().clickable { onChange(!checked) }.padding(horizontal = 16.dp, vertical = 10.dp), verticalAlignment = Alignment.CenterVertically) {
-        Column(Modifier.weight(1f)) {
-            Text(title, style = MaterialTheme.typography.bodyLarge)
-            subtitle?.let { Text(it, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant) }
+    Column(Modifier.fillMaxWidth()) {
+        Row(Modifier.fillMaxWidth().clickable { onChange(!checked) }.padding(start = 20.dp, end = 16.dp, top = 10.dp, bottom = 10.dp), verticalAlignment = Alignment.CenterVertically) {
+            Column(Modifier.weight(1f)) {
+                Text(title, style = MaterialTheme.typography.bodyLarge)
+                subtitle?.let { Text(it, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant) }
+            }
+            Switch(checked = checked, onCheckedChange = onChange,
+                colors = androidx.compose.material3.SwitchDefaults.colors(checkedTrackColor = app.mymusic.ui.design.Ds.Green, checkedThumbColor = Color.White))
         }
-        Switch(checked = checked, onCheckedChange = onChange)
+        HorizontalDivider(Modifier.padding(start = 20.dp), thickness = 0.5.dp, color = MaterialTheme.colorScheme.outlineVariant)
+    }
+}
+
+/** One entry of the settings overview. */
+internal data class SettingsEntry(val name: String, val about: String, val icon: androidx.compose.ui.graphics.vector.ImageVector, val color: Color)
+
+/** The settings, grouped like on an iPhone — names and descriptions in plain words. */
+internal val SettingsGroups: List<List<SettingsEntry>> = listOf(
+    listOf(
+        SettingsEntry("Heim-Sync & NAS", "Verbindung, Musik hochladen und hinzufügen", AppIcons.Server, app.mymusic.ui.design.Ds.Blue),
+        SettingsEntry("Bibliothek", "Aktualisieren, Sammlung prüfen, Wochen-Playlists", AppIcons.Library, app.mymusic.ui.design.Ds.Pink),
+    ),
+    listOf(
+        SettingsEntry("Wiedergabe", "Lückenlos abspielen", AppIcons.Speaker, app.mymusic.ui.design.Ds.Orange),
+        SettingsEntry("Offline & Downloads", "Musik ohne Internet", AppIcons.DownloadDone, app.mymusic.ui.design.Ds.Green),
+        SettingsEntry("Darstellung", "Hell oder dunkel, Songtexte", AppIcons.Palette, app.mymusic.ui.design.Ds.Indigo),
+    ),
+    listOf(
+        SettingsEntry("KI-DJ", "Die KI auf deinem Handy", AppIcons.Spark, app.mymusic.ui.design.Ds.Purple),
+        SettingsEntry("Lernen & Privatsphäre", "Was der DJ von dir lernt", AppIcons.Lock, app.mymusic.ui.design.Ds.Gray),
+    ),
+    listOf(
+        SettingsEntry("Datensicherung", "Sichern und wiederherstellen", AppIcons.Cloud, app.mymusic.ui.design.Ds.Teal),
+        SettingsEntry("Über MyMusic", "Version, Updates, Lizenzen", AppIcons.Info, app.mymusic.ui.design.Ds.Gray),
+        SettingsEntry("Zurücksetzen", "Alles auf diesem Gerät löschen", AppIcons.Warning, app.mymusic.ui.design.Ds.Red),
+    ),
+)
+
+@Composable
+internal fun SettingsOverview(onOpen: (String) -> Unit) {
+    Column(Modifier.padding(bottom = 24.dp)) {
+        SettingsGroups.forEach { group ->
+            app.mymusic.ui.design.InsetGroup {
+                group.forEachIndexed { i, e ->
+                    app.mymusic.ui.design.NavRow(e.icon, e.name, e.about, badge = e.color, divider = i < group.lastIndex) { onOpen(e.name) }
+                }
+            }
+        }
     }
 }
