@@ -113,7 +113,9 @@ class HubLibrary(private val container: AppContainer) {
     /** Who an album is by: its album-artist tag, else the one artist of all songs, else their composer, else "Verschiedene". */
     private fun albumArtist(ts: List<TrackEntity>): String? {
         ts.mapNotNull { it.albumArtistCredit }.distinct().singleOrNull()?.let { return it }
-        ts.mapNotNull { it.artistCredit }.distinct().let { if (it.size == 1) return it[0] }
+        // The main artist (without "feat. …") of most songs: a pop album with guests stays the artist's album.
+        ts.mapNotNull { it.artistCredit?.let(::mainArtist) }.groupingBy { it }.eachCount().maxByOrNull { it.value }
+            ?.takeIf { it.value >= ts.size * 0.7 }?.let { return it.key }
         ts.mapNotNull { composerOf(it.contributorsJson) }.distinct().singleOrNull()?.let { return it }
         return if (ts.any { it.artistCredit != null }) "Verschiedene Interpreten" else null
     }
@@ -141,8 +143,12 @@ class HubLibrary(private val container: AppContainer) {
             val folder = albumFolder(path)
             val title = albumTitle.lowercase().replace(Regex("[\\(\\[]?\\b(cd|disc|disk)\\s*\\d+[\\)\\]]?"), "").replace(Regex("[^\\p{L}\\p{N}]+"), "")
             val loose = folder.isEmpty() || folder.substringAfterLast('/').equals("Importiert", ignoreCase = true)
-            return "alb-" + idOf(folder + "\u0000" + title + if (loose) "\u0000" + (artist ?: "").lowercase() else "").take(16)
+            return "alb-" + idOf(folder + "\u0000" + title + if (loose) "\u0000" + mainArtist(artist ?: "").lowercase() else "").take(16)
         }
+
+        /** "Drake feat. Rihanna" → "Drake". */
+        fun mainArtist(credit: String): String =
+            credit.split(Regex("(?i)\\s+(feat\\.?|ft\\.?|featuring|with|vs\\.?|x)\\s+|\\s*[,;/&]\\s*")).first().trim().ifEmpty { credit }
 
         /** The hub's song ID for a path (same rule as on the hub). */
         fun idOf(path: String) = MessageDigest.getInstance("SHA-1").digest(path.toByteArray()).joinToString("") { "%02x".format(it) }.take(20)

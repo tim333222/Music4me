@@ -27,10 +27,12 @@ class Updater(private val context: Context) {
     val available = MutableStateFlow<Update?>(null)
     private val prefs = context.getSharedPreferences("updates", Context.MODE_PRIVATE)
 
-    val currentBuild: Long get() = runCatching {
-        androidx.core.content.pm.PackageInfoCompat.getLongVersionCode(context.packageManager.getPackageInfo(context.packageName, 0))
-    }.getOrDefault(0L)
-    val currentVersion: String get() = runCatching { context.packageManager.getPackageInfo(context.packageName, 0).versionName }.getOrNull() ?: "?"
+    private fun info(): android.content.pm.PackageInfo =
+        if (Build.VERSION.SDK_INT >= 33) context.packageManager.getPackageInfo(context.packageName, android.content.pm.PackageManager.PackageInfoFlags.of(0))
+        else @Suppress("DEPRECATION") context.packageManager.getPackageInfo(context.packageName, 0)
+
+    val currentBuild: Long get() = runCatching { androidx.core.content.pm.PackageInfoCompat.getLongVersionCode(info()) }.getOrDefault(0L)
+    val currentVersion: String get() = runCatching { info().versionName }.getOrNull() ?: "?"
 
     /** Asks GitHub for the newest build. Null = this app is up to date. */
     suspend fun check(): Update? = withContext(Dispatchers.IO) {
@@ -79,7 +81,7 @@ class Updater(private val context: Context) {
      * (returns false then — try again after allowing it).
      */
     fun install(file: File): Boolean {
-        if (Build.VERSION.SDK_INT >= 26 && !context.packageManager.canRequestPackageInstalls()) {
+        if (!context.packageManager.canRequestPackageInstalls()) {
             context.startActivity(Intent(Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES, Uri.parse("package:${context.packageName}"))
                 .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
             return false
