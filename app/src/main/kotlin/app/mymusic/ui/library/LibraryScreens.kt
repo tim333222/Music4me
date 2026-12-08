@@ -2,6 +2,7 @@
 
 package app.mymusic.ui.library
 
+import app.mymusic.ui.design.tileRows
 import kotlinx.coroutines.launch
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -176,7 +177,7 @@ internal fun LibraryOverview(counts: LibraryCounts, recent: List<AlbumEntity>, o
         item { app.mymusic.ui.design.NavRow(AppIcons.DownloadDone, "Heruntergeladen", divider = false) { onCategory(LibraryFilter.DOWNLOADED) } }
         if (recent.isNotEmpty()) {
             item { app.mymusic.ui.design.SectionHeader("Zuletzt hinzugefügt", "Alle") { onCategory(LibraryFilter.ALBUMS) } }
-            app.mymusic.ui.design.tileRows(recent, columns, key = { it.id }) { a, m ->
+            tileRows(recent, columns, key = { it.id }) { a, m ->
                 app.mymusic.ui.design.MediaTile(app.mymusic.ui.components.albumCover(a.id, a.coverArt), a.name, a.artistCredit, m) { onAlbum(a.id) }
             }
         }
