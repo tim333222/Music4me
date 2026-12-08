@@ -254,7 +254,8 @@ fun SettingsScreen(onBack: () -> Unit, onEditServer: () -> Unit, onOpen: (String
                 ) {
                     if (hub != null) androidx.compose.material3.Button(onClick = { vm.hubSyncNow() }) { Text("Synchronisieren") }
                     else androidx.compose.material3.Button(onClick = { hubDialog = true }) { Text("NAS verbinden") }
-                    androidx.compose.material3.OutlinedButton(onClick = { onOpen("check") }) { Text("Prüfen") }
+                    androidx.compose.material3.OutlinedButton(onClick = { onOpen("check") },
+                        colors = androidx.compose.material3.ButtonDefaults.outlinedButtonColors(contentColor = MaterialTheme.colorScheme.primary)) { Text("Prüfen") }
                 }
             }
             update?.let { u ->

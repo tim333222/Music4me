@@ -442,7 +442,9 @@ internal fun QuickTile(name: String, cover: String?, liked: Boolean, modifier: M
         if (liked) Box(Modifier.size(52.dp).background(Brush.linearGradient(listOf(Color(0xFFFF375F), Color(0xFFAF52DE)))), contentAlignment = Alignment.Center) {
             Icon(AppIcons.Favorite, null, tint = Color.White)
         } else Cover(cover, Modifier.size(52.dp), size = 128, shape = androidx.compose.ui.graphics.RectangleShape, title = name)
-        Text(name, style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.SemiBold, maxLines = 2, overflow = TextOverflow.Ellipsis,
+        // Breaks at the hyphen ("Goldberg-" / "Variationen"), never in the middle of a word.
+        Text(name, style = MaterialTheme.typography.labelLarge.copy(lineBreak = androidx.compose.ui.text.style.LineBreak.Paragraph,
+            hyphens = androidx.compose.ui.text.style.Hyphens.Auto), fontWeight = FontWeight.SemiBold, maxLines = 2, overflow = TextOverflow.Ellipsis,
             modifier = Modifier.padding(horizontal = 10.dp))
     }
 }
