@@ -167,6 +167,16 @@ class SettingsViewModel(private val app: Application) : AndroidViewModel(app) {
         if (files.isEmpty()) "In diesem Ordner sind keine Musikdateien." else container.hubSync.importFiles(files)
     }
 
+    /** Songs added on the go that still wait for the NAS. */
+    val inboxPending: StateFlow<Int> = container.inbox.pending
+    /** Covers stored on the phone: count and size. */
+    val coverStats = kotlinx.coroutines.flow.MutableStateFlow(0 to 0L)
+    fun refreshCoverStats() = viewModelScope.launch(kotlinx.coroutines.Dispatchers.IO) { coverStats.value = container.covers.count() to container.covers.sizeBytes() }
+    fun prefetchCovers() {
+        app.mymusic.playback.CoverPrefetchWorker.start(app)
+        message.value = "Cover werden im WLAN aufs Handy geladen – läuft im Hintergrund weiter."
+    }
+
     fun hubUploadMusic() { HubUploadWorker.start(app); message.value = "Musik wird auf den Hub geladen (nur im WLAN, läuft im Hintergrund weiter) …" }
 
     fun syncNow() { SyncWorker.start(app); message.value = "Bibliothek wird aktualisiert …" }

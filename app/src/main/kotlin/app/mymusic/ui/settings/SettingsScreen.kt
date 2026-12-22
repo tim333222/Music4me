@@ -92,6 +92,10 @@ fun SettingsScreen(onBack: () -> Unit, onEditServer: () -> Unit, onOpen: (String
     val hubUpload by vm.hubUpload.collectAsStateWithLifecycle()
     val trackCount by vm.trackCount.collectAsStateWithLifecycle()
     val update by vm.update.collectAsStateWithLifecycle()
+    val inboxPending by vm.inboxPending.collectAsStateWithLifecycle()
+    val coverStats by vm.coverStats.collectAsStateWithLifecycle()
+    val (coverCount, coverBytes) = coverStats
+    LaunchedEffect(Unit) { vm.refreshCoverStats() }
     var hubDialog by remember { mutableStateOf(false) }
     val pickSongs = rememberLauncherForActivityResult(ActivityResultContracts.OpenMultipleDocuments()) { uris -> if (uris.isNotEmpty()) vm.importFiles(uris) }
     val pickFolder = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocumentTree()) { uri -> uri?.let(vm::importFolder) }
@@ -220,10 +224,8 @@ fun SettingsScreen(onBack: () -> Unit, onEditServer: () -> Unit, onOpen: (String
     }
 
     Column(Modifier.fillMaxSize().statusBarsPadding()) {
-        Row(Modifier.fillMaxWidth().padding(start = 4.dp, end = 16.dp, top = 4.dp, bottom = 2.dp), verticalAlignment = Alignment.CenterVertically) {
-            IconButton(onClick = { if (openSection != null) openSection = null else onBack() }) { Icon(AppIcons.Back, "Zurück", tint = MaterialTheme.colorScheme.primary) }
-            Text(openSection ?: "Einstellungen", style = MaterialTheme.typography.headlineSmall, maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
-        }
+        // Like iOS: a back link with the name of the page you came from, then a large title.
+        app.mymusic.ui.design.BackBar(if (openSection != null) "Einstellungen" else null, onBack = { if (openSection != null) openSection = null else onBack() })
         if (busy) LinearProgressIndicator(Modifier.fillMaxWidth())
         message?.let {
             Surface(color = MaterialTheme.colorScheme.secondaryContainer, shape = MaterialTheme.shapes.medium, modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 6.dp)) {
@@ -231,6 +233,7 @@ fun SettingsScreen(onBack: () -> Unit, onEditServer: () -> Unit, onOpen: (String
             }
         }
         LazyColumn(Modifier.fillMaxSize().widthIn(max = 720.dp)) {
+            item(key = "title-${openSection ?: "root"}") { app.mymusic.ui.design.LargeTitle(openSection ?: "Einstellungen") }
             // ------------------------------------------------ server (only without a hub: the old Navidrome login)
             val showServer = hub == null && openSection == "Heim-Sync & NAS"
             if (showServer) item { Header("Server") }
@@ -241,10 +244,14 @@ fun SettingsScreen(onBack: () -> Unit, onEditServer: () -> Unit, onOpen: (String
             if (showServer) item { Action("Zugangsdaten ändern", "Adresse, Benutzername oder Passwort", onClick = onEditServer) }
 
             /** One group's page: shown only when that group is open (the overview lists the groups). */
-            fun section(name: String, about: String = "", content: () -> Unit) {
+            fun section(name: String, about: String = "", content: SectionScope.() -> Unit) {
                 if (openSection != name) return
                 if (about.isNotEmpty()) item(key = "about-$name") { app.mymusic.ui.design.GroupCaption(about) }
-                content()
+                val scope = SectionScope().apply(content)
+                scope.groups.filter { it.rows.isNotEmpty() }.forEachIndexed { gi, g ->
+                    item(key = "g-$name-$gi") { SettingsGroup(g) }
+                }
+                item(key = "end-$name") { Spacer(Modifier.height(32.dp)) }
             }
             // ------------------------------------------------ overview: status at a glance, then the groups
             if (openSection == null) item {
@@ -268,29 +275,40 @@ fun SettingsScreen(onBack: () -> Unit, onEditServer: () -> Unit, onOpen: (String
             if (openSection == null) item { SettingsOverview { openSection = it } }
             // ------------------------------------------------ home sync
             section("Heim-Sync & NAS", "Dein NAS ist der Mittelpunkt: Von hier kommen Musik und Daten für alle Geräte.") {
+            group("Verbindung")
             item { Action("MyMusic Hub", hub?.url ?: "Nicht eingerichtet – tippen zum Verbinden") { hubDialog = true } }
             if (hub != null) {
                 item {
                     Action("Jetzt synchronisieren", (hubStatus ?: "Noch nicht synchronisiert") + if (hubPending > 0) " · $hubPending Änderungen warten" else "") { vm.hubSyncNow() }
                 }
+                group("Musik hinzufügen", "Hinzugefügte Songs sind sofort in deiner Bibliothek und abspielbar – auch unterwegs. Aufs NAS kommen sie von selbst, sobald du zu Hause bist.")
+                item { Action("Dateien vom Handy …", "Z. B. gekaufte Songs aus „Download“") { pickSongs.launch(arrayOf("audio/*")) } }
+                item { Action("Ganzen Ordner vom Handy …", "Alle Musikdateien darin, auch in Unterordnern") { pickFolder.launch(null) } }
+                if (inboxPending > 0) item { Info("Warten aufs NAS", "$inboxPending ${if (inboxPending == 1) "Song" else "Songs"} – werden hochgeladen, sobald der Hub erreichbar ist") }
+                group("Erstbefüllung & Cover")
                 item {
                     val up = hubUpload
                     Action("Musik auf den Hub hochladen", if (up != null) "Läuft: ${up.first} von ${up.second} Titeln" else
                         "Lädt nur, was dem Hub fehlt – nur im WLAN, setzt nach Unterbrechungen fort") { vm.hubUploadMusic() }
                 }
-                item { Action("Musik vom Handy hinzufügen: Dateien …", "Z. B. gekaufte Songs – landen auf deinem NAS und in der Bibliothek") { pickSongs.launch(arrayOf("audio/*")) } }
-                item { Action("Musik vom Handy hinzufügen: ganzer Ordner …", "Z. B. „Download“ – alle Musikdateien darin, auch in Unterordnern") { pickFolder.launch(null) } }
+                item { Action("Alle Cover aufs Handy laden", "$coverCount Cover gespeichert · ${bytes(coverBytes)} – damit sie auch unterwegs überall erscheinen") { vm.prefetchCovers() } }
+                group()
                 item { Info("Was synchronisiert wird", "Musikdateien (Erstbefüllung), korrigierte Angaben, 😊/🙁-Bewertungen, Hörverlauf und gelöschte Songs – automatisch im Heimnetz. Gelöschte Songs landen auf dem NAS 30 Tage im Papierkorb.") }
             }
 
             }
 
             // ------------------------------------------------ library
-            section("Bibliothek", "Aktualisieren, Sammlung prüfen (MusicBrainz), Wochen-Playlists, Künstler") {
-            item {
+            section("Bibliothek", "Deine Sammlung sauber halten und die Bibliothek neu aufbauen.") {
+            group("Sammlung")
+            item { Action("Sammlung prüfen", "Song für Song mit MusicBrainz abgleichen: richtige Titel, Nummern, Jahre, Cover") { onOpen("check") } }
+            item { Action("Künstler neu berechnen", "Erkennung und Sortierung lokal neu aufbauen (ohne Netz)", onClick = { vm.rebuildArtists() }) }
+            item { Action("Musikquellen", "Jamendo, Internet Archive, Radio – in der Suche streamen, Freies in deine Bibliothek übernehmen") { onOpen("sources") } }
+            if (hub == null) group("Server")
+            if (hub == null) item {
                 Action("Jetzt aktualisieren", lastSync?.let { "Zuletzt: ${date(it.lastSyncAtMs)} · ${it.tracks} Titel · ${it.artists} Künstler" } ?: "Noch nie synchronisiert", onClick = { vm.syncNow() })
             }
-            item {
+            if (hub == null) item {
                 val label = when (prefs.autoSyncHours) { 0 -> "Aus"; 6 -> "Alle 6 Stunden"; 12 -> "Alle 12 Stunden"; 24 -> "Täglich"; 168 -> "Wöchentlich"; else -> "Alle ${prefs.autoSyncHours} h" }
                 Action("Automatisch aktualisieren", "$label · nur im WLAN und bei ausreichend Akku") {
                     choice = ChoiceDialog("Automatisch aktualisieren", prefs.autoSyncHours.toString(),
@@ -298,12 +316,10 @@ fun SettingsScreen(onBack: () -> Unit, onEditServer: () -> Unit, onOpen: (String
                         hint = "Neue Titel und Änderungen auf dem Server werden im Hintergrund übernommen; Offline-Musik wird dabei mit abgeglichen.") { v -> vm.update { it.copy(autoSyncHours = v.toInt()) } }
                 }
             }
-            item { Action("Künstler neu berechnen", "Erkennung und Sortierung lokal neu aufbauen (ohne Netz)", onClick = { vm.rebuildArtists() }) }
-            item { Action("Sammlung prüfen (MusicBrainz)", "Bessere Cover, unvollständige Alben, falsche Jahre & Schreibweisen finden") { onOpen("check") } }
-            item { Action("Musikquellen & NAS-Import", "Weitere Server, Jamendo, Internet Archive – in der Suche streamen, Freies in deine Bibliothek übernehmen") { onOpen("sources") } }
             if (hub == null) item {
                 Action("Ausstehende Server-Aktionen", if (pending == 0) "Alles gesendet ✓" else "$pending warten auf deinen Server (Playlists, Favoriten, Wiedergaben) · tippen zum Senden") { vm.sendPendingNow() }
             }
+            group("Playlists")
             item {
                 Toggle("Wöchentliche Playlists", "„Weekly Top Hits“ und „Long Time No Hear“ auf deinem Server, jede Woche neu" +
                     (if (prefs.weeklyUpdatedAtMs > 0) " · zuletzt ${date(prefs.weeklyUpdatedAtMs)}" else ""), prefs.weeklyPlaylists) { v -> vm.update { it.copy(weeklyPlaylists = v) } }
@@ -323,8 +339,11 @@ fun SettingsScreen(onBack: () -> Unit, onEditServer: () -> Unit, onOpen: (String
                     choice = ChoiceDialog("Streaming-Qualität über Mobilfunk", prefs.streamQualityMobile, qualities, hint = transcodeHint) { v -> vm.update { it.copy(streamQualityMobile = v) } }
                 }
             }
-            if (hub == null) item { Toggle("Wiedergaben an den Server melden", "Hält die Wiedergabezähler in Navidrome aktuell (Scrobbeln)", prefs.scrobble) { v -> vm.update { it.copy(scrobble = v) } } }
-            item { Info("Lückenlose Wiedergabe", "Immer aktiv – Alben wie Live-Mitschnitte laufen ohne Pause durch") }
+            if (hub == null) item { Toggle("Wiedergaben an den Server melden", "Hält die Wiedergabezähler auf dem Server aktuell", prefs.scrobble) { v -> vm.update { it.copy(scrobble = v) } } }
+            group("Immer an")
+            item { Info("Lückenlose Wiedergabe", "Alben wie Live-Mitschnitte laufen ohne Pause durch") }
+            item { Info("Schlaftimer", "Im Player unten in der Mitte (☾): nach Minuten, am Ende des Titels oder des Albums – die Musik blendet 30 Sekunden lang sanft aus") }
+            item { Info("Gesten im Player", "Cover nach links/rechts wischen: nächster/vorheriger Titel · nach oben: Songtext · nach unten: schließen. Mini-Player nach oben schieben öffnet den Player.") }
 
             // ------------------------------------------------ downloads
             }
@@ -351,6 +370,7 @@ fun SettingsScreen(onBack: () -> Unit, onEditServer: () -> Unit, onOpen: (String
             if (android.os.Build.VERSION.SDK_INT >= 31) item {
                 Toggle("Farben vom Hintergrundbild", "Material You statt der MyMusic-Farben", prefs.dynamicColor) { v -> vm.update { it.copy(dynamicColor = v) } }
             }
+            group("Songtexte")
             item { Toggle("Große Songtexte", "Bessere Lesbarkeit, z. B. im Auto-Halter", prefs.lyricsLarge) { v -> vm.update { it.copy(lyricsLarge = v) } } }
             item {
                 Toggle("Songtexte aus dem Internet (LRCLIB)", "Wenn dein Server keine hat. Gesendet werden nur Künstler, Titel, Album und Länge an lrclib.net.",
@@ -360,6 +380,7 @@ fun SettingsScreen(onBack: () -> Unit, onEditServer: () -> Unit, onOpen: (String
                 item { Action("Songtext-Server", prefs.lyricsServer + " · tippen zum Ändern") { lyricsServerDialog = true } }
                 item { Action("Songtext-Server testen", "Prüft, ob der Dienst gerade antwortet") { vm.testLyricsServer() } }
             }
+            group("Mixe")
             item { Toggle("Begründungen in Mixen zeigen", "Warum ist ein Titel im Mix? z. B. „früher 8× gehört“", prefs.showReasons) { v -> vm.update { it.copy(showReasons = v) } } }
 
             // ------------------------------------------------ AI DJ
@@ -395,6 +416,7 @@ fun SettingsScreen(onBack: () -> Unit, onEditServer: () -> Unit, onOpen: (String
                     }
                 }
             }
+            group("Alternativ")
             item {
                 Toggle("Alternativ: KI über Server oder Cloud",
                     "Versteht freie Wünsche wie „Playlist für mit Papa im Auto“. Gesendet werden nur dein Wunsch und eine Zusammenfassung deiner Bibliothek (Anzahl Titel je Jahrzehnt und Genre) – keine Titel, kein Hörverlauf. Ohne Verbindung übernimmt der eingebaute DJ.",
@@ -429,12 +451,14 @@ fun SettingsScreen(onBack: () -> Unit, onEditServer: () -> Unit, onOpen: (String
                     confirm = ConfirmDialog("Bewertungen zurücksetzen?", "Alle $feedbackCount Bewertungen werden gelöscht. Tipp: Vorher eine Sicherung erstellen.", "Zurücksetzen") { vm.clearFeedback() }
                 }
             }
+            group("Hörverlauf")
             item { Toggle("Hörverlauf für Empfehlungen nutzen", "$history Hörereignisse gespeichert", prefs.useHistory) { v -> vm.update { it.copy(useHistory = v) } } }
             item {
                 Danger("Hörverlauf löschen", "Empfehlungen starten danach wieder bei null") {
                     confirm = ConfirmDialog("Hörverlauf löschen?", "Alle $history Hörereignisse werden gelöscht. Tipp: Vorher eine Sicherung erstellen.", "Löschen") { vm.clearHistory() }
                 }
             }
+            group("Speicher")
             item { Action("Zwischenspeicher leeren", "Songtexte & Cover · ${bytes(cache)} · Offline-Musik bleibt erhalten", onClick = { vm.clearCaches() }) }
 
             // ------------------------------------------------ backup
@@ -445,8 +469,10 @@ fun SettingsScreen(onBack: () -> Unit, onEditServer: () -> Unit, onOpen: (String
                     (if (prefs.lastBackupAtMs > 0) "Letzte Sicherung: ${date(prefs.lastBackupAtMs)}." else "Noch keine Sicherung.") +
                     (prefs.lastBackupError?.let { " Letzter Fehler: $it" } ?: ""))
             }
+            group("Sichern")
             item { Action("Jetzt sichern …", "Datei speichern, z. B. in Downloads, Google Drive oder auf deinem NAS") { exportLauncher.launch(BackupManager.suggestedName()) } }
             item { Action("Sicherung wiederherstellen …", "Führt zusammen – nichts Bestehendes wird gelöscht") { restoreLauncher.launch(arrayOf("*/*")) } }
+            group("Automatisch")
             item {
                 val mode = when (prefs.autoBackup) { "daily" -> "Täglich"; "weekly" -> "Wöchentlich"; else -> "Aus" }
                 Action("Automatische Sicherung", if (prefs.autoBackupFolder == null) "Aus – tippe, um einen Ordner zu wählen" else "$mode · die letzten 7 bleiben erhalten") {
@@ -517,7 +543,7 @@ private fun Action(title: String, subtitle: String?, color: Color = Color.Unspec
             }
             Icon(AppIcons.ChevronRight, null, tint = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.5f), modifier = Modifier.size(20.dp))
         }
-        HorizontalDivider(Modifier.padding(start = 20.dp), thickness = 0.5.dp, color = MaterialTheme.colorScheme.outlineVariant)
+        if (!LocalLastRow.current) HorizontalDivider(Modifier.padding(start = 20.dp), thickness = 0.5.dp, color = MaterialTheme.colorScheme.outlineVariant)
     }
 }
 
@@ -531,7 +557,7 @@ private fun Info(title: String, text: String) {
             Text(title, style = MaterialTheme.typography.bodyLarge)
             Text(text, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
         }
-        HorizontalDivider(Modifier.padding(start = 20.dp), thickness = 0.5.dp, color = MaterialTheme.colorScheme.outlineVariant)
+        if (!LocalLastRow.current) HorizontalDivider(Modifier.padding(start = 20.dp), thickness = 0.5.dp, color = MaterialTheme.colorScheme.outlineVariant)
     }
 }
 
@@ -546,7 +572,7 @@ private fun Toggle(title: String, subtitle: String?, checked: Boolean, onChange:
             Switch(checked = checked, onCheckedChange = onChange,
                 colors = androidx.compose.material3.SwitchDefaults.colors(checkedTrackColor = app.mymusic.ui.design.Ds.Green, checkedThumbColor = Color.White))
         }
-        HorizontalDivider(Modifier.padding(start = 20.dp), thickness = 0.5.dp, color = MaterialTheme.colorScheme.outlineVariant)
+        if (!LocalLastRow.current) HorizontalDivider(Modifier.padding(start = 20.dp), thickness = 0.5.dp, color = MaterialTheme.colorScheme.outlineVariant)
     }
 }
 
@@ -585,5 +611,31 @@ internal fun SettingsOverview(onOpen: (String) -> Unit) {
                 }
             }
         }
+    }
+}
+
+/** Rows of a settings page, gathered into iOS-style cards ("groups") with a small title above and a note below. */
+internal class SectionScope {
+    class Group(val title: String?, val footer: String?) { val rows = ArrayList<@Composable () -> Unit>() }
+    val groups = ArrayList<Group>()
+    fun group(title: String? = null, footer: String? = null) { groups += Group(title, footer) }
+    @Suppress("UNUSED_PARAMETER")
+    fun item(key: Any? = null, content: @Composable () -> Unit) { if (groups.isEmpty()) groups += Group(null, null); groups.last().rows += content }
+}
+
+/** True for the last row of a card: it draws no hairline below itself. */
+private val LocalLastRow = androidx.compose.runtime.staticCompositionLocalOf { false }
+
+@Composable
+private fun SettingsGroup(g: SectionScope.Group) {
+    Column {
+        g.title?.let {
+            Text(it.uppercase(), style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.padding(start = 32.dp, end = 32.dp, top = 18.dp, bottom = 2.dp))
+        }
+        app.mymusic.ui.design.InsetGroup {
+            g.rows.forEachIndexed { i, row -> androidx.compose.runtime.CompositionLocalProvider(LocalLastRow provides (i == g.rows.lastIndex)) { row() } }
+        }
+        g.footer?.let { app.mymusic.ui.design.GroupCaption(it) }
     }
 }
