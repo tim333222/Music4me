@@ -74,7 +74,10 @@ class HubLibrary(private val container: AppContainer) {
     suspend fun rebuildAlbums() {
         val lib = container.db.library()
         // Your corrections first (e.g. an accepted album title) — the albums are built from the corrected songs.
-        container.db.trackMeta().matched().forEach { m -> lib.applyMeta(m.trackId, m.title, m.artist, m.album, m.year) }
+        container.db.trackMeta().matched().forEach { m ->
+            lib.applyMeta(m.trackId, m.title, m.artist, m.album, m.year)
+            if (m.trackNo != null || m.discNo != null || m.albumArtist != null || m.genre != null) lib.applyMetaExtra(m.trackId, m.trackNo, m.discNo, m.albumArtist, m.genre)
+        }
         val present = lib.presentTracks()
         val moves = HashMap<String, String>()
         val changes = ArrayList<Pair<String, String>>()

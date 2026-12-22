@@ -200,6 +200,8 @@ data class AlbumCheckEntity(
     val checkedAtMs: Long,
     /** The user chose to show the MusicBrainz cover instead of the server's. */
     val useMbCover: Boolean = false,
+    /** v11: the checked correction for this album (track by track), as JSON — see CollectionFixer. */
+    val proposalJson: String? = null,
 )
 
 // ---------------------------------------------------------------- v6: podcasts
@@ -287,6 +289,12 @@ data class TrackMetaEntity(
     val origArtist: String?,
     val confidence: Double,
     val checkedAtMs: Long,
+    /** v11: corrections from a checked album (track list from MusicBrainz). */
+    val trackNo: Int? = null,
+    val discNo: Int? = null,
+    val albumArtist: String? = null,
+    /** Genres as a JSON array (only used where the song has none). */
+    val genre: String? = null,
 )
 
 // ---------------------------------------------------------------- v10: home sync with the MyMusic Hub

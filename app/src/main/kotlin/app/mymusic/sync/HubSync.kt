@@ -57,13 +57,15 @@ class HubSync(private val context: Context, private val container: AppContainer)
     // ---- MusicBrainz results travel through the hub too: the check runs on one device, all others get the result
     suspend fun recordAlbumCheck(c: app.mymusic.data.db.AlbumCheckEntity) = record("albumcheck", c.albumId, JSONObject()
         .put("mb", c.mbReleaseId ?: "").put("title", c.mbTitle ?: "").put("artist", c.mbArtist ?: "").put("year", c.mbYear ?: 0)
-        .put("tracks", c.mbTrackCount ?: 0).put("cover", c.coverUrl ?: "").put("score", c.score).put("at", c.checkedAtMs).put("use", c.useMbCover).toString())
+        .put("tracks", c.mbTrackCount ?: 0).put("cover", c.coverUrl ?: "").put("score", c.score).put("at", c.checkedAtMs).put("use", c.useMbCover)
+        .put("p", c.proposalJson ?: "").toString())
 
     suspend fun recordArtistInfo(a: app.mymusic.data.db.ArtistInfoEntity) = record("artist", a.nameKey, JSONObject()
         .put("mbid", a.mbid ?: "").put("name", a.name).put("country", a.country ?: "").put("type", a.type ?: "").put("begin", a.beginYear ?: 0)
         .put("tags", a.tags ?: "").put("at", a.checkedAtMs).toString())
 
-    suspend fun recordMeta(m: TrackMetaEntity) = record("meta", m.trackId, metaJson(m.title, m.artist, m.album, m.year, m.mbRecordingId))
+    suspend fun recordMeta(m: TrackMetaEntity) = record("meta", m.trackId, JSONObject(metaJson(m.title, m.artist, m.album, m.year, m.mbRecordingId))
+        .put("no", m.trackNo ?: 0).put("disc", m.discNo ?: 0).put("aa", m.albumArtist ?: "").put("genre", m.genre ?: "").toString())
 
     /** Notes a change for the hub and starts a sync soon (in the home network). */
     suspend fun record(collection: String, id: String, data: String?) {
@@ -136,6 +138,8 @@ class HubSync(private val context: Context, private val container: AppContainer)
             prefs.edit().putBoolean("albums-v2", true).apply()
         }
         else if (libraryChanged) {
+            // Corrections from another device (e.g. a checked album) become visible here: songs and albums are rebuilt.
+            HubLibrary(container).rebuildAlbums()
             runCatching { app.mymusic.data.sync.LibrarySync(container.db, null).resolveArtists() }
             container.brain.catalogChanged()
         }
@@ -175,9 +179,14 @@ class HubSync(private val context: Context, private val container: AppContainer)
             container.db.trackMeta().upsert(TrackMetaEntity(id, o.optString("title").ifBlank { null }, o.optString("artist").ifBlank { null },
                 o.optString("album").ifBlank { null }, o.optInt("year").takeIf { it > 0 },
                 o.optString("mbid").ifBlank { if (o.optString("title").isBlank()) null else "manual" }, null, // no title = "checked, nothing found"
-                t?.title ?: o.optString("title"), t?.artistCredit, 1.0, System.currentTimeMillis()))
+                t?.title ?: o.optString("title"), t?.artistCredit, 1.0, System.currentTimeMillis(),
+                trackNo = o.optInt("no").takeIf { it > 0 }, discNo = o.optInt("disc").takeIf { it > 0 },
+                albumArtist = o.optString("aa").ifBlank { null }, genre = o.optString("genre").ifBlank { null }))
+            o.optInt("no").takeIf { it > 0 }.let { no ->
+                container.db.library().applyMetaExtra(id, no, o.optInt("disc").takeIf { it > 0 }, o.optString("aa").ifBlank { null }, o.optString("genre").ifBlank { null })
+            }
             true
-        } ?: false
+        } ?: run { container.db.trackMeta().delete(listOf(id)); true } // undone on another device
         "feedback" -> {
             data?.let { JSONObject(it) }?.let { o ->
                 val f = container.db.feedback()
@@ -200,7 +209,7 @@ class HubSync(private val context: Context, private val container: AppContainer)
             data?.let { JSONObject(it) }?.let { o ->
                 container.db.checks().upsert(app.mymusic.data.db.AlbumCheckEntity(id, o.optString("mb").ifBlank { null }, o.optString("title").ifBlank { null },
                     o.optString("artist").ifBlank { null }, o.optInt("year").takeIf { it > 0 }, o.optInt("tracks").takeIf { it > 0 },
-                    o.optString("cover").ifBlank { null }, o.optDouble("score", 0.0), o.optLong("at"), o.optBoolean("use")))
+                    o.optString("cover").ifBlank { null }, o.optDouble("score", 0.0), o.optLong("at"), o.optBoolean("use"), o.optString("p").ifBlank { null }))
             }
             false
         }

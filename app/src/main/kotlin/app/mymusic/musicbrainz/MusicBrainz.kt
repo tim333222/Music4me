@@ -48,6 +48,37 @@ class MusicBrainz(base: OkHttpClient) {
         }
     }
 
+    /**
+     * One release with its complete track list (titles, lengths, positions, track artists), the album's original
+     * year and its genres — what the track-list check compares your songs with.
+     */
+    fun releaseDetails(id: String): app.mymusic.core.meta.ReleaseDetails? {
+        val o = get("https://musicbrainz.org/ws/2/release/$id?inc=recordings+artist-credits+release-groups+genres&fmt=json", allow404 = true) ?: return null
+        val credit = creditOf(o.optJSONArray("artist-credit"))
+        val rg = o.optJSONObject("release-group")
+        val year = rg?.optString("first-release-date")?.take(4)?.toIntOrNull() ?: o.optString("date").take(4).toIntOrNull()
+        fun genres(x: JSONObject?) = x?.optJSONArray("genres")?.let { a -> (0 until a.length()).map { a.getJSONObject(it) }.sortedByDescending { it.optInt("count") }.map { it.optString("name") } } ?: emptyList()
+        val tracks = ArrayList<app.mymusic.core.meta.ReleaseTrack>()
+        val media = o.optJSONArray("media")
+        if (media != null) for (m in 0 until media.length()) {
+            val medium = media.getJSONObject(m)
+            val disc = medium.optInt("position", m + 1)
+            val arr = medium.optJSONArray("tracks") ?: continue
+            for (i in 0 until arr.length()) {
+                val t = arr.getJSONObject(i)
+                val rec = t.optJSONObject("recording")
+                val len = t.optLong("length", 0).takeIf { it > 0 } ?: rec?.optLong("length", 0)?.takeIf { it > 0 }
+                tracks += app.mymusic.core.meta.ReleaseTrack(rec?.optString("id") ?: t.optString("id"), t.optString("title").ifBlank { rec?.optString("title") ?: "" },
+                    creditOf(t.optJSONArray("artist-credit")).ifBlank { credit }, len?.let { (it / 1000).toInt() }, t.optInt("position", i + 1), disc)
+            }
+        }
+        return app.mymusic.core.meta.ReleaseDetails(o.optString("id"), o.optString("title"), credit, year,
+            rg?.optString("id")?.ifEmpty { null }, tracks, (genres(o) + genres(rg)).distinct().take(5))
+    }
+
+    private fun creditOf(a: org.json.JSONArray?): String =
+        a?.let { (0 until it.length()).joinToString("") { i -> it.getJSONObject(i).let { c -> c.optString("name") + c.optString("joinphrase") } } }?.trim() ?: ""
+
     /** MusicBrainz artist IDs of the releases seen in the last searches (to learn about those artists). */
     val lastArtistIds = HashMap<String, List<Pair<String, String>>>()
 

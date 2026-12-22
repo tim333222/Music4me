@@ -60,8 +60,34 @@ class AlbumCheckWorker(context: Context, params: WorkerParameters) : CoroutineWo
     private suspend fun status(text: String) = container.settings.updatePrefs { it.copy(mbStatus = text) }
     private fun now() = DateFormat.getTimeInstance(DateFormat.SHORT).format(Date())
 
+    /** With the progress notification the check may run as long as it needs; without, in 8-minute stages. */
+    private var budget = BUDGET
+    private var lastNotify = 0L
+
+    private fun foregroundInfo(done: Int, total: Int, album: String?): androidx.work.ForegroundInfo {
+        val nm = applicationContext.getSystemService(android.app.NotificationManager::class.java)
+        if (android.os.Build.VERSION.SDK_INT >= 26 && nm.getNotificationChannel(CHANNEL) == null)
+            nm.createNotificationChannel(android.app.NotificationChannel(CHANNEL, "Sammlung prüfen", android.app.NotificationManager.IMPORTANCE_LOW))
+        val n = androidx.core.app.NotificationCompat.Builder(applicationContext, CHANNEL)
+            .setSmallIcon(android.R.drawable.stat_notify_sync)
+            .setContentTitle("Sammlung wird geprüft")
+            .setContentText(if (total > 0) "$done von $total Alben" + (album?.let { " · $it" } ?: "") else "Startet …")
+            .setProgress(total.coerceAtLeast(1), done, total == 0)
+            .setOngoing(true).setSilent(true).build()
+        return if (android.os.Build.VERSION.SDK_INT >= 29) androidx.work.ForegroundInfo(NOTIFICATION_ID, n, android.content.pm.ServiceInfo.FOREGROUND_SERVICE_TYPE_DATA_SYNC)
+        else androidx.work.ForegroundInfo(NOTIFICATION_ID, n)
+    }
+
+    private suspend fun notify(done: Int, total: Int, album: String?) {
+        if (budget == BUDGET || System.currentTimeMillis() - lastNotify < 2000) return
+        lastNotify = System.currentTimeMillis()
+        runCatching { setForeground(foregroundInfo(done, total, album)) }
+    }
+
     override suspend fun doWork(): Result {
         if (inputData.getBoolean(KEY_PERIODIC, false) && chainRunning(applicationContext)) return Result.success()
+        // Started by you: as a foreground job with a notification, so Android doesn't stop it after 10 minutes.
+        if (inputData.getBoolean(KEY_MANUAL, false) && runCatching { setForeground(foregroundInfo(0, 0, null)) }.isSuccess) budget = 3 * 60 * 60_000L
         val started = System.currentTimeMillis()
         val api = MusicBrainz(SubsonicClient.defaultHttp)
         val checks = container.db.checks()
@@ -71,6 +97,7 @@ class AlbumCheckWorker(context: Context, params: WorkerParameters) : CoroutineWo
         // Albums the old, stricter matcher didn't recognise get one more chance with the generous one.
         if (container.settings.currentPrefs().mbMatcherVersion < MATCHER_VERSION) {
             checks.clearUnmatched()
+            checks.recheckAll() // every album is compared song by song once (cover choices stay)
             container.settings.updatePrefs { it.copy(mbMatcherVersion = MATCHER_VERSION) }
         }
         val doneAlbums = checks.checkedSince(started - 90 * DAY).toHashSet()
@@ -99,7 +126,7 @@ class AlbumCheckWorker(context: Context, params: WorkerParameters) : CoroutineWo
             // 0b) Albums recognised earlier but without a cover: try the release group once.
             if (!container.settings.currentPrefs().mbGroupCoversDone) {
                 for (row in checks.matchedWithoutCover()) {
-                    if (System.currentTimeMillis() - started > BUDGET) return continueLater(learned)
+                    if (System.currentTimeMillis() - started > budget) return continueLater(learned)
                     val group = try { mb { api.releaseGroupOf(row.mbReleaseId!!) } } catch (e: MusicBrainz.Rejected) { null }
                     group?.let { g -> runCatching { api.groupCover(g) }.getOrNull() }?.let { url ->
                         checks.setCover(row.albumId, url)
@@ -116,7 +143,7 @@ class AlbumCheckWorker(context: Context, params: WorkerParameters) : CoroutineWo
                 .filter { it.id !in metaDone && TrackIdentifier.needsIdentification(it.title, it.artistCredit, it.albumTitle) }
             var identified = 0
             for ((i, t) in weak.withIndex()) {
-                if (System.currentTimeMillis() - started > BUDGET) { applyIdentified(identified); return continueLater(learned) }
+                if (System.currentTimeMillis() - started > budget) { applyIdentified(identified); return continueLater(learned) }
                 setProgress(workDataOf(KEY_PHASE to "Titel", KEY_DONE to i, KEY_TOTAL to weak.size))
                 val splits = buildList {
                     if (!ReleaseMatcher.isPlaceholderArtist(t.artistCredit)) add(TrackIdentifier.Split(t.title, t.artistCredit!!))
@@ -138,39 +165,32 @@ class AlbumCheckWorker(context: Context, params: WorkerParameters) : CoroutineWo
                 if (m != null) identified++
             }
             applyIdentified(identified)
-            // 1) Albums: release, cover, track count — and the album artists' origin.
+            // 1) Albums, song by song: up to three candidate releases are opened and their track lists compared
+            //    with your songs (titles, lengths, positions). Only a checked match becomes a correction.
+            val fixer = CollectionFixer(container)
+            val junk = setOf("unbekanntesalbum", "unknownalbum", "importiert", "singles", "")
             val todo = albums.filter { it.id !in doneAlbums }
+            val autoApply = container.settings.currentPrefs().mbAutoApply
+            var applied = 0
             for ((i, a) in todo.withIndex()) {
-                if (System.currentTimeMillis() - started > BUDGET) return continueLater(learned)
+                if (System.currentTimeMillis() - started > budget) { if (applied > 0) status("$applied Alben korrigiert …"); return continueLater(learned) }
                 setProgress(workDataOf(KEY_PHASE to "Alben", KEY_DONE to albums.size - todo.size + i, KEY_TOTAL to albums.size))
-                // Generous but careful: precise queries first, then cleaned titles, title only, finally fuzzy words.
-                var best: ReleaseMatcher.Match? = null
-                for (q in ReleaseMatcher.queries(a.name, a.artistCredit)) {
-                    val found = try { mb { api.searchReleases(q) } } catch (e: MusicBrainz.Rejected) { emptyList() }
-                    val m = ReleaseMatcher.match(a.name, a.artistCredit, a.songCount, a.year, found)
-                    if (m != null && (best == null || m.confidence > best.confidence)) best = m
-                    if (best?.level == ReleaseMatcher.Level.SURE) break
-                }
-                val c = best?.candidate
+                notify(albums.size - todo.size + i, albums.size, a.name)
+                val old = checks.get(a.id)
+                if (TextNormalizer.matchKey(a.name) in junk) { fixer.store(a, null, null, old); continue }
+                val tracks = container.db.library().albumTracksOnce(a.id).filter { !it.missing }
+                val found = fixer.identify(a, tracks, api, call = { block -> mb { block() } })
                 // Cover Art Archive (no rate limit): this edition, otherwise any edition of the album.
-                val cover = c?.let { runCatching { api.frontCover(it.id) ?: it.groupId?.let(api::groupCover) }.getOrNull() }
-                val row = AlbumCheckEntity(
-                    albumId = a.id, mbReleaseId = c?.id, mbTitle = c?.title, mbArtist = c?.artistCredit,
-                    mbYear = c?.year, mbTrackCount = c?.trackCount, coverUrl = cover,
-                    // score ≥ 1 marks a sure match, below 1 a likely one (shown as "wahrscheinlich")
-                    score = best?.let { it.confidence + if (it.level == ReleaseMatcher.Level.SURE) 1.0 else 0.0 } ?: 0.0,
-                    checkedAtMs = System.currentTimeMillis(),
-                    useMbCover = cover != null && a.id in container.missingCovers.value,
-                )
-                checks.upsert(row)
-                container.hubSync.recordAlbumCheck(row) // every device (and the Mac) gets the result through the hub
-                c?.let { api.lastArtistIds[it.id] }?.forEach { (id, name) -> try { learnArtist(id, name) } catch (e: MusicBrainz.Rejected) { } }
+                val cover = found?.let { f -> runCatching { api.frontCover(f.details.id) ?: f.details.groupId?.let(api::groupCover) }.getOrNull() }
+                fixer.store(a, found, cover, old)
+                if (autoApply && found != null && found.fix.sure && found.combined >= 0.8 && found.fix.changeCount > 0) applied += fixer.apply(a.id).let { if (it > 0) 1 else 0 }
+                found?.details?.id?.let { api.lastArtistIds[it] }?.forEach { (id, name) -> try { learnArtist(id, name) } catch (e: MusicBrainz.Rejected) { } }
                 api.lastArtistIds.clear()
             }
             // 2) Artists that are not album artists (singles, features): by name, most present first.
             val artists = container.db.derived().mainArtistsByPresence().filter { TextNormalizer.matchKey(it.displayName) !in knownArtists }
             for ((i, ar) in artists.withIndex()) {
-                if (System.currentTimeMillis() - started > BUDGET) return continueLater(learned)
+                if (System.currentTimeMillis() - started > budget) return continueLater(learned)
                 setProgress(workDataOf(KEY_PHASE to "Künstler", KEY_DONE to i, KEY_TOTAL to artists.size))
                 try { learnArtist(null, ar.displayName) } catch (e: MusicBrainz.Rejected) { }
             }
@@ -210,15 +230,19 @@ class AlbumCheckWorker(context: Context, params: WorkerParameters) : CoroutineWo
         const val KEY_TOTAL = "total"
         const val KEY_PHASE = "phase"
         private const val KEY_PERIODIC = "periodic"
+        private const val KEY_MANUAL = "manual"
+        private const val CHANNEL = "collection-check"
+        private const val NOTIFICATION_ID = 4711
         private const val DAY = 86_400_000L
         private const val BUDGET = 8 * 60_000L // Android stops background work after 10 minutes
-        private const val MATCHER_VERSION = 2
+        private const val MATCHER_VERSION = 3
 
         /** Started by you: runs now (any connection), replacing a paused attempt. Turns on the weekly check. */
         suspend fun startNow(context: Context) {
             val container = (context.applicationContext as MyMusicApp).container
             container.settings.updatePrefs { it.copy(mbAuto = true, mbStatus = "Startet …") }
             val req = OneTimeWorkRequestBuilder<AlbumCheckWorker>()
+                .setInputData(workDataOf(KEY_MANUAL to true))
                 .setConstraints(Constraints.Builder().setRequiredNetworkType(NetworkType.CONNECTED).build()).build()
             WorkManager.getInstance(context).enqueueUniqueWork(NAME, ExistingWorkPolicy.REPLACE, req)
             schedule(context, true)

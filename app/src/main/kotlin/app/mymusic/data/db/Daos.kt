@@ -85,6 +85,17 @@ interface LibraryDao {
               albumTitle = COALESCE(:album, albumTitle), year = COALESCE(:year, year) WHERE id = :id""")
     suspend fun applyMeta(id: String, title: String?, artist: String?, album: String?, year: Int?)
 
+    /** The rest of a checked correction: track/disc number, album artist, genres (only where the song has none). */
+    @Query("""UPDATE track SET trackNumber = COALESCE(:trackNo, trackNumber), discNumber = COALESCE(:disc, discNumber),
+              albumArtistCredit = COALESCE(:albumArtist, albumArtistCredit), albumArtistsJson = CASE WHEN :albumArtist IS NULL THEN albumArtistsJson ELSE NULL END,
+              genresJson = COALESCE(genresJson, :genres) WHERE id = :id""")
+    suspend fun applyMetaExtra(id: String, trackNo: Int?, disc: Int?, albumArtist: String?, genres: String?)
+
+    /** Undo: the song's own values again. */
+    @Query("""UPDATE track SET title = :title, artistCredit = :artist, artistsJson = NULL, trackNumber = :trackNo, discNumber = :disc,
+              albumTitle = COALESCE(:album, albumTitle), albumArtistCredit = :albumArtist, year = :year WHERE id = :id""")
+    suspend fun restoreMeta(id: String, title: String, artist: String?, trackNo: Int?, disc: Int?, album: String?, albumArtist: String?, year: Int?)
+
     @Query("SELECT * FROM track WHERE starred = 1 AND missing = 0 ORDER BY artistCredit COLLATE NOCASE, albumTitle COLLATE NOCASE, trackNumber")
     suspend fun starredTracksOnce(): List<TrackEntity>
 
@@ -432,6 +443,13 @@ interface AlbumCheckDao {
     @Query("UPDATE album_check SET useMbCover = 1 WHERE coverUrl IS NOT NULL AND albumId IN (:ids)")
     suspend fun useMbCoverFor(ids: List<String>)
 
+    /** Everything is checked again with the track-list matcher (your cover choices stay). */
+    @Query("UPDATE album_check SET checkedAtMs = 0 WHERE proposalJson IS NULL")
+    suspend fun recheckAll()
+
+    @Query("UPDATE album_check SET proposalJson = :json WHERE albumId = :albumId")
+    suspend fun setProposal(albumId: String, json: String?)
+
     @Query("SELECT DISTINCT coverUrl FROM album_check WHERE useMbCover = 1 AND coverUrl IS NOT NULL")
     suspend fun chosenCoverUrls(): List<String>
 
@@ -597,6 +615,9 @@ data class TrackBasic(val id: String, val title: String, val artistCredit: Strin
 interface TrackMetaDao {
     @Upsert
     suspend fun upsert(m: TrackMetaEntity)
+
+    @Query("DELETE FROM track_meta WHERE trackId IN (:ids)")
+    suspend fun delete(ids: List<String>)
 
     @Query("SELECT trackId FROM track_meta WHERE checkedAtMs > :since")
     suspend fun checkedSince(since: Long): List<String>

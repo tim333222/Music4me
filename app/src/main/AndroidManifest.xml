@@ -63,6 +63,12 @@
             </intent-filter>
         </service>
 
+        <!-- The collection check runs as a visible job (notification) so it can take as long as a big collection needs. -->
+        <service
+            android:name="androidx.work.impl.foreground.SystemForegroundService"
+            android:foregroundServiceType="dataSync"
+            tools:node="merge" />
+
         <service
             android:name=".download.MusicDownloadService"
             android:exported="false"
