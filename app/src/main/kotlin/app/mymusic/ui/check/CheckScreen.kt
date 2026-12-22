@@ -51,6 +51,7 @@ import app.mymusic.ui.components.Cover
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
@@ -72,6 +73,9 @@ data class CheckUi(
     val incomplete: List<Pair<AlbumEntity, AlbumCheckEntity>> = emptyList(),
     val differences: List<Triple<AlbumEntity, AlbumCheckEntity, String>> = emptyList(),
 )
+
+/** The check results are worked out off the main thread (hundreds of albums with their corrections). */
+private fun <T> kotlinx.coroutines.flow.Flow<T>.offMain() = this.flowOn(kotlinx.coroutines.Dispatchers.Default)
 
 class CheckViewModel(private val application: Application) : AndroidViewModel(application) {
     private val container = (application as MyMusicApp).container
@@ -100,7 +104,7 @@ class CheckViewModel(private val application: Application) : AndroidViewModel(ap
                 if (notes.isEmpty()) null else Triple(a, c, notes.joinToString(" · "))
             },
         )
-    }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), CheckUi())
+    }.offMain().stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), CheckUi())
 
     /** Running: phase + done/total. Waiting: queued for Wi-Fi or a later retry. */
     data class Work(val running: Boolean, val waiting: Boolean, val phase: String, val done: Int, val total: Int)

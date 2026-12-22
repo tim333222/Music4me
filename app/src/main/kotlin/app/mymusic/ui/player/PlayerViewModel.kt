@@ -136,7 +136,7 @@ class PlayerViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     init {
-        viewModelScope.launch {
+        if (connectToPlayer) viewModelScope.launch {
             val token = SessionToken(app, ComponentName(app, PlaybackService::class.java))
             val c = MediaController.Builder(app, token).buildAsync().await()
             controller = c
@@ -467,5 +467,10 @@ class PlayerViewModel(app: Application) : AndroidViewModel(app) {
         controller?.removeListener(listener)
         controller?.release()
         controller = null
+    }
+
+    companion object {
+        /** Screenshot tests show the player without a playback service. */
+        @androidx.annotation.VisibleForTesting internal var connectToPlayer = true
     }
 }

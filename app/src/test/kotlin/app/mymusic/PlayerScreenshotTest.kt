@@ -44,7 +44,7 @@ class PlayerScreenshotTest {
         File(dir, "$name.png").outputStream().use { bitmap.compress(Bitmap.CompressFormat.PNG, 100, it) }
     }
 
-    private fun vm() = PlayerViewModel(RuntimeEnvironment.getApplication()).also {
+    private fun vm() = PlayerViewModel.also { it.connectToPlayer = false }.let { PlayerViewModel(RuntimeEnvironment.getApplication()) }.also {
         it.preview(NowPlaying(hasMedia = true, title = "Hells Bells", artist = "AC/DC", album = "Back in Black", isPlaying = true,
             positionMs = 83_000, durationMs = 312_000, queueIndex = 0, queueSize = 10, mediaId = "t1",
             upNext = listOf(QueueItem(1, "Shoot to Thrill", "AC/DC", null), QueueItem(2, "What Do You Do for Money Honey", "AC/DC", null))))
