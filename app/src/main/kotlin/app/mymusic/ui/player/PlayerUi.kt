@@ -431,6 +431,7 @@ private fun CompactHeader(s: NowPlaying, vm: PlayerViewModel, menu: TrackMenu) {
     }
 }
 
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 private fun Progress(s: NowPlaying, vm: PlayerViewModel, compact: Boolean = false) {
     var dragging by remember { mutableStateOf<Float?>(null) }
