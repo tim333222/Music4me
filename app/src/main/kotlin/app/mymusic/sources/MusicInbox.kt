@@ -134,7 +134,7 @@ class MusicInbox(private val context: Context, private val container: AppContain
             if (!o.optBoolean("uploaded")) continue
             val id = meta.name.removeSuffix(".json")
             val t = container.db.library().tracksByIds(listOf(id)).firstOrNull()
-            if (t != null && t.contentHash?.startsWith("hub:") == true) { File(dir, o.optString("file")).delete(); meta.delete() }
+            if (t != null && t.contentHash.startsWith("hub:")) { File(dir, o.optString("file")).delete(); meta.delete() }
         }
         pending.value = countPending()
     }
