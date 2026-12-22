@@ -2,6 +2,7 @@ package app.mymusic.ui.settings
 
 import app.mymusic.data.settings.ServerSettings
 import app.mymusic.sync.HubUploadWorker
+import app.mymusic.playback.CoverPrefetchWorker
 import app.mymusic.sync.HubSyncWorker
 import android.app.Application
 import android.content.Intent
@@ -173,7 +174,7 @@ class SettingsViewModel(private val app: Application) : AndroidViewModel(app) {
     val coverStats = kotlinx.coroutines.flow.MutableStateFlow(0 to 0L)
     fun refreshCoverStats() = viewModelScope.launch(kotlinx.coroutines.Dispatchers.IO) { coverStats.value = container.covers.count() to container.covers.sizeBytes() }
     fun prefetchCovers() {
-        app.mymusic.playback.CoverPrefetchWorker.start(app)
+        CoverPrefetchWorker.start(app)
         message.value = "Cover werden im WLAN aufs Handy geladen – läuft im Hintergrund weiter."
     }
 
