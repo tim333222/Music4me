@@ -90,9 +90,36 @@ class PlayerViewModel(app: Application) : AndroidViewModel(app) {
     // ---- sleep timer (lives in the playback service)
     val sleepEndsAt = container.sleep.endsAtMs
     val sleepEndOfTrack = container.sleep.endOfTrack
-    fun sleepIn(minutes: Int) { container.sleep.startMinutes(minutes); message.value = "Schlaftimer: in $minutes Minuten" }
-    fun sleepAtEndOfTrack() { container.sleep.startEndOfTrack(); message.value = "Schlaftimer: am Ende dieses Titels" }
+    val sleepMode = container.sleep.mode
+    val sleepArmed = container.sleep.armedMinutes
+    fun sleepIn(minutes: Int) {
+        container.sleep.startMinutes(minutes)
+        message.value = "☾ Musik hält in " + (if (minutes < 60) "$minutes Minuten" else if (minutes % 60 == 0) "${minutes / 60} Std." else "${minutes / 60},5 Std.") + " an"
+    }
+    fun extendSleep(minutes: Int) { container.sleep.extend(minutes); message.value = "☾ $minutes Minuten länger" }
+    fun sleepAtEndOfTrack() { container.sleep.startEndOfTrack(); message.value = "☾ Hält am Ende dieses Titels an" }
+    fun sleepAtEndOfAlbum() { container.sleep.startEndOfAlbum(); message.value = "☾ Hält am Ende des Albums an" }
     fun cancelSleep() { container.sleep.cancel(); message.value = "Schlaftimer aus" }
+
+    /** The song belongs to the DJ mix shown last (then "passt / passt nicht" makes sense). */
+    val inDjMix = MutableStateFlow(false)
+
+    private var playerVisible = false
+    /** While the big player is open, the lyrics of this and the next song are fetched ahead: the lyrics button opens at once. */
+    fun setPlayerVisible(visible: Boolean) { playerVisible = visible; if (visible) preloadLyrics() }
+
+    private val preloaded = HashSet<String>()
+    private fun preloadLyrics() {
+        val c = controller ?: return
+        val items = listOfNotNull(c.currentMediaItem, c.nextMediaItemIndex.takeIf { it != C.INDEX_UNSET }?.let { c.getMediaItemAt(it) })
+        for (item in items) {
+            val id = item.mediaId
+            if (id.startsWith("ep:") || id.startsWith("ext:") || !preloaded.add(id)) continue
+            val m = item.mediaMetadata
+            val dur = currentDurationSec(item)
+            viewModelScope.launch { runCatching { container.lyrics.load(id, m.artist?.toString(), m.title?.toString(), m.albumTitle?.toString(), dur) } }
+        }
+    }
     val state: StateFlow<NowPlaying> = _state.asStateFlow()
     private var controller: MediaController? = null
 
@@ -144,7 +171,7 @@ class PlayerViewModel(app: Application) : AndroidViewModel(app) {
             mediaId = c.currentMediaItem?.mediaId,
         )
         c.currentMediaItem?.mediaId?.let { id -> if (!coverFromDb.containsKey(id)) lookupCover(id) }
-        c.currentMediaItem?.mediaId?.let { id -> if (id != ratedTrack) onTrackChanged(id) }
+        c.currentMediaItem?.mediaId?.let { id -> if (id != ratedTrack) { onTrackChanged(id); if (playerVisible) preloadLyrics() } }
         if (lyricsVisible && c.currentMediaItem?.mediaId != lyricsTrack) loadLyrics()
     }
 
@@ -294,6 +321,7 @@ class PlayerViewModel(app: Application) : AndroidViewModel(app) {
     private fun onTrackChanged(id: String) {
         queued.remove(id)
         ratedTrack = id
+        inDjMix.value = themeOf(id) != null
         ratingQuestion.value = null
         rating.value = 0
         if (id.startsWith("ep:") || id.startsWith("ext:")) return

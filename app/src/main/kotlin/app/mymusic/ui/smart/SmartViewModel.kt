@@ -220,7 +220,7 @@ class SmartViewModel(app: Application) : AndroidViewModel(app) {
                 val qs = quick.spec // local copy: smart casts don't work across modules
                 if (quick.kind == IntentKind.PLAYLIST && qs != null) {
                     val result = withContext(Dispatchers.Default) { b.engine.generate(qs) }
-                    mix.value = MixUi(result, tracksInOrder(result.trackIds), quick.interpretation + "KI verfeinert den Mix im Hintergrund …")
+                    mix.value = MixUi(result, tracksInOrder(result.trackIds), quick.interpretation + "KI verfeinert den Mix im Hintergrund …" + sleepNote(text))
                     if (wantsSaving(text) && result.trackIds.isNotEmpty()) saveMix(qs.title.ifBlank { "Mein Mix" })
                     openMix()
                     busy.value = false
@@ -239,7 +239,7 @@ class SmartViewModel(app: Application) : AndroidViewModel(app) {
             when (r.kind) {
                 IntentKind.PLAYLIST -> {
                     val result = withContext(Dispatchers.Default) { b.engine.generate(r.spec!!) }
-                    mix.value = MixUi(result, tracksInOrder(result.trackIds), r.interpretation)
+                    mix.value = MixUi(result, tracksInOrder(result.trackIds), r.interpretation + sleepNote(text))
                     // "Erstell mir eine Playlist …", "… und speicher sie": saved right away (also offline).
                     if (wantsSaving(text) && result.trackIds.isNotEmpty()) saveMix(r.spec?.title?.ifBlank { null } ?: "Mein Mix")
                     openMix()
@@ -251,6 +251,15 @@ class SmartViewModel(app: Application) : AndroidViewModel(app) {
         } catch (e: kotlinx.coroutines.CancellationException) { throw e } catch (e: Throwable) {
             djMessage.value = describeFailure(e)
         } finally { busy.value = false }
+    }
+
+    private val sleepWords = Regex("(?i)(ein)?schlaf|sleep|gute nacht|ins bett|zum pennen")
+
+    /** "Musik zum Einschlafen": a gentle 45-minute sleep timer starts with the music (changeable in the player). */
+    private fun sleepNote(text: String): String {
+        if (!sleepWords.containsMatchIn(text) || container.sleep.mode.value != app.mymusic.playback.SleepTimer.Mode.OFF) return ""
+        container.sleep.armOnPlay(45)
+        return "\n☾ Schlaftimer: Die Musik blendet nach 45 Minuten sanft aus (im Player änderbar)."
     }
 
     /** The AI's version of the same request; replaces the quick mix if the user is still looking at it. */
