@@ -66,7 +66,8 @@ class Downloads(private val context: Context, private val container: AppContaine
                 return if (isServer) container.http(config).newCall(request) else SubsonicClient.defaultHttp.newCall(request)
             }
         }
-        ResolvingDataSource.Factory(OkHttpDataSource.Factory(callFactory)) { spec ->
+        // DefaultDataSource: http(s) through OkHttp, file:// for songs that are only on the phone yet.
+        ResolvingDataSource.Factory(androidx.media3.datasource.DefaultDataSource.Factory(context, OkHttpDataSource.Factory(callFactory))) { spec ->
             val url = container.resolve(spec.uri) ?: throw IOException("Kein Server eingerichtet")
             spec.withUri(Uri.parse(url))
         }

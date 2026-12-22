@@ -16,39 +16,31 @@ import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
-import app.mymusic.AppContainer
 import app.mymusic.MyMusicApp
 import coil3.compose.AsyncImage
 import coil3.request.ImageRequest
 import coil3.request.crossfade
 
 /**
- * Cover art for a Subsonic coverArt ID. The signed URL is created in-process; the cache keys are
- * stable ("cover-ID-SIZE"), so covers come from the disk cache next time — also offline.
+ * Cover art for a cover ID (hub) or an image URL. Every cover comes from the phone's own cover store
+ * ([app.mymusic.playback.CoverStore]): fetched once, then the same file for every size — the big player
+ * shows exactly what the small list shows, also offline. Until it's there, a generated cover is shown.
  */
 @Composable
-fun Cover(coverArt: String?, modifier: Modifier = Modifier, size: Int = 300, shape: Shape = MaterialTheme.shapes.small, title: String? = null) {
+fun Cover(coverArt: String?, modifier: Modifier = Modifier, @Suppress("UNUSED_PARAMETER") size: Int = 300, shape: Shape = MaterialTheme.shapes.small, title: String? = null) {
     val context = LocalContext.current
     // Null in previews and screenshot tests: then the generated cover is shown.
     val container = remember { (context.applicationContext as? MyMusicApp)?.container }
-    val placeholder = @Composable { GeneratedCover(title) }
     Box(modifier.clip(shape)) {
-        if (coverArt == null || container == null) { placeholder(); return@Box }
-        val hubUrl = container.hub?.url
-        val request = remember(coverArt, size, hubUrl) {
-            // Either a server cover ID or a direct URL (e.g. a MusicBrainz cover chosen by the user).
-            val isUrl = coverArt.startsWith("https://") || coverArt.startsWith("http://")
-            val key = if (isUrl) "url-$coverArt" else "hub2-$coverArt-$size"
-            val data = if (isUrl) coverArt else container.resolve(AppContainer.coverUri(coverArt, size))
-            if (data == null) null else ImageRequest.Builder(context)
-                .data(data)
-                .memoryCacheKey(key)
-                .diskCacheKey(key)
-                .crossfade(true)
-                .build()
+        GeneratedCover(title)
+        if (coverArt == null || container == null) return@Box
+        val store = container.covers
+        val file by androidx.compose.runtime.produceState(store.present(coverArt), coverArt) {
+            value = store.present(coverArt) ?: run { value = null; store.get(coverArt) }
         }
-        placeholder()
-        if (request != null) AsyncImage(model = request, contentDescription = null, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize())
+        val f = file ?: return@Box
+        val request = remember(f) { ImageRequest.Builder(context).data(f).crossfade(180).build() }
+        AsyncImage(model = request, contentDescription = null, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize())
     }
 }
 

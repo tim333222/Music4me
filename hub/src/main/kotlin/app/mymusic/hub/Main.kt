@@ -15,7 +15,7 @@ import java.security.SecureRandom
 import java.util.Base64
 import java.util.concurrent.Executors
 
-const val VERSION = "1"
+const val VERSION = "2"
 private const val MAX_BODY = 32 * 1024 * 1024
 
 /** JSON of the sync protocol (shared format for the Android app and the future Mac app). */
@@ -65,7 +65,7 @@ fun keyOf(ex: HttpExchange): String = ex.requestHeaders.getFirst("Authorization"
     ?: MusicFiles.query(ex)["key"].orEmpty()
 
 fun startServer(port: Int, key: String, hub: SyncHub, seq: () -> Long, files: MusicFiles? = null, status: () -> String = { "" },
-                library: Library? = null, onFilesChanged: () -> Unit = {}): HttpServer {
+                library: Library? = null, onFilesChanged: () -> Unit = {}, covers: CoverCache? = null): HttpServer {
     val authorized = { ex: HttpExchange -> MessageDigest.isEqual(keyOf(ex).toByteArray(), key.toByteArray()) }
     val server = HttpServer.create(InetSocketAddress(port), 0)
     // Status page for the browser (read-only, no key, no data): "is it running, does it see my music?"
@@ -102,7 +102,9 @@ fun startServer(port: Int, key: String, hub: SyncHub, seq: () -> Long, files: Mu
         fun HttpExchange.bytes(code: Int, b: ByteArray, type: String) { responseHeaders.add("Content-Type", type); responseHeaders.add("Cache-Control", "max-age=86400"); sendResponseHeaders(code, b.size.toLong()); responseBody.use { it.write(b) } }
         server.createContext("/api/v1/cover") { ex ->
             if (!ok(ex)) return@createContext ex.error(401, "Falscher Kopplungsschlüssel")
-            val c = MusicFiles.query(ex)["id"]?.let(lib::cover) ?: return@createContext ex.error(404, "Kein Cover")
+            val q = MusicFiles.query(ex)
+            val id = q["id"] ?: return@createContext ex.error(404, "Kein Cover")
+            val c = (covers?.get(id, q["size"]?.toIntOrNull()) ?: lib.cover(id)) ?: return@createContext ex.error(404, "Kein Cover")
             ex.bytes(200, c.first, c.second)
         }
         server.createContext("/api/v1/stream") { ex ->
@@ -123,6 +125,7 @@ fun startServer(port: Int, key: String, hub: SyncHub, seq: () -> Long, files: Mu
 }
 
 fun main() {
+    System.setProperty("java.awt.headless", "true") // covers are scaled without a screen
     val dataDir = File(System.getenv("MYMUSIC_DATA") ?: "/data").apply { mkdirs() }
     val port = System.getenv("MYMUSIC_PORT")?.toIntOrNull() ?: 8723
     val key = pairingKey(dataDir)
@@ -140,7 +143,8 @@ fun main() {
     val scanner = java.util.concurrent.Executors.newSingleThreadScheduledExecutor()
     scanner.scheduleWithFixedDelay({ runCatching { val n = library.scan(); if (n > 0) println("Bibliothek: $n Änderungen, ${library.count()} Titel") } }, 0, 10, java.util.concurrent.TimeUnit.MINUTES)
     val rescanSoon = { scanner.schedule({ runCatching { library.scan() } }, 20, java.util.concurrent.TimeUnit.SECONDS); Unit }
-    startServer(port, key, hub, { store.maxSeq() }, music, library = library, onFilesChanged = rescanSoon, status = {
+    val covers = CoverCache(File(dataDir, "covers"), library)
+    startServer(port, key, hub, { store.maxSeq() }, music, library = library, onFilesChanged = rescanSoon, covers = covers, status = {
         val esc = { s: String -> s.replace("&", "&amp;").replace("<", "&lt;") }
         "<tr><td>Version</td><td>$VERSION</td></tr>" +
             "<tr><td>Musikordner</td><td>${esc(music.root.path)}</td></tr>" +

@@ -139,6 +139,8 @@ class HubSync(private val context: Context, private val container: AppContainer)
             runCatching { app.mymusic.data.sync.LibrarySync(container.db, null).resolveArtists() }
             container.brain.catalogChanged()
         }
+        app.mymusic.playback.CoverPrefetchWorker.start(context) // every cover onto the phone while at home
+        app.mymusic.sources.InboxUploadWorker.kick(context) // songs added on the go go to the NAS now
         val time = java.text.DateFormat.getTimeInstance(java.text.DateFormat.SHORT).format(java.util.Date())
         "Synchronisiert ✓ ($time) · $up gesendet, $down empfangen".also(::setStatus)
     }
@@ -371,31 +373,8 @@ class HubSync(private val context: Context, private val container: AppContainer)
         return out
     }
 
-    /**
-     * Puts songs from the phone (e.g. purchases in Download) onto the hub under "Importiert/". The hub reads their
-     * tags; songs with poor tags are identified by the collection check. Already present files are skipped.
-     */
-    suspend fun importFiles(uris: List<android.net.Uri>): String = withContext(Dispatchers.IO) {
-        val h = container.settings.hub.first() ?: return@withContext "Zuerst den Hub einrichten"
-        var ok = 0; var skipped = 0
-        for (u in uris) {
-            val (name, size) = context.contentResolver.query(u, arrayOf(android.provider.OpenableColumns.DISPLAY_NAME, android.provider.OpenableColumns.SIZE), null, null, null)?.use { c ->
-                if (c.moveToFirst()) c.getString(0).orEmpty() to (if (c.isNull(1)) -1L else c.getLong(1)) else null
-            } ?: ("" to -1L)
-            if (name.substringAfterLast('.', "").lowercase() !in AUDIO) { skipped++; continue }
-            val safe = name.replace(Regex("[\\\\/:*?\"<>|\\u0000-\\u001F]"), " ").trim().trim('.').take(150)
-            val body = object : RequestBody() {
-                override fun contentType() = "application/octet-stream".toMediaType()
-                override fun contentLength() = size
-                override fun writeTo(sink: BufferedSink) {
-                    context.contentResolver.openInputStream(u)?.use { input -> val buf = ByteArray(64 * 1024); while (true) { val n = input.read(buf); if (n < 0) break; sink.write(buf, 0, n) } }
-                }
-            }
-            if (runCatching { put(h, URLEncoder.encode("Importiert/$safe", "UTF-8").replace("+", "%20"), body) }.getOrDefault(false)) ok++ else skipped++
-        }
-        HubSyncWorker.kickLater(context) // the hub reads the new files in ~20 s; then the app fetches them
-        "$ok Songs auf dein NAS geladen" + (if (skipped > 0) ", $skipped übersprungen" else "") + " – sie erscheinen in etwa einer Minute in der Bibliothek."
-    }
+    /** Songs from the phone (e.g. purchases in Download): in the library at once, onto the NAS when it's reachable. */
+    suspend fun importFiles(uris: List<android.net.Uri>): String = container.inbox.addUris(uris)
 
     /** Which of these paths already exist in the hub's music folder. */
     suspend fun existing(paths: List<String>): List<String> = withContext(Dispatchers.IO) {

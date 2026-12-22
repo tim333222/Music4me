@@ -192,6 +192,7 @@ class NasImport(private val context: Context, private val container: AppContaine
                 tmp.outputStream().use { out -> out.write(r.body.bytes()) }
             }
             if (!container.hubSync.uploadFile("$folder/cover.jpg", tmp, overwrite = true)) return CoverResult.FAILED
+            container.covers.invalidate(container.db.library().albumTracksOnce(albumId).mapNotNull { it.coverArt })
             app.mymusic.sync.HubSyncWorker.kickLater(context) // the hub reads the new cover; every device gets it
             return if (hasCover) CoverResult.REPLACED else CoverResult.SAVED
         } finally { tmp.delete() }
@@ -210,11 +211,15 @@ class NasImport(private val context: Context, private val container: AppContaine
                 tmp.outputStream().use { out -> out.write(src.readByteArray()) }
                 SafePath.extension(r.header("Content-Type") ?: download)
             }
-            progress("Wird auf dein NAS geladen …")
-            val path = "Importiert/" + SafePath.importPath(t.artist, t.album, t.title, ext)
-            if (!container.hubSync.uploadFile(path, tmp)) throw IOException("Der Hub hat die Datei nicht angenommen")
-            app.mymusic.sync.HubSyncWorker.kickLater(context)
-            return "Auf deinem NAS gespeichert ✓ – erscheint in etwa einer Minute in der Bibliothek"
+            val path = "Importiert/" + SafePath.importPath(t.artist, t.album, t.title, ext).drop(1).joinToString("/")
+            // In your library at once; the NAS gets it when it's reachable (at home).
+            when (container.inbox.add(tmp, path, Triple(t.title, t.artist, t.album))) {
+                MusicInbox.Added.BAD -> throw IOException("Der Inhalt ist keine Audio-Datei – nicht übernommen")
+                MusicInbox.Added.KNOWN -> return "Schon in deiner Bibliothek ✓"
+                MusicInbox.Added.NEW -> {}
+            }
+            container.inbox.afterAdding()
+            return "In deiner Bibliothek ✓ – kommt aufs NAS, sobald es erreichbar ist"
         } finally { tmp.delete() }
     }
 

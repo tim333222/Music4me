@@ -88,6 +88,12 @@ class Library(private val store: SqliteSyncStore, private val files: MusicFiles)
         return folderCover(f)?.let { it.readBytes() to (if (it.extension.lowercase() == "png") "image/png" else "image/jpeg") }
     }
 
+    /** When the cover of a song last changed (its file or the folder cover), or null if the song is unknown. */
+    fun coverTime(id: String): Long? {
+        val f = byId[id]?.optString("path")?.let { files.resolve(it) } ?: return null
+        return maxOf(f.lastModified(), folderCover(f)?.lastModified() ?: 0L)
+    }
+
     /** Lyrics: an .lrc file next to the song, otherwise lyrics stored in the file. */
     fun lyrics(id: String): String? {
         val f = byId[id]?.optString("path")?.let { files.resolve(it) } ?: return null

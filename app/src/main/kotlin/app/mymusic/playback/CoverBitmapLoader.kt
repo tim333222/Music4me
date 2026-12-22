@@ -27,14 +27,24 @@ class CoverBitmapLoader(private val container: AppContainer, private val context
 
     override fun loadBitmap(uri: Uri): ListenableFuture<Bitmap> = executor.submit(Callable {
         if (uri.scheme == "content") {
-            return@Callable context.contentResolver.openInputStream(uri)?.use { BitmapFactory.decodeStream(it) } ?: throw IOException("Unreadable image")
+            // Decoded small (≤ 640 px): a huge original would be too big for the lock screen and the watch.
+            val bytes = context.contentResolver.openInputStream(uri)?.use { it.readBytes() } ?: throw IOException("Unreadable image")
+            return@Callable sampled(bytes) ?: throw IOException("Unreadable image")
         }
         val url = container.resolve(uri) ?: throw IOException("No server configured")
         val config = container.config()
         (config?.let(container::http) ?: app.mymusic.subsonic.SubsonicClient.defaultHttp).newCall(Request.Builder().url(url).build()).execute().use { r ->
             if (!r.isSuccessful) throw IOException("HTTP ${r.code}")
-            val bytes = r.body.bytes()
-            BitmapFactory.decodeByteArray(bytes, 0, bytes.size) ?: throw IOException("Unreadable image")
+            sampled(r.body.bytes()) ?: throw IOException("Unreadable image")
         }
     })
+
+    private fun sampled(bytes: ByteArray, maxPx: Int = 640): Bitmap? {
+        val b = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+        BitmapFactory.decodeByteArray(bytes, 0, bytes.size, b)
+        if (b.outWidth <= 0) return null
+        var sample = 1
+        while (maxOf(b.outWidth, b.outHeight) / (sample * 2) >= maxPx) sample *= 2
+        return BitmapFactory.decodeByteArray(bytes, 0, bytes.size, BitmapFactory.Options().apply { inSampleSize = sample })
+    }
 }

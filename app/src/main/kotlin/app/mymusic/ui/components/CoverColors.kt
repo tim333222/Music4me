@@ -1,15 +1,8 @@
 package app.mymusic.ui.components
 
 import android.content.Context
-import android.graphics.Bitmap
 import androidx.compose.ui.graphics.Color
-import app.mymusic.AppContainer
 import app.mymusic.MyMusicApp
-import coil3.SingletonImageLoader
-import coil3.request.ImageRequest
-import coil3.request.SuccessResult
-import coil3.request.allowHardware
-import coil3.toBitmap
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import kotlin.math.abs
@@ -18,14 +11,12 @@ import kotlin.math.abs
 object CoverColors {
     suspend fun accent(context: Context, coverArt: String): Color? = withContext(Dispatchers.IO) {
         val container = (context.applicationContext as MyMusicApp).container
-        val url = container.resolve(AppContainer.coverUri(coverArt, 128)) ?: return@withContext null
-        val key = "hub2-cover-$coverArt-128"
-        val request = ImageRequest.Builder(context).data(url).memoryCacheKey(key).diskCacheKey(key).allowHardware(false).build()
-        val result = SingletonImageLoader.get(context).execute(request) as? SuccessResult ?: return@withContext null
-        vivid(result.image.toBitmap())
+        val file = container.covers.get(coverArt) ?: return@withContext null
+        val bmp = app.mymusic.playback.CoverStore.decodeForSystem(file, 96) ?: return@withContext null
+        vivid(bmp).also { bmp.recycle() }
     }
 
-    private fun vivid(b: Bitmap): Color {
+    private fun vivid(b: android.graphics.Bitmap): Color {
         val hsv = FloatArray(3)
         var r = 0.0; var g = 0.0; var bl = 0.0; var w = 0.0
         var ar = 0.0; var ag = 0.0; var ab = 0.0; var n = 0

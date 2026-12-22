@@ -161,7 +161,7 @@ class SettingsViewModel(private val app: Application) : AndroidViewModel(app) {
         try { container.hubSync.syncNow() } catch (e: Exception) { "Sync fehlgeschlagen: ${e.message ?: e.javaClass.simpleName}" }
     }
 
-    fun importFiles(uris: List<android.net.Uri>) = work("Songs werden auf dein NAS geladen …") { container.hubSync.importFiles(uris) }
+    fun importFiles(uris: List<android.net.Uri>) = work("Songs werden hinzugefügt …") { container.hubSync.importFiles(uris) }
     fun importFolder(tree: android.net.Uri) = work("Ordner wird durchsucht und auf dein NAS geladen …") {
         val files = withContext(Dispatchers.IO) { container.hubSync.audioIn(tree) }
         if (files.isEmpty()) "In diesem Ordner sind keine Musikdateien." else container.hubSync.importFiles(files)

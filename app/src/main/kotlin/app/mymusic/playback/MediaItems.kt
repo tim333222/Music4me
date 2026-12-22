@@ -22,7 +22,7 @@ object MediaItems {
             .setIsBrowsable(false)
             .setMediaType(MediaMetadata.MEDIA_TYPE_MUSIC)
             .setExtras(Bundle().apply { t.durationSec?.let { putLong(EXTRA_DURATION_MS, it * 1000L) } })
-        meta.setArtworkUri(AppContainer.coverContentUri(t.coverArt ?: "t-${t.id}")) // "t-…": the provider finds the best cover for the song
+        meta.setArtworkUri(AppContainer.coverContentUri("t-${t.id}")) // the provider finds the best cover for the song (album cover, your choice)
         return MediaItem.Builder()
             .setMediaId(t.id)
             .setUri(AppContainer.trackUri(t.id))

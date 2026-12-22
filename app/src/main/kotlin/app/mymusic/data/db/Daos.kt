@@ -59,9 +59,14 @@ interface LibraryDao {
     @Query("SELECT COUNT(*) FROM track WHERE missing = 0")
     fun trackCount(): Flow<Int>
 
+    /** The album's cover first (the same picture everywhere, already stored for the album grid), then the song's own. */
     @Query("""SELECT COALESCE((SELECT c.coverUrl FROM album_check c WHERE c.albumId = t.albumId AND c.useMbCover = 1 AND c.coverUrl IS NOT NULL),
-              t.coverArt, a.coverArt) FROM track t LEFT JOIN album a ON a.id = t.albumId WHERE t.id = :id""")
+              a.coverArt, t.coverArt) FROM track t LEFT JOIN album a ON a.id = t.albumId WHERE t.id = :id""")
     suspend fun coverArtFor(id: String): String?
+
+    /** Every album cover in the library (for storing them on the phone in advance). */
+    @Query("SELECT DISTINCT coverArt FROM album WHERE coverArt IS NOT NULL AND missing = 0")
+    suspend fun allCoverIds(): List<String>
 
     /** "Lieblingssongs": everything you hearted. */
     @Query("SELECT * FROM track WHERE starred = 1 AND missing = 0 ORDER BY artistCredit COLLATE NOCASE, albumTitle COLLATE NOCASE, trackNumber")
@@ -426,6 +431,9 @@ interface AlbumCheckDao {
 
     @Query("UPDATE album_check SET useMbCover = 1 WHERE coverUrl IS NOT NULL AND albumId IN (:ids)")
     suspend fun useMbCoverFor(ids: List<String>)
+
+    @Query("SELECT DISTINCT coverUrl FROM album_check WHERE useMbCover = 1 AND coverUrl IS NOT NULL")
+    suspend fun chosenCoverUrls(): List<String>
 
     @Query("SELECT * FROM album_check WHERE mbReleaseId IS NOT NULL AND coverUrl IS NULL")
     suspend fun matchedWithoutCover(): List<AlbumCheckEntity>

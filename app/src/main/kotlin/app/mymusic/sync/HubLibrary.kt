@@ -52,6 +52,8 @@ class HubLibrary(private val container: AppContainer) {
             )
         }
         if (rows.isNotEmpty()) lib.upsertTracks(rows)
+        // A changed song may bring a new cover (new file, new cover.jpg): the stored picture is fetched again.
+        if (known.isNotEmpty()) container.covers.invalidate(rows.filter { byPath.containsKey(it.path) }.mapNotNull { it.coverArt })
         if (removedHubIds.isNotEmpty()) {
             val gone = known.filter { t -> t.path?.let { idOf(it) in removedHubIds } == true }.map { it.id }
             if (gone.isNotEmpty()) lib.setMissing(gone)

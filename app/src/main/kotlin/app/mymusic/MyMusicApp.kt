@@ -53,6 +53,10 @@ class AppContainer(private val context: Context) {
     val lyrics: app.mymusic.lyrics.LyricsRepository by lazy { app.mymusic.lyrics.LyricsRepository(context, this) }
     val backup: app.mymusic.backup.BackupManager by lazy { app.mymusic.backup.BackupManager(context, this) }
     val sleep = app.mymusic.playback.SleepTimer(appScope)
+    /** Songs added on the go: in the library at once, sent to the NAS when it's reachable. */
+    val inbox: app.mymusic.sources.MusicInbox by lazy { app.mymusic.sources.MusicInbox(context, this) }
+    /** Every cover, stored once on the phone (works offline, same picture in every size). */
+    val covers: app.mymusic.playback.CoverStore by lazy { app.mymusic.playback.CoverStore(context, this) }
 
     /** The DJ mix shown last: its theme and songs (so "passt / passt nicht" is learned for the right theme). */
     val lastMix = kotlinx.coroutines.flow.MutableStateFlow<Pair<String?, Set<String>>?>(null)
@@ -162,6 +166,8 @@ class AppContainer(private val context: Context) {
 
     fun resolve(uri: Uri): String? {
         if (uri.scheme != SCHEME) return uri.toString()
+        // A song added on the go and not on the NAS yet: played from the phone itself.
+        if (uri.host == "track") uri.lastPathSegment?.let { inbox.fileFor(it) }?.let { return Uri.fromFile(it).toString() }
         hub?.let { h ->
             val id = uri.lastPathSegment ?: return null
             val k = Uri.encode(h.key)
