@@ -534,7 +534,7 @@ private fun Header(text: String, open: Boolean? = null, about: String = "", onCl
 }
 
 @Composable
-private fun Action(title: String, subtitle: String?, color: Color = Color.Unspecified, onClick: () -> Unit) {
+internal fun Action(title: String, subtitle: String?, color: Color = Color.Unspecified, onClick: () -> Unit) {
     Column(Modifier.fillMaxWidth().clickable(onClick = onClick)) {
         Row(Modifier.fillMaxWidth().padding(start = 20.dp, end = 12.dp, top = 13.dp, bottom = 13.dp), verticalAlignment = Alignment.CenterVertically) {
             Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
@@ -548,10 +548,10 @@ private fun Action(title: String, subtitle: String?, color: Color = Color.Unspec
 }
 
 @Composable
-private fun Danger(title: String, subtitle: String?, onClick: () -> Unit) = Action(title, subtitle, MaterialTheme.colorScheme.error, onClick)
+internal fun Danger(title: String, subtitle: String?, onClick: () -> Unit) = Action(title, subtitle, MaterialTheme.colorScheme.error, onClick)
 
 @Composable
-private fun Info(title: String, text: String) {
+internal fun Info(title: String, text: String) {
     Column(Modifier.fillMaxWidth()) {
         Column(Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 12.dp)) {
             Text(title, style = MaterialTheme.typography.bodyLarge)
@@ -562,7 +562,7 @@ private fun Info(title: String, text: String) {
 }
 
 @Composable
-private fun Toggle(title: String, subtitle: String?, checked: Boolean, onChange: (Boolean) -> Unit) {
+internal fun Toggle(title: String, subtitle: String?, checked: Boolean, onChange: (Boolean) -> Unit) {
     Column(Modifier.fillMaxWidth()) {
         Row(Modifier.fillMaxWidth().clickable { onChange(!checked) }.padding(start = 20.dp, end = 16.dp, top = 10.dp, bottom = 10.dp), verticalAlignment = Alignment.CenterVertically) {
             Column(Modifier.weight(1f)) {
@@ -627,7 +627,7 @@ internal class SectionScope {
 private val LocalLastRow = androidx.compose.runtime.staticCompositionLocalOf { false }
 
 @Composable
-private fun SettingsGroup(g: SectionScope.Group) {
+internal fun SettingsGroup(g: SectionScope.Group) {
     Column {
         g.title?.let {
             Text(it.uppercase(), style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant,

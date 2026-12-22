@@ -121,6 +121,8 @@ class PlayerViewModel(app: Application) : AndroidViewModel(app) {
         }
     }
     val state: StateFlow<NowPlaying> = _state.asStateFlow()
+    /** Screenshot tests: shows a given state without a player behind it. */
+    @androidx.annotation.VisibleForTesting internal fun preview(s: NowPlaying) { _state.value = s }
     private var controller: MediaController? = null
 
     private val listener = object : Player.Listener {
