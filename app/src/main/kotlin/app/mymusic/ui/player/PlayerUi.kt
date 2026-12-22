@@ -255,7 +255,7 @@ private fun NowPlayingBody(vm: PlayerViewModel, onClose: () -> Unit, onEditInfo:
                                 horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.SpaceEvenly,
                             ) {
                                 Artwork(s, Modifier.size(stackedCover), vm, onClose, onLyrics = { panel = Panel.LYRICS })
-                                Column { TitleRow(s, vm, menu); Progress(s, vm); Controls(s, vm) }
+                                Column { TitleRow(s, vm, menu); Progress(s, vm); Controls(s, vm); if (avail > 640.dp) VolumeBar() }
                             } else Column(Modifier.fillMaxSize().padding(horizontal = 20.dp), verticalArrangement = Arrangement.SpaceEvenly) {
                                 // Compact/square screens (Titan 2 Elite): cover beside the title, everything visible without scrolling.
                                 Row(verticalAlignment = Alignment.CenterVertically) {
@@ -479,6 +479,34 @@ private fun Controls(s: NowPlaying, vm: PlayerViewModel, compact: Boolean = fals
             Icon(AppIcons.Next, null, Modifier.size(side))
         }
         if (isEpisode) PressGlyph({ vm.skipBy(30_000) }, "30 Sekunden vor", big * 0.8f) { Icon(AppIcons.Forward, null, Modifier.size(side * 0.8f)) }
+    }
+}
+
+/** The phone's media volume, like the slider under the controls in Apple Music (tall screens only). */
+@Composable
+private fun VolumeBar() {
+    val context = LocalContext.current
+    val audio = remember { context.getSystemService(android.media.AudioManager::class.java) }
+    val max = remember { audio.getStreamMaxVolume(android.media.AudioManager.STREAM_MUSIC).coerceAtLeast(1) }
+    var level by remember { mutableStateOf(audio.getStreamVolume(android.media.AudioManager.STREAM_MUSIC).toFloat() / max) }
+    var dragging by remember { mutableStateOf(false) }
+    // The hardware buttons change it too: follow them.
+    LaunchedEffect(Unit) { while (true) { if (!dragging) level = audio.getStreamVolume(android.media.AudioManager.STREAM_MUSIC).toFloat() / max; delay(700) } }
+    Row(Modifier.fillMaxWidth().padding(top = 10.dp), verticalAlignment = Alignment.CenterVertically) {
+        Icon(AppIcons.Speaker, "Leiser", Modifier.size(16.dp), tint = White.copy(alpha = 0.6f))
+        Box(Modifier.weight(1f).padding(horizontal = 10.dp).height(24.dp).pointerInput(Unit) {
+            fun set(x: Float) {
+                level = (x / size.width).coerceIn(0f, 1f)
+                audio.setStreamVolume(android.media.AudioManager.STREAM_MUSIC, (level * max).roundToInt(), 0)
+            }
+            detectHorizontalDragGestures(onDragStart = { dragging = true; set(it.x) }, onDragEnd = { dragging = false }, onDragCancel = { dragging = false }) { c, _ -> c.consume(); set(c.position.x) }
+        }, contentAlignment = Alignment.CenterStart) {
+            val h by androidx.compose.animation.core.animateDpAsState(if (dragging) 10.dp else 5.dp, label = "vol")
+            Box(Modifier.fillMaxWidth().height(h).clip(CircleShape).background(White.copy(alpha = 0.22f))) {
+                Box(Modifier.fillMaxWidth(level).height(h).background(White.copy(alpha = 0.85f)))
+            }
+        }
+        Icon(AppIcons.Speaker, "Lauter", Modifier.size(22.dp), tint = White.copy(alpha = 0.6f))
     }
 }
 

@@ -69,6 +69,8 @@ private val coverPalette = listOf(
     androidx.compose.ui.graphics.Color(0xFF27856A) to androidx.compose.ui.graphics.Color(0xFF5B3CC4),
 )
 
+private val smallWords = setOf("in", "the", "of", "a", "an", "and", "to", "on", "der", "die", "das", "und", "im", "am", "von", "de", "la", "le", "les", "el", "y", "of")
+
 /** A colourful cover with the initials of the album — always the same for the same name. */
 @Composable
 fun GeneratedCover(title: String?) {
@@ -76,7 +78,10 @@ fun GeneratedCover(title: String?) {
     androidx.compose.foundation.layout.BoxWithConstraints(
         Modifier.fillMaxSize().background(Brush.linearGradient(listOf(from, to))), contentAlignment = Alignment.Center,
     ) {
-        val initials = title?.split(Regex("[^\\p{L}\\p{N}]+"))?.filter { it.isNotBlank() }?.take(2)?.joinToString("") { it.take(1).uppercase() }
+        // "Back in Black" → "BB": small words don't count when there are others.
+        val words = title?.split(Regex("[^\\p{L}\\p{N}]+"))?.filter { it.isNotBlank() }.orEmpty()
+        val strong = words.filter { it.lowercase() !in smallWords }.ifEmpty { words }
+        val initials = listOfNotNull(strong.firstOrNull(), strong.drop(1).lastOrNull()).joinToString("") { it.take(1).uppercase() }
         if (initials.isNullOrEmpty()) Icon(AppIcons.Note, null, tint = androidx.compose.ui.graphics.Color.White, modifier = Modifier.size(maxWidth * 0.4f))
         else androidx.compose.material3.Text(initials, color = androidx.compose.ui.graphics.Color.White, fontWeight = androidx.compose.ui.text.font.FontWeight.ExtraBold,
             fontSize = with(androidx.compose.ui.platform.LocalDensity.current) { (maxWidth * 0.36f).toSp() })
