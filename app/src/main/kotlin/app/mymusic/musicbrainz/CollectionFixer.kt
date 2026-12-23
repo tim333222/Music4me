@@ -67,7 +67,7 @@ class CollectionFixer(private val container: AppContainer) {
                 for ((c, conf) in scored) {
                     val details = try { if (source == "dz") fast.deezerAlbum(c.id) else fast.itunesAlbum(c.id) } catch (e: Exception) { null } ?: continue
                     val checked = check(details, conf)
-                    if (best == null || checked.combined > best!!.combined) best = checked
+                    if (best == null || checked.combined > best.combined) best = checked
                     if (good(checked)) break
                 }
                 if (good(best)) break
@@ -79,7 +79,7 @@ class CollectionFixer(private val container: AppContainer) {
                 val byCode = (try { call { api.searchReleases("barcode:$upc") } } catch (e: Exception) { null }) as? List<app.mymusic.core.meta.ReleaseCandidate>
                 for (c in byCode.orEmpty().take(2)) {
                     val details = (try { call { api.releaseDetails(c.id) } } catch (e: Exception) { null }) as? app.mymusic.core.meta.ReleaseDetails ?: continue
-                    val checked = check(details.copy(coverUrl = best!!.details.coverUrl), 0.95)
+                    val checked = check(details.copy(coverUrl = best.details.coverUrl), 0.95)
                     if (good(checked)) return@withContext checked
                 }
                 return@withContext best
@@ -106,7 +106,7 @@ class CollectionFixer(private val container: AppContainer) {
         for ((id, conf) in candidates.entries.sortedByDescending { it.value }.take(if (onlyRelease != null) 1 else 3)) {
             val details = (try { call { api.releaseDetails(id) } } catch (e: MusicBrainz.Rejected) { null }) as? app.mymusic.core.meta.ReleaseDetails ?: continue
             val checked = check(details, conf)
-            if (best == null || checked.combined > best!!.combined) best = checked
+            if (best == null || checked.combined > best.combined) best = checked
             if (good(checked)) break
         }
         best?.takeIf { it.combined >= 0.55 && it.result.pairs.isNotEmpty() }
