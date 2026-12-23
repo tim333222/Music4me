@@ -2,6 +2,7 @@
 
 package app.mymusic.ui.library
 
+import app.mymusic.musicbrainz.FastSources
 import app.mymusic.sync.HubSyncWorker
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.Dispatchers
@@ -95,7 +96,7 @@ class LibraryViewModel(private val app: Application) : AndroidViewModel(app) {
             add("recording:${q(title)}")
         }
         // Deezer (fast) and MusicBrainz side by side; if MusicBrainz is overloaded, Deezer's answers are enough.
-        val fast = app.mymusic.musicbrainz.FastSources(SubsonicClient.defaultHttp)
+        val fast = FastSources(SubsonicClient.defaultHttp)
         val found = kotlinx.coroutines.coroutineScope {
             val dz = async { runCatching { fast.deezerTracks(title, artist.takeIf { it.isNotBlank() && !ReleaseMatcher.isPlaceholderArtist(it) }) }.getOrDefault(emptyList()) +
                 runCatching { if (artist.isNotBlank()) fast.deezerTracks("$title $artist", null) else emptyList() }.getOrDefault(emptyList()) }
