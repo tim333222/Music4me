@@ -340,8 +340,9 @@ class PlayerViewModel(app: Application) : AndroidViewModel(app) {
         val c = controller ?: return
         val id = c.currentMediaItem?.mediaId ?: return
         if (id.startsWith("ep:") || id.startsWith("ext:")) return
-        val theme = themeOf(id)
-        val themeName = if (theme != null) container.lastMixTitle.value ?: theme else null
+        // Ratings teach the DJ what fits a mix — they only exist inside DJ mixes.
+        val theme = themeOf(id) ?: return
+        val themeName = container.lastMixTitle.value ?: theme
         viewModelScope.launch {
             val at = System.currentTimeMillis()
             container.db.feedback().insert(app.mymusic.data.db.TrackFeedbackEntity(trackId = id, value = value, context = theme, atMs = at))
@@ -349,8 +350,7 @@ class PlayerViewModel(app: Application) : AndroidViewModel(app) {
             container.brain.tasteChanged()
             rating.value = value
             ratingQuestion.value = null
-            message.value = if (value > 0) "Gemerkt 😊" + (themeName?.let { " – passt zu „$it“" } ?: "")
-                else "Gemerkt – " + (themeName?.let { "kommt bei „$it“ nicht mehr" } ?: "kommt seltener")
+            message.value = if (value > 0) "Gemerkt 😊 – passt zu „$themeName“" else "Gemerkt – kommt bei „$themeName“ nicht mehr"
             if (value < 0) c.seekToNext()
         }
     }

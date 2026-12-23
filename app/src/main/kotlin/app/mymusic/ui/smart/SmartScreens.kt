@@ -50,6 +50,9 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.material3.Switch
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.ui.graphics.RectangleShape
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.Brush
@@ -233,9 +236,12 @@ fun MixScreen(smart: SmartViewModel, onBack: () -> Unit, onPlay: Play) {
     val m by smart.mix.collectAsStateWithLifecycle()
     val busy by smart.busy.collectAsStateWithLifecycle()
     val failure by smart.djMessage.collectAsStateWithLifecycle()
+    val endless by smart.endlessDj.collectAsStateWithLifecycle()
     val showReasons = app.mymusic.ui.theme.LocalAppPrefs.current.showReasons
     val saveMessage by smart.saveMessage.collectAsStateWithLifecycle()
     var saving by remember { mutableStateOf(false) }
+    var why by remember { mutableStateOf(false) }
+    var wish by remember { mutableStateOf("") }
     val mix = m
 
     if (saving && mix != null) {
@@ -249,59 +255,114 @@ fun MixScreen(smart: SmartViewModel, onBack: () -> Unit, onPlay: Play) {
         )
     }
 
-    LazyColumn(Modifier.fillMaxSize()) {
-        item {
-            Box(
-                Modifier.fillMaxWidth().background(
-                    Brush.verticalGradient(listOf(MaterialTheme.colorScheme.primaryContainer, MaterialTheme.colorScheme.background))
-                ).statusBarsPadding().padding(bottom = 8.dp)
-            ) {
-                Column {
-                    IconButton(onClick = onBack, modifier = Modifier.padding(4.dp)) { Icon(AppIcons.Back, "Zurück") }
-                    Row(Modifier.padding(horizontal = 16.dp), verticalAlignment = Alignment.CenterVertically) {
-                        Icon(AppIcons.Spark, null, tint = MaterialTheme.colorScheme.primary)
-                        Spacer(Modifier.width(8.dp))
-                        Text(mix?.playlist?.spec?.title ?: "Mix", style = MaterialTheme.typography.headlineMedium, maxLines = 2, overflow = TextOverflow.Ellipsis)
-                    }
-                    mix?.let {
-                        val min = it.playlist.totalDurationSec / 60
-                        Text("${it.tracks.size} Titel · ${if (min >= 60) "${min / 60} h ${min % 60} min" else "$min min"}",
-                            style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(horizontal = 16.dp))
-                    }
-                }
-            }
+    LazyColumn(Modifier.fillMaxSize().statusBarsPadding()) {
+        item { app.mymusic.ui.design.BackBar("DJ", onBack) }
+        if (mix == null) {
+            item { Text(if (busy) "Der DJ mischt …" else "Kein Mix geladen.", modifier = Modifier.padding(20.dp)) }
+            return@LazyColumn
         }
-        if (busy) item { LinearProgressIndicator(Modifier.fillMaxWidth().padding(horizontal = 16.dp)) }
-        failure?.let { msg -> item { Text(msg, color = MaterialTheme.colorScheme.secondary, modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp)) } }
-        if (mix == null) { item { Text("Kein Mix geladen.", modifier = Modifier.padding(16.dp)) }; return@LazyColumn }
-        item {
-            Column(Modifier.padding(horizontal = 16.dp, vertical = 4.dp), verticalArrangement = Arrangement.spacedBy(3.dp)) {
-                (mix.understood + mix.playlist.explanation).distinct().forEach {
-                    Text("• $it", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                }
-                mix.playlist.warnings.forEach { Text("⚠ $it", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.secondary) }
-            }
-        }
+        item { MixHeader(mix) }
+        if (busy) item { LinearProgressIndicator(Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 4.dp)) }
+        failure?.let { msg -> item { Text(msg, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodyMedium, modifier = Modifier.padding(horizontal = 20.dp, vertical = 4.dp)) } }
         if (mix.tracks.isNotEmpty()) item {
-            Row(Modifier.padding(horizontal = 16.dp, vertical = 8.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                Button(onClick = { onPlay(mix.tracks, 0, false) }) { Icon(AppIcons.Play, null, Modifier.size(18.dp)); Spacer(Modifier.width(6.dp)); Text("Abspielen") }
-                FilledTonalButton(onClick = { onPlay(mix.tracks, 0, true) }) { Icon(AppIcons.Shuffle, null, Modifier.size(18.dp)); Spacer(Modifier.width(6.dp)); Text("Zufall") }
+            app.mymusic.ui.design.PlayButtons(onPlay = { onPlay(mix.tracks, 0, false) }, onShuffle = { onPlay(mix.tracks, 0, true) })
+        }
+        item {
+            // Endless: the DJ keeps adding fitting songs when the mix is nearly over.
+            Row(Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 2.dp), verticalAlignment = Alignment.CenterVertically) {
+                Icon(AppIcons.Repeat, null, Modifier.size(18.dp), tint = MaterialTheme.colorScheme.primary)
+                Column(Modifier.weight(1f).padding(start = 10.dp)) {
+                    Text("Endlos-DJ", style = MaterialTheme.typography.bodyLarge)
+                    Text("Wenn der Mix zu Ende geht, kommen passende neue Songs dazu", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                }
+                Switch(checked = endless, onCheckedChange = smart::setEndlessDj)
+            }
+        }
+        item { app.mymusic.ui.design.SectionHeader("Nachsteuern") }
+        item {
+            LazyRow(contentPadding = PaddingValues(horizontal = 20.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                item { RefineChip("Ruhiger", enabled = !busy, onClick = smart::calmer) }
+                item { RefineChip("Mehr Energie", enabled = !busy, onClick = smart::livelier) }
+                item { RefineChip("Bekannter", enabled = !busy, onClick = smart::moreFamiliar) }
+                item { RefineChip("Mehr Neues", enabled = !busy, onClick = smart::moreDiscovery) }
+                item { RefineChip("Ganz andere Songs", enabled = !busy, onClick = smart::freshSongs) }
+                item { RefineChip("Neu mischen", enabled = !busy, onClick = smart::regenerate) }
             }
         }
         item {
-            LazyRow(contentPadding = PaddingValues(horizontal = 16.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                item { AssistChip(onClick = smart::regenerate, label = { Text("Neu würfeln") }, leadingIcon = { Icon(AppIcons.Refresh, null, Modifier.size(18.dp)) }) }
-                item { AssistChip(onClick = smart::moreVariety, label = { Text("Mehr Vielfalt") }, leadingIcon = { Icon(AppIcons.Shuffle, null, Modifier.size(18.dp)) }) }
-                item { AssistChip(onClick = smart::moreFamiliar, label = { Text("Vertrauter") }) }
-                item { AssistChip(onClick = smart::moreDiscovery, label = { Text("Mehr Entdeckungen") }) }
-                item { AssistChip(onClick = { saving = true }, label = { Text("Speichern") }, leadingIcon = { Icon(AppIcons.PlaylistAdd, null, Modifier.size(18.dp)) }) }
-            }
-            saveMessage?.let { Text(it, color = MaterialTheme.colorScheme.primary, style = MaterialTheme.typography.bodyMedium, modifier = Modifier.padding(horizontal = 16.dp, vertical = 6.dp)) }
+            // In your own words: "ohne Rap", "eher 90er", "nur deutsch" — added to the request.
+            OutlinedTextField(
+                value = wish, onValueChange = { wish = it }, singleLine = true, enabled = !busy,
+                placeholder = { Text("Sag dem DJ, was anders sein soll …") },
+                shape = RoundedCornerShape(24.dp),
+                modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp),
+                keyboardOptions = androidx.compose.foundation.text.KeyboardOptions(imeAction = androidx.compose.ui.text.input.ImeAction.Send),
+                keyboardActions = androidx.compose.foundation.text.KeyboardActions(onSend = { if (wish.isNotBlank()) { smart.refine(wish.trim(), null) {}; wish = "" } }),
+                trailingIcon = { if (wish.isNotBlank()) IconButton(onClick = { smart.refine(wish.trim(), null) {}; wish = "" }) { Icon(AppIcons.Spark, "Anpassen", tint = MaterialTheme.colorScheme.primary) } },
+            )
         }
+        item {
+            Row(Modifier.padding(horizontal = 12.dp), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                TextButton(onClick = { saving = true }) { Icon(AppIcons.PlaylistAdd, null, Modifier.size(18.dp)); Spacer(Modifier.width(6.dp)); Text("Als Playlist speichern") }
+                val lines = (mix.understood + mix.playlist.explanation).distinct()
+                if (lines.isNotEmpty() || mix.playlist.warnings.isNotEmpty()) TextButton(onClick = { why = !why }) { Text(if (why) "Weniger" else "Warum diese Songs?") }
+            }
+            saveMessage?.let { Text(it, color = MaterialTheme.colorScheme.primary, style = MaterialTheme.typography.bodyMedium, modifier = Modifier.padding(horizontal = 20.dp, vertical = 2.dp)) }
+        }
+        if (why) item {
+            app.mymusic.ui.design.InsetGroup {
+                Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                    (mix.understood + mix.playlist.explanation).distinct().forEach {
+                        Text("• $it", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    }
+                    mix.playlist.warnings.forEach { Text("⚠ $it", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.error) }
+                }
+            }
+        }
+        item { app.mymusic.ui.design.SectionHeader("Songs") }
         itemsIndexed(mix.tracks, key = { i, t -> "$i-${t.id}" }) { i, t ->
             SmartTrackRow(t, reason = if (showReasons) mix.playlist.trackReasons[t.id]?.take(2)?.joinToString(" · ") else null) { onPlay(mix.tracks, i, false) }
         }
         item { Spacer(Modifier.height(24.dp)) }
+    }
+}
+
+/** The mix's "cover": four of its albums as a mosaic, with the DJ spark — like a playlist in Apple Music. */
+@Composable
+internal fun MixHeader(mix: MixUi) {
+    val covers = mix.tracks.map { app.mymusic.ui.components.albumCover(it.albumId, it.coverArt) to (it.albumTitle ?: it.title) }.distinctBy { it.first ?: it.second }.take(4)
+    val short = app.mymusic.ui.design.Ds.isShort()
+    val size = if (short) 116.dp else 200.dp
+    val min = mix.playlist.totalDurationSec / 60
+    val meta = "DJ-Mix · ${mix.tracks.size} Titel · ${if (min >= 60) "${min / 60} h ${min % 60} min" else "$min min"}"
+    val mosaic: @Composable () -> Unit = {
+        Box(Modifier.size(size).clip(RoundedCornerShape(12.dp))) {
+            if (covers.size >= 4) Column {
+                Row { Cover(covers[0].first, Modifier.size(size / 2), size = 300, shape = RectangleShape, title = covers[0].second); Cover(covers[1].first, Modifier.size(size / 2), size = 300, shape = RectangleShape, title = covers[1].second) }
+                Row { Cover(covers[2].first, Modifier.size(size / 2), size = 300, shape = RectangleShape, title = covers[2].second); Cover(covers[3].first, Modifier.size(size / 2), size = 300, shape = RectangleShape, title = covers[3].second) }
+            } else Cover(covers.firstOrNull()?.first, Modifier.fillMaxSize(), size = 300, shape = RectangleShape, title = mix.playlist.spec.title)
+            Box(Modifier.fillMaxSize().background(Brush.verticalGradient(listOf(Color.Transparent, Color.Black.copy(alpha = 0.55f)))))
+            Icon(AppIcons.Spark, null, Modifier.align(Alignment.BottomStart).padding(10.dp).size(22.dp), tint = Color.White)
+        }
+    }
+    if (short) Row(Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+        mosaic()
+        Column(Modifier.weight(1f).padding(start = 16.dp)) {
+            Text(mix.playlist.spec.title, style = MaterialTheme.typography.titleLarge, maxLines = 3, overflow = TextOverflow.Ellipsis)
+            Text(meta, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        }
+    } else Column(Modifier.fillMaxWidth().padding(vertical = 8.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+        mosaic()
+        Text(mix.playlist.spec.title, style = MaterialTheme.typography.titleLarge, maxLines = 2, overflow = TextOverflow.Ellipsis, textAlign = TextAlign.Center,
+            modifier = Modifier.padding(top = 14.dp, start = 24.dp, end = 24.dp))
+        Text(meta, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+    }
+}
+
+@Composable
+private fun RefineChip(label: String, enabled: Boolean, onClick: () -> Unit) {
+    Surface(onClick = onClick, enabled = enabled, shape = CircleShape, color = MaterialTheme.colorScheme.surfaceContainerHigh) {
+        Text(label, style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.primary, modifier = Modifier.padding(horizontal = 14.dp, vertical = 9.dp))
     }
 }
 

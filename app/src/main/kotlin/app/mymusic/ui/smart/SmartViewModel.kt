@@ -26,6 +26,7 @@ import kotlinx.coroutines.flow.debounce
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.withContext
 
 data class MixUi(
@@ -130,6 +131,7 @@ class SmartViewModel(app: Application) : AndroidViewModel(app) {
             mix.collect { m ->
                 if (m != null) {
                     container.lastMix.value = PlaylistEngine.contextKey(m.playlist.spec) to m.playlist.trackIds.toSet()
+                    container.lastMixSpec.value = m.playlist.spec
                     container.lastMixTitle.value = (m.playlist.spec.context ?: m.playlist.spec.title).replace(Regex("^\\d+\\s*Min\\.?\\s*·\\s*"), "")
                 }
             }
@@ -190,6 +192,16 @@ class SmartViewModel(app: Application) : AndroidViewModel(app) {
     fun moreVariety() = adjust(SpecAdjustments::moreVariety)
     fun moreFamiliar() = adjust(SpecAdjustments::moreFamiliar)
     fun moreDiscovery() = adjust(SpecAdjustments::moreDiscovery)
+    fun calmer() = adjust(SpecAdjustments::calmer)
+    fun livelier() = adjust(SpecAdjustments::livelier)
+    fun freshSongs() { val shown = mix.value?.playlist?.trackIds ?: return; adjust { SpecAdjustments.freshSongs(it, shown) } }
+
+    /** The words of the last DJ request, so "ohne Rap" or "eher 90er" can be added to it. */
+    var lastPrompt: String? = null
+        private set
+
+    val endlessDj: StateFlow<Boolean> = container.settings.prefs.map { it.endlessDj }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), true)
+    fun setEndlessDj(on: Boolean) = viewModelScope.launch { container.settings.updatePrefs { it.copy(endlessDj = on) } }
 
     private fun generate(then: () -> Unit, understood: List<String> = emptyList(), specOf: (SmartMixes) -> PlaylistSpec) = viewModelScope.launch {
         busy.value = true
@@ -206,7 +218,14 @@ class SmartViewModel(app: Application) : AndroidViewModel(app) {
 
     // ---------------------------------------------------------------- DJ
 
+    /** "Sag dem DJ, was anders sein soll": the wish is added to the last request and the mix is made again. */
+    fun refine(wish: String, currentTrackId: String?, openMix: () -> Unit) {
+        val base = lastPrompt ?: mix.value?.playlist?.spec?.title ?: return
+        ask("$base, $wish", currentTrackId, openMix, {}, {})
+    }
+
     fun ask(text: String, currentTrackId: String?, openMix: () -> Unit, openSearch: () -> Unit, openDiscover: () -> Unit) = viewModelScope.launch {
+        lastPrompt = text
         if (text.isBlank()) return@launch
         busy.value = true
         djMessage.value = null

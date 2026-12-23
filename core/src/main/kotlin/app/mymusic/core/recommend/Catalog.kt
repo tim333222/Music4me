@@ -328,14 +328,17 @@ class TasteProfile(
         .groupBy { it.trackId }.mapValues { (_, list) -> list.associate { it.context to it.value } }
     val feedbackCount: Int = feedback.size
 
-    /** +1 / -1 / 0 for a song in a theme: a rating for that theme counts first, then a general one. */
+    /**
+     * +1 / -1 / 0 for a song in a DJ theme. Ratings only ever count for the theme they were given in
+     * ("passt nicht zu Fokus" says nothing about the song in general) — outside DJ mixes they're not used.
+     */
     fun feedbackFor(trackId: String, context: String?): Int {
-        val m = feedbackByTrack[trackId] ?: return 0
-        return (context?.let { m[it] } ?: m[null] ?: 0).coerceIn(-1, 1)
+        if (context == null) return 0
+        return (feedbackByTrack[trackId]?.get(context) ?: 0).coerceIn(-1, 1)
     }
 
     /** Sum of your ratings for an artist's songs in a theme (e.g. Einaudi -2 in "fokus"). */
-    fun artistFeedbackIn(artistId: String, context: String?): Int = artistFeedback[artistId]?.let { (context?.let { c -> it[c] } ?: 0) + (it[null] ?: 0) } ?: 0
+    fun artistFeedbackIn(artistId: String, context: String?): Int = context?.let { c -> artistFeedback[artistId]?.get(c) } ?: 0
 
     private val artistFeedback: Map<String, Map<String?, Int>> by lazy {
         val out = HashMap<String, HashMap<String?, Int>>()

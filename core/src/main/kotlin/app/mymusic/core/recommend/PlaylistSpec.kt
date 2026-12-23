@@ -89,6 +89,12 @@ object SpecAdjustments {
     fun moreFamiliar(s: PlaylistSpec) = s.copy(familiarity = (s.familiarity + 0.25).coerceAtMost(1.0), randomSeed = s.randomSeed + 1)
     fun moreDiscovery(s: PlaylistSpec) = s.copy(familiarity = (s.familiarity - 0.25).coerceAtLeast(0.0), randomSeed = s.randomSeed + 1)
     fun regenerate(s: PlaylistSpec) = s.copy(randomSeed = s.randomSeed + 1)
+    /** "Ruhiger": lower ceiling, calm songs first. */
+    fun calmer(s: PlaylistSpec) = s.copy(energyPreference = EnergyPreference.LOW, maxEnergy = ((s.maxEnergy ?: 0.7) - 0.15).coerceAtLeast(0.25), randomSeed = s.randomSeed + 1)
+    /** "Mehr Energie": no ceiling, lively songs first. */
+    fun livelier(s: PlaylistSpec) = s.copy(energyPreference = EnergyPreference.HIGH, maxEnergy = null, randomSeed = s.randomSeed + 1)
+    /** "Ganz andere Songs": same idea, none of the songs you just saw. */
+    fun freshSongs(s: PlaylistSpec, shown: Collection<String>) = s.copy(excludeTrackIds = s.excludeTrackIds + shown, variety = (s.variety + 0.15).coerceAtMost(1.0), randomSeed = s.randomSeed + 1)
     fun boostArtist(s: PlaylistSpec, artistId: String, factor: Double) = s.copy(artistBoosts = s.artistBoosts + (artistId to (s.artistBoosts[artistId] ?: 1.0) * factor))
     fun boostGenre(s: PlaylistSpec, genre: String, factor: Double) = s.copy(genreBoosts = s.genreBoosts + (genre to (s.genreBoosts[genre] ?: 1.0) * factor))
     fun excludeArtist(s: PlaylistSpec, artistId: String) = s.copy(excludeArtistIds = s.excludeArtistIds + artistId)

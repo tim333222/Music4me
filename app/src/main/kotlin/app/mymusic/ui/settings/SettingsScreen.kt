@@ -235,7 +235,7 @@ fun SettingsScreen(onBack: () -> Unit, onEditServer: () -> Unit, onOpen: (String
         LazyColumn(Modifier.fillMaxSize().widthIn(max = 720.dp)) {
             item(key = "title-${openSection ?: "root"}") { app.mymusic.ui.design.LargeTitle(openSection ?: "Einstellungen") }
             // ------------------------------------------------ server (only without a hub: the old Navidrome login)
-            val showServer = hub == null && openSection == "Heim-Sync & NAS"
+            val showServer = hub == null && openSection == "NAS & Sync"
             if (showServer) item { Header("Server") }
             if (showServer) item {
                 Info("Verbunden mit", config?.let { "${it.baseUrl} · ${it.username}" + (if (it.insecureHttp) " · unverschlüsselt (HTTP)" else "") + (if (it.trustedFingerprint != null) " · eigenes Zertifikat" else "") } ?: "–")
@@ -274,7 +274,7 @@ fun SettingsScreen(onBack: () -> Unit, onEditServer: () -> Unit, onOpen: (String
             }
             if (openSection == null) item { SettingsOverview { openSection = it } }
             // ------------------------------------------------ home sync
-            section("Heim-Sync & NAS", "Dein NAS ist der Mittelpunkt: Von hier kommen Musik und Daten für alle Geräte.") {
+            section("NAS & Sync", "Dein NAS ist der Mittelpunkt: Von hier kommen Musik und Daten für alle Geräte.") {
             group("Verbindung")
             item { Action("MyMusic Hub", hub?.url ?: "Nicht eingerichtet – tippen zum Verbinden") { hubDialog = true } }
             if (hub != null) {
@@ -299,7 +299,7 @@ fun SettingsScreen(onBack: () -> Unit, onEditServer: () -> Unit, onOpen: (String
             }
 
             // ------------------------------------------------ library
-            section("Bibliothek", "Deine Sammlung sauber halten und die Bibliothek neu aufbauen.") {
+            section("Sammlung", "Deine Sammlung sauber halten und die Bibliothek neu aufbauen.") {
             group("Sammlung")
             item { Action("Sammlung prüfen", "Song für Song mit MusicBrainz abgleichen: richtige Titel, Nummern, Jahre, Cover") { onOpen("check") } }
             item { Action("Künstler neu berechnen", "Erkennung und Sortierung lokal neu aufbauen (ohne Netz)", onClick = { vm.rebuildArtists() }) }
@@ -328,7 +328,7 @@ fun SettingsScreen(onBack: () -> Unit, onEditServer: () -> Unit, onOpen: (String
 
             // ------------------------------------------------ playback
             }
-            section("Wiedergabe", "Lückenlose Wiedergabe, Wiedergabe-Optionen") {
+            section("Wiedergabe", "Wie Musik bei dir läuft – und was der Player alles kann.") {
             if (hub == null) item {
                 Action("Streaming-Qualität im WLAN", qualityLabel(prefs.streamQualityWifi)) {
                     choice = ChoiceDialog("Streaming-Qualität im WLAN", prefs.streamQualityWifi, qualities, hint = transcodeHint) { v -> vm.update { it.copy(streamQualityWifi = v) } }
@@ -385,7 +385,11 @@ fun SettingsScreen(onBack: () -> Unit, onEditServer: () -> Unit, onOpen: (String
 
             // ------------------------------------------------ AI DJ
             }
-            section("KI-DJ", "KI auf dem Handy: herunterladen, testen, ein- und ausschalten") {
+            section("DJ & KI", "Der DJ mischt aus deiner Sammlung – auf Zuruf, nach Stimmung, endlos.") {
+            group("Mixe")
+            item { Toggle("Endlos-DJ", "Geht ein DJ-Mix zu Ende, kommen passende neue Songs dazu – wie Autoplay bei Apple Music", prefs.endlessDj) { v -> vm.update { it.copy(endlessDj = v) } } }
+            item { Info("😊 / 🙁 nur in DJ-Mixen", "Damit sagst du dem DJ, ob ein Song zu einem Mix passt. Er lernt daraus nur für diese Art Mix – sonst wird die Bewertung nirgends angezeigt oder verwendet.") }
+            group("KI auf dem Handy")
             item {
                 val st = modelState
                 Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
@@ -441,10 +445,10 @@ fun SettingsScreen(onBack: () -> Unit, onEditServer: () -> Unit, onOpen: (String
 
             // ------------------------------------------------ intelligence & privacy
             }
-            section("Lernen & Privatsphäre", "Was der DJ gelernt hat, Hörverlauf, Zwischenspeicher") {
+            section("Privatsphäre", "Was gespeichert wird und was der DJ gelernt hat. Alles bleibt bei dir.") {
             item { Info("Alles bleibt auf deinem Gerät", "Empfehlungen, DJ und Suche laufen offline. Einzige Ausnahme, abschaltbar: Songtext-Anfragen an LRCLIB (nur Künstler, Titel, Album, Länge). Keine Werbung, kein Tracking.") }
             item {
-                Info("Was der DJ von dir gelernt hat", "$feedbackCount Bewertungen (😊/🙁 im Player) · dazu dein Hörverlauf: was du wann hörst, komplett hörst oder überspringst. Alles bleibt auf dem Gerät.")
+                Info("Was der DJ von dir gelernt hat", "$feedbackCount Bewertungen (😊/🙁 in DJ-Mixen) · dazu dein Hörverlauf: was du wann hörst, komplett hörst oder überspringst. Alles bleibt auf dem Gerät.")
             }
             if (feedbackCount > 0) item {
                 Danger("Bewertungen zurücksetzen", "Der DJ vergisst deine 😊/🙁 und lernt neu") {
@@ -580,21 +584,19 @@ internal fun Toggle(title: String, subtitle: String?, checked: Boolean, onChange
 internal data class SettingsEntry(val name: String, val about: String, val icon: androidx.compose.ui.graphics.vector.ImageVector, val color: Color)
 
 /** The settings, grouped like on an iPhone — names and descriptions in plain words. */
-internal val SettingsGroups: List<List<SettingsEntry>> = listOf(
-    listOf(
-        SettingsEntry("Heim-Sync & NAS", "Verbindung, Musik hochladen und hinzufügen", AppIcons.Server, app.mymusic.ui.design.Ds.Blue),
-        SettingsEntry("Bibliothek", "Aktualisieren, Sammlung prüfen, Wochen-Playlists", AppIcons.Library, app.mymusic.ui.design.Ds.Pink),
-    ),
-    listOf(
-        SettingsEntry("Wiedergabe", "Lückenlos abspielen", AppIcons.Speaker, app.mymusic.ui.design.Ds.Orange),
+internal val SettingsGroups: List<Pair<String, List<SettingsEntry>>> = listOf(
+    "Deine Musik" to listOf(
+        SettingsEntry("NAS & Sync", "NAS verbinden, Musik hinzufügen, Cover", AppIcons.Server, app.mymusic.ui.design.Ds.Blue),
+        SettingsEntry("Sammlung", "Prüfen und aufräumen, Musikquellen", AppIcons.Library, app.mymusic.ui.design.Ds.Pink),
         SettingsEntry("Offline & Downloads", "Musik ohne Internet", AppIcons.DownloadDone, app.mymusic.ui.design.Ds.Green),
+    ),
+    "Hören" to listOf(
+        SettingsEntry("Wiedergabe", "Schlaftimer, Gesten, lückenlos", AppIcons.Speaker, app.mymusic.ui.design.Ds.Orange),
+        SettingsEntry("DJ & KI", "Endlos-DJ, KI auf dem Handy", AppIcons.Spark, app.mymusic.ui.design.Ds.Purple),
         SettingsEntry("Darstellung", "Hell oder dunkel, Songtexte", AppIcons.Palette, app.mymusic.ui.design.Ds.Indigo),
     ),
-    listOf(
-        SettingsEntry("KI-DJ", "Die KI auf deinem Handy", AppIcons.Spark, app.mymusic.ui.design.Ds.Purple),
-        SettingsEntry("Lernen & Privatsphäre", "Was der DJ von dir lernt", AppIcons.Lock, app.mymusic.ui.design.Ds.Gray),
-    ),
-    listOf(
+    "Daten" to listOf(
+        SettingsEntry("Privatsphäre", "Was gespeichert und gelernt wird", AppIcons.Lock, app.mymusic.ui.design.Ds.Gray),
         SettingsEntry("Datensicherung", "Sichern und wiederherstellen", AppIcons.Cloud, app.mymusic.ui.design.Ds.Teal),
         SettingsEntry("Über MyMusic", "Version, Updates, Lizenzen", AppIcons.Info, app.mymusic.ui.design.Ds.Gray),
         SettingsEntry("Zurücksetzen", "Alles auf diesem Gerät löschen", AppIcons.Warning, app.mymusic.ui.design.Ds.Red),
@@ -604,7 +606,9 @@ internal val SettingsGroups: List<List<SettingsEntry>> = listOf(
 @Composable
 internal fun SettingsOverview(onOpen: (String) -> Unit) {
     Column(Modifier.padding(bottom = 24.dp)) {
-        SettingsGroups.forEach { group ->
+        SettingsGroups.forEach { (title, group) ->
+            Text(title.uppercase(), style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.padding(start = 32.dp, end = 32.dp, top = 16.dp, bottom = 2.dp))
             app.mymusic.ui.design.InsetGroup {
                 group.forEachIndexed { i, e ->
                     app.mymusic.ui.design.NavRow(e.icon, e.name, e.about, badge = e.color, divider = i < group.lastIndex) { onOpen(e.name) }

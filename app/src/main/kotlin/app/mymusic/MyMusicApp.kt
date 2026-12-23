@@ -53,6 +53,8 @@ class AppContainer(private val context: Context) {
     val lyrics: app.mymusic.lyrics.LyricsRepository by lazy { app.mymusic.lyrics.LyricsRepository(context, this) }
     val backup: app.mymusic.backup.BackupManager by lazy { app.mymusic.backup.BackupManager(context, this) }
     val sleep = app.mymusic.playback.SleepTimer(appScope)
+    /** Keeps DJ mixes going with fitting songs when they run out. */
+    val endlessDj by lazy { app.mymusic.playback.EndlessDj(this, appScope) }
     /** Songs added on the go: in the library at once, sent to the NAS when it's reachable. */
     val inbox: app.mymusic.sources.MusicInbox by lazy { app.mymusic.sources.MusicInbox(context, this) }
     /** Every cover, stored once on the phone (works offline, same picture in every size). */
@@ -62,6 +64,8 @@ class AppContainer(private val context: Context) {
     val lastMix = kotlinx.coroutines.flow.MutableStateFlow<Pair<String?, Set<String>>?>(null)
     /** Readable name of that theme ("Fokus"), for the question in the player. */
     val lastMixTitle = kotlinx.coroutines.flow.MutableStateFlow<String?>(null)
+    /** The recipe of that mix — the endless DJ continues it when the queue runs out. */
+    val lastMixSpec = kotlinx.coroutines.flow.MutableStateFlow<app.mymusic.core.recommend.PlaylistSpec?>(null)
 
     /** Albums whose server "cover" is just Navidrome's placeholder (found by the collection check). */
     val missingCovers = kotlinx.coroutines.flow.MutableStateFlow<Set<String>>(emptySet())

@@ -64,6 +64,7 @@ class PlaybackService : MediaLibraryService() {
             .build()
         history = PlayHistory(container, player).also(player::addListener)
         container.sleep.player = player
+        container.endlessDj.player = player
 
         // Queue survives restarts: restore once, then save on every change (debounced) and while playing.
         val store = QueueStore(java.io.File(filesDir, "queue.json")).also { queueStore = it }
@@ -189,6 +190,7 @@ class PlaybackService : MediaLibraryService() {
             }
         }
         (application as MyMusicApp).container.sleep.player = null
+        (application as MyMusicApp).container.endlessDj.player = null
         main.cancel()
         history?.finish(skipped = false)
         session?.run {
