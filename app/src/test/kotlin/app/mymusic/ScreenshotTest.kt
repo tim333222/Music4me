@@ -163,7 +163,8 @@ class ScreenshotTest {
     }
 
     @Composable private fun sheet() = androidx.compose.foundation.layout.Box(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.surfaceContainerLow)) {
-        val A = app.mymusic.ui.design.SheetAction
+        fun A(label: String, icon: androidx.compose.ui.graphics.vector.ImageVector, destructive: Boolean = false, onClick: () -> Unit) =
+            app.mymusic.ui.design.SheetAction(label, icon, destructive, onClick)
         app.mymusic.ui.design.ActionSheetContent(listOf(
             listOf(A("Zu Playlist hinzufügen", app.mymusic.ui.components.AppIcons.PlaylistAdd) {}, A("Zum Album", app.mymusic.ui.components.AppIcons.Album) {}),
             listOf(A("Mix aus diesem Titel", app.mymusic.ui.components.AppIcons.Spark) {}, A("Als Playlist speichern", app.mymusic.ui.components.AppIcons.Playlist) {}),
