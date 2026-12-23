@@ -37,6 +37,10 @@ data class ReleaseDetails(
     val tracks: List<ReleaseTrack>,
     val genres: List<String> = emptyList(),
     val discCount: Int = tracks.maxOfOrNull { it.disc } ?: 1,
+    /** EAN/UPC of the CD — leads to the exact MusicBrainz release in one request. */
+    val barcode: String? = null,
+    /** Big cover straight from the source (Deezer, Apple), when it has one. */
+    val coverUrl: String? = null,
 )
 
 /**

@@ -155,7 +155,7 @@ class CheckViewModel(private val application: Application) : AndroidViewModel(ap
         val q = query.trim().let { if (it.contains(':')) it else "release:(${it.replace(Regex("[\\\\\"()\\[\\]{}^~*?:/+!&|-]"), " ")})" }
         val tracks = container.db.library().albumTracksOnce(album.id).filter { !it.missing }
         val found = fixer.identify(album, tracks, api, call, query = q)
-        val cover = found?.let { f -> kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) { runCatching { api.frontCover(f.details.id) ?: f.details.groupId?.let(api::groupCover) }.getOrNull() } }
+        val cover = found?.let { f -> kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) { fixer.coverFor(f, api) } }
         if (found == null) "Nichts gefunden, das zu deinen Songs passt. Versuch es mit Künstler und Albumtitel."
         else { fixer.store(album, found, cover, container.db.checks().get(album.id)); "Gefunden: „${found.details.title}“ – ${found.result.pairs.size} von ${tracks.size} Songs passen" }
     }
@@ -271,7 +271,7 @@ private fun CheckHome(ui: CheckUi, vm: CheckViewModel, onBack: () -> Unit, go: (
         item { app.mymusic.ui.design.BackBar(null, onBack) }
         item { app.mymusic.ui.design.LargeTitle("Sammlung prüfen") }
         item {
-            Text("Jedes Album wird Song für Song mit MusicBrainz verglichen – Titel, Länge, Reihenfolge. Nur was eindeutig passt, wird vorgeschlagen. " +
+            Text("Jedes Album wird Song für Song verglichen – Titel, Länge, Reihenfolge – mit Deezer, Apple Music und MusicBrainz gleichzeitig. Nur was eindeutig passt, wird vorgeschlagen. " +
                 "Deine Dateien bleiben unverändert; jede Korrektur lässt sich rückgängig machen.",
                 style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(horizontal = 20.dp, vertical = 4.dp))
         }
@@ -539,7 +539,9 @@ private fun FixReview(item: FixItem, vm: CheckViewModel, open: (String) -> Unit,
             }
         }
         item {
-            TextButton(onClick = { uri.openUri(MusicBrainz.releaseUrl(fix.releaseId)) }, modifier = Modifier.padding(horizontal = 12.dp)) { Text("Bei MusicBrainz ansehen") }
+            TextButton(onClick = { uri.openUri(MusicBrainz.releaseUrl(fix.releaseId)) }, modifier = Modifier.padding(horizontal = 12.dp)) {
+                Text(when { fix.releaseId.startsWith("dz:") -> "Bei Deezer ansehen"; fix.releaseId.startsWith("it:") -> "Bei Apple Music ansehen"; else -> "Bei MusicBrainz ansehen" })
+            }
         }
         item { Spacer(Modifier.height(40.dp)) }
     }

@@ -193,6 +193,12 @@ class MusicBrainz(base: OkHttpClient) {
 
     companion object {
         const val USER_AGENT = "MyMusic/1.0.0 ( https://github.com/tim333222/Music4me )"
-        fun releaseUrl(id: String) = "https://musicbrainz.org/release/$id"
+        /** Where a release can be looked at: MusicBrainz, or Deezer/Apple Music for releases found there ("dz:…", "it:…"). */
+        fun releaseUrl(id: String) = when {
+            id.startsWith("dz:") -> "https://www.deezer.com/album/" + id.removePrefix("dz:")
+            id.startsWith("it:") -> "https://music.apple.com/album/" + id.removePrefix("it:")
+            else -> "https://musicbrainz.org/release/$id"
+        }
+        fun isMusicBrainz(id: String?) = id != null && !id.startsWith("dz:") && !id.startsWith("it:") && id != "manual"
     }
 }

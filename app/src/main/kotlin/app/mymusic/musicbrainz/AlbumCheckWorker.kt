@@ -20,6 +20,9 @@ import app.mymusic.data.db.AlbumCheckEntity
 import app.mymusic.data.db.ArtistInfoEntity
 import app.mymusic.subsonic.SubsonicClient
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitAll
+import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.flow.first
 import java.io.IOException
 import java.net.ConnectException
@@ -42,7 +45,12 @@ class AlbumCheckWorker(context: Context, params: WorkerParameters) : CoroutineWo
     private var lastCall = 0L
 
     /** MusicBrainz allows one request per second; busy answers are retried up to 3 times. */
-    private suspend fun <T> mb(block: () -> T): T {
+    private val mbLock = kotlinx.coroutines.sync.Mutex()
+
+    /** One MusicBrainz request at a time, at most one per second (their rule), also when albums run in parallel. */
+    private suspend fun <T> mb(block: () -> T): T = mbLock.withLock { mbUnlocked(block) }
+
+    private suspend fun <T> mbUnlocked(block: () -> T): T {
         var attempt = 0
         while (true) {
             val wait = 1100 - (System.currentTimeMillis() - lastCall)
@@ -125,7 +133,7 @@ class AlbumCheckWorker(context: Context, params: WorkerParameters) : CoroutineWo
             }
             // 0b) Albums recognised earlier but without a cover: try the release group once.
             if (!container.settings.currentPrefs().mbGroupCoversDone) {
-                for (row in checks.matchedWithoutCover()) {
+                for (row in checks.matchedWithoutCover().filter { MusicBrainz.isMusicBrainz(it.mbReleaseId) }) {
                     if (System.currentTimeMillis() - started > budget) return continueLater(learned)
                     val group = try { mb { api.releaseGroupOf(row.mbReleaseId!!) } } catch (e: MusicBrainz.Rejected) { null }
                     group?.let { g -> runCatching { api.groupCover(g) }.getOrNull() }?.let { url ->
@@ -172,19 +180,27 @@ class AlbumCheckWorker(context: Context, params: WorkerParameters) : CoroutineWo
             val todo = albums.filter { it.id !in doneAlbums }
             val autoApply = container.settings.currentPrefs().mbAutoApply
             var applied = 0
-            for ((i, a) in todo.withIndex()) {
+            // Four albums at a time: the fast catalogues answer in parallel, MusicBrainz requests queue up (one per second).
+            val doneCount = java.util.concurrent.atomic.AtomicInteger(albums.size - todo.size)
+            for (batch in todo.chunked(4)) {
                 if (System.currentTimeMillis() - started > budget) { if (applied > 0) status("$applied Alben korrigiert …"); return continueLater(learned) }
-                setProgress(workDataOf(KEY_PHASE to "Alben", KEY_DONE to albums.size - todo.size + i, KEY_TOTAL to albums.size))
-                notify(albums.size - todo.size + i, albums.size, a.name)
-                val old = checks.get(a.id)
-                if (TextNormalizer.matchKey(a.name) in junk) { fixer.store(a, null, null, old); continue }
-                val tracks = container.db.library().albumTracksOnce(a.id).filter { !it.missing }
-                val found = fixer.identify(a, tracks, api, call = { block -> mb { block() } })
-                // Cover Art Archive (no rate limit): this edition, otherwise any edition of the album.
-                val cover = found?.let { f -> runCatching { api.frontCover(f.details.id) ?: f.details.groupId?.let(api::groupCover) }.getOrNull() }
-                fixer.store(a, found, cover, old)
-                if (autoApply && found != null && found.fix.sure && found.combined >= 0.8 && found.fix.changeCount > 0) applied += fixer.apply(a.id).let { if (it > 0) 1 else 0 }
-                found?.details?.id?.let { api.lastArtistIds[it] }?.forEach { (id, name) -> try { learnArtist(id, name) } catch (e: MusicBrainz.Rejected) { } }
+                kotlinx.coroutines.coroutineScope {
+                    batch.map { a ->
+                        async {
+                            val old = checks.get(a.id)
+                            if (TextNormalizer.matchKey(a.name) in junk) { fixer.store(a, null, null, old); doneCount.incrementAndGet(); return@async }
+                            val tracks = container.db.library().albumTracksOnce(a.id).filter { !it.missing }
+                            val found = try { fixer.identify(a, tracks, api, call = { block -> mb { block() } }) } catch (e: MusicBrainz.Rejected) { null }
+                            val cover = found?.let { f -> kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) { fixer.coverFor(f, api) } }
+                            fixer.store(a, found, cover, old)
+                            if (autoApply && found != null && found.fix.sure && found.combined >= 0.8 && found.fix.changeCount > 0 && fixer.apply(a.id) > 0) synchronized(this@AlbumCheckWorker) { applied++ }
+                            val n = doneCount.incrementAndGet()
+                            setProgress(workDataOf(KEY_PHASE to "Alben", KEY_DONE to n, KEY_TOTAL to albums.size))
+                            notify(n, albums.size, a.name)
+                        }
+                    }.awaitAll()
+                }
+                api.lastArtistIds.values.flatten().distinct().forEach { (id, name) -> try { learnArtist(id, name) } catch (e: MusicBrainz.Rejected) { } }
                 api.lastArtistIds.clear()
             }
             // 2) Artists that are not album artists (singles, features): by name, most present first.

@@ -33,14 +33,61 @@ class CollectionFixer(private val container: AppContainer) {
 
     data class Checked(val details: app.mymusic.core.meta.ReleaseDetails, val result: TracklistMatcher.Result, val combined: Double, val fix: AlbumFix)
 
+    private val fast by lazy { FastSources(app.mymusic.subsonic.SubsonicClient.defaultHttp) }
+
     /**
-     * Finds the release that IS this album: up to three good candidates from the search are opened and their
-     * track lists compared with your songs. [call] runs each MusicBrainz request (it keeps the one-per-second rule).
+     * Finds the release that IS this album. Fast first: Deezer's catalogue (and Apple's, if Deezer doesn't know
+     * it) are searched and their track lists compared with your songs — usually within a second. A sure match
+     * is then looked up at MusicBrainz by its barcode (one request instead of seven). Only albums the fast
+     * catalogues don't know go the slow, careful MusicBrainz way. [call] runs each MusicBrainz request
+     * (it keeps MusicBrainz' one-per-second rule).
      */
     suspend fun identify(album: AlbumEntity, tracks: List<TrackEntity>, api: MusicBrainz, call: suspend (() -> Any?) -> Any?,
-                         onlyRelease: String? = null, query: String? = null): Checked? {
+                         onlyRelease: String? = null, query: String? = null): Checked? = withContext(Dispatchers.IO) {
         val local = tracks.map { LocalTrack(it.id, it.title, it.artistCredit, it.durationSec, it.trackNumber, it.discNumber) }
-        if (local.isEmpty()) return null
+        if (local.isEmpty()) return@withContext null
+        val keepArtists = isClassical(tracks)
+        fun check(details: app.mymusic.core.meta.ReleaseDetails, conf: Double): Checked {
+            val r = TracklistMatcher.match(local, details)
+            return Checked(details, r, conf * 0.3 + r.confidence * 0.7, AlbumFixer.propose(r, album.name, album.artistCredit, album.year, keepArtists))
+        }
+        fun good(c: Checked?) = c != null && c.result.sure && c.combined >= 0.85
+
+        // 1) Fast catalogues.
+        var best: Checked? = null
+        if (onlyRelease == null) {
+            val title = query ?: album.name
+            val artist = if (query != null) null else album.artistCredit
+            for (source in listOf("dz", "it")) {
+                val found = try { if (source == "dz") fast.deezerSearch(artist, title) else fast.itunesSearch(artist, title) } catch (e: Exception) { emptyList() }
+                val scored = found.mapNotNull { c ->
+                    (ReleaseMatcher.score(album.name, album.artistCredit, local.size, album.year, c)?.confidence
+                        ?: if (query != null) 0.5 else null)?.let { c to it }
+                }.sortedByDescending { it.second }.take(3)
+                for ((c, conf) in scored) {
+                    val details = try { if (source == "dz") fast.deezerAlbum(c.id) else fast.itunesAlbum(c.id) } catch (e: Exception) { null } ?: continue
+                    val checked = check(details, conf)
+                    if (best == null || checked.combined > best!!.combined) best = checked
+                    if (good(checked)) break
+                }
+                if (good(best)) break
+            }
+            // 2) Sure? Then MusicBrainz' own release through the barcode — exact, and with MusicBrainz IDs.
+            val upc = best?.details?.barcode
+            if (good(best) && upc != null) {
+                @Suppress("UNCHECKED_CAST")
+                val byCode = (try { call { api.searchReleases("barcode:$upc") } } catch (e: Exception) { null }) as? List<app.mymusic.core.meta.ReleaseCandidate>
+                for (c in byCode.orEmpty().take(2)) {
+                    val details = (try { call { api.releaseDetails(c.id) } } catch (e: Exception) { null }) as? app.mymusic.core.meta.ReleaseDetails ?: continue
+                    val checked = check(details.copy(coverUrl = best!!.details.coverUrl), 0.95)
+                    if (good(checked)) return@withContext checked
+                }
+                return@withContext best
+            }
+            if (good(best)) return@withContext best
+        }
+
+        // 3) The careful way: MusicBrainz search, up to three candidates opened.
         val candidates = LinkedHashMap<String, Double>()
         if (onlyRelease != null) candidates[onlyRelease] = 0.7
         else {
@@ -56,17 +103,19 @@ class CollectionFixer(private val container: AppContainer) {
                 if (candidates.values.any { it >= 0.9 } && candidates.size >= 3) break
             }
         }
-        val keepArtists = isClassical(tracks)
-        var best: Checked? = null
         for ((id, conf) in candidates.entries.sortedByDescending { it.value }.take(if (onlyRelease != null) 1 else 3)) {
             val details = (try { call { api.releaseDetails(id) } } catch (e: MusicBrainz.Rejected) { null }) as? app.mymusic.core.meta.ReleaseDetails ?: continue
-            val r = TracklistMatcher.match(local, details)
-            val combined = conf * 0.3 + r.confidence * 0.7
-            if (best == null || combined > best.combined) best = Checked(details, r, combined, AlbumFixer.propose(r, album.name, album.artistCredit, album.year, keepArtists))
-            if (r.sure && combined >= 0.85) break
+            val checked = check(details, conf)
+            if (best == null || checked.combined > best!!.combined) best = checked
+            if (good(checked)) break
         }
-        return best?.takeIf { it.combined >= 0.55 && it.result.pairs.isNotEmpty() }
+        best?.takeIf { it.combined >= 0.55 && it.result.pairs.isNotEmpty() }
     }
+
+    /** The best cover for a found album: Cover Art Archive for MusicBrainz releases, else the catalogue's own. */
+    fun coverFor(c: Checked, api: MusicBrainz): String? =
+        (if (MusicBrainz.isMusicBrainz(c.details.id)) runCatching { api.frontCover(c.details.id) ?: c.details.groupId?.let(api::groupCover) }.getOrNull() else null)
+            ?: c.details.coverUrl
 
     private fun isClassical(tracks: List<TrackEntity>): Boolean {
         val classical = tracks.count { t ->
