@@ -401,17 +401,26 @@ fun SearchScreen(smart: SmartViewModel, onBack: () -> Unit, open: (String) -> Un
     LaunchedEffect(Unit) { if (!asTab) runCatching { focus.requestFocus() } } // as a tab: no keyboard until you tap the field
     LaunchedEffect(query) { kotlinx.coroutines.delay(1500); if (query.trim().length >= 2) smart.rememberSearch(query) }
 
+    var filter by remember { mutableStateOf("Alles") }
     Column(Modifier.fillMaxSize().statusBarsPadding()) {
-        Row(Modifier.padding(start = 4.dp, end = 12.dp, top = 6.dp), verticalAlignment = Alignment.CenterVertically) {
-            if (asTab) Spacer(Modifier.width(12.dp)) else IconButton(onClick = onBack) { Icon(AppIcons.Back, "Zurück") }
-            OutlinedTextField(
-                value = query, onValueChange = { smart.searchQuery.value = it }, singleLine = true,
-                placeholder = { Text("Was willst du hören?") },
-                leadingIcon = { Icon(AppIcons.Search, null) },
-                trailingIcon = { if (query.isNotEmpty()) IconButton(onClick = { smart.searchQuery.value = "" }) { Icon(AppIcons.Close, "Leeren") } },
-                shape = MaterialTheme.shapes.large,
-                modifier = Modifier.weight(1f).focusRequester(focus),
-            )
+        if (asTab) app.mymusic.ui.design.LargeTitle("Suchen") else app.mymusic.ui.design.BackBar(null, onBack)
+        // Apple-style: a soft grey pill, no outline; "Abbrechen" when there's something to clear.
+        Row(Modifier.padding(horizontal = 16.dp, vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+            Row(Modifier.weight(1f).height(44.dp).clip(RoundedCornerShape(12.dp)).background(MaterialTheme.colorScheme.surfaceContainerHigh).padding(horizontal = 12.dp),
+                verticalAlignment = Alignment.CenterVertically) {
+                Icon(AppIcons.Search, null, Modifier.size(20.dp), tint = MaterialTheme.colorScheme.onSurfaceVariant)
+                Box(Modifier.weight(1f).padding(horizontal = 8.dp)) {
+                    if (query.isEmpty()) Text("Künstler, Songs, Alben – oder ein Wunsch", style = MaterialTheme.typography.bodyLarge, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1)
+                    androidx.compose.foundation.text.BasicTextField(
+                        value = query, onValueChange = { smart.searchQuery.value = it }, singleLine = true,
+                        textStyle = MaterialTheme.typography.bodyLarge.copy(color = MaterialTheme.colorScheme.onSurface),
+                        cursorBrush = androidx.compose.ui.graphics.SolidColor(MaterialTheme.colorScheme.primary),
+                        modifier = Modifier.fillMaxWidth().focusRequester(focus),
+                    )
+                }
+                if (query.isNotEmpty()) Icon(AppIcons.Close, "Leeren", Modifier.size(20.dp).clip(CircleShape).clickable { smart.searchQuery.value = "" }, tint = MaterialTheme.colorScheme.onSurfaceVariant)
+            }
+            if (query.isNotEmpty()) TextButton(onClick = { smart.searchQuery.value = ""; filter = "Alles" }) { Text("Abbrechen") }
         }
         if (query.isBlank()) {
             BrowseStart(recentSearches, topGenres,
@@ -421,7 +430,34 @@ fun SearchScreen(smart: SmartViewModel, onBack: () -> Unit, open: (String) -> Un
             return@Column
         }
         LazyColumn(Modifier.fillMaxSize()) {
+            item {
+                LazyRow(contentPadding = PaddingValues(horizontal = 16.dp, vertical = 6.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    items(listOf("Alles", "Künstler", "Alben", "Titel", "Playlists")) { f ->
+                        val on = f == filter
+                        Surface(onClick = { filter = f }, shape = CircleShape, color = if (on) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.surfaceContainerHigh) {
+                            Text(f, style = MaterialTheme.typography.labelLarge, color = if (on) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onSurface,
+                                modifier = Modifier.padding(horizontal = 14.dp, vertical = 7.dp))
+                        }
+                    }
+                }
+            }
             r.error?.let { item { Text(it, color = MaterialTheme.colorScheme.error, modifier = Modifier.padding(16.dp)) } }
+            // Top hit: the best artist, big — one tap away (like Apple Music).
+            if (filter == "Alles") r.artists.firstOrNull()?.let { a ->
+                item {
+                    Title("Top-Treffer")
+                    Surface(onClick = { open("artist:${a.id}") }, shape = RoundedCornerShape(14.dp), color = MaterialTheme.colorScheme.surfaceContainer,
+                        modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp)) {
+                        Row(Modifier.padding(12.dp), verticalAlignment = Alignment.CenterVertically) {
+                            Cover(a.coverArt, Modifier.size(72.dp), size = 300, shape = CircleShape, title = a.displayName)
+                            Column(Modifier.padding(start = 14.dp)) {
+                                Text(a.displayName, style = MaterialTheme.typography.titleLarge, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                Text("Künstler", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                            }
+                        }
+                    }
+                }
+            }
             r.didYouMean?.let { dym ->
                 item {
                     Row(Modifier.padding(horizontal = 16.dp, vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -430,28 +466,28 @@ fun SearchScreen(smart: SmartViewModel, onBack: () -> Unit, open: (String) -> Un
                     }
                 }
             }
-            if (r.artists.isNotEmpty()) {
+            if (r.artists.isNotEmpty() && filter in setOf("Alles", "Künstler")) {
                 item { Title("Künstler") }
-                items(r.artists, key = { "a-${it.id}" }) { a ->
+                items(if (filter == "Alles") r.artists.drop(1).take(4) else r.artists, key = { "a-${it.id}" }) { a ->
                     Row(Modifier.fillMaxWidth().clickable { open("artist:${a.id}") }.padding(horizontal = 16.dp, vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) {
                         Cover(a.coverArt, Modifier.size(48.dp), size = 128, shape = CircleShape)
                         Text(a.displayName, style = MaterialTheme.typography.titleMedium, modifier = Modifier.padding(start = 12.dp))
                     }
                 }
             }
-            if (r.albums.isNotEmpty()) item {
+            if (r.albums.isNotEmpty() && filter in setOf("Alles", "Alben")) item {
                 Title("Alben")
                 LazyRow(contentPadding = PaddingValues(horizontal = 16.dp), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                     items(r.albums, key = { it.id }) { a -> AlbumTile(a) { open("album:${a.id}") } }
                 }
             }
-            if (r.tracks.isNotEmpty()) {
+            if (r.tracks.isNotEmpty() && filter in setOf("Alles", "Titel")) {
                 item { Title("Titel") }
-                itemsIndexed(r.tracks, key = { _, t -> "t-${t.id}" }) { i, t ->
+                itemsIndexed(if (filter == "Alles") r.tracks.take(8) else r.tracks, key = { _, t -> "t-${t.id}" }) { i, t ->
                     SmartTrackRow(t, reason = r.trackWhy[t.id]?.takeIf { it.isNotBlank() }) { onPlay(r.tracks, i, false) }
                 }
             }
-            if (r.playlists.isNotEmpty()) {
+            if (r.playlists.isNotEmpty() && filter in setOf("Alles", "Playlists")) {
                 item { Title("Playlists") }
                 items(r.playlists, key = { "p-${it.first}" }) { (id, name) ->
                     Text(name, style = MaterialTheme.typography.titleMedium, modifier = Modifier.fillMaxWidth().clickable { open("playlist:$id") }.padding(horizontal = 16.dp, vertical = 10.dp))
@@ -460,7 +496,7 @@ fun SearchScreen(smart: SmartViewModel, onBack: () -> Unit, open: (String) -> Un
             if (!r.busy && r.error == null && r.artists.isEmpty() && r.albums.isEmpty() && r.tracks.isEmpty() && r.playlists.isEmpty() && r.didYouMean == null) {
                 item { Text("In deiner Bibliothek nichts gefunden für „$query“.", modifier = Modifier.padding(16.dp)) }
             }
-            externalResults(external, webDav != null, sourcesVm, playerVm)
+            if (filter == "Alles") externalResults(external, webDav != null, sourcesVm, playerVm)
             item { Spacer(Modifier.height(24.dp)) }
         }
     }
@@ -518,38 +554,51 @@ private val genreColors = listOf(
 /** Start of the search tab: recent searches and your top genres as colourful tiles. */
 @Composable
 private fun BrowseStart(recent: List<String>, genres: List<String>, onRecent: (String) -> Unit, onClear: () -> Unit, onGenre: (String) -> Unit) {
+    val short = app.mymusic.ui.design.Ds.isShort()
     LazyColumn(Modifier.fillMaxSize()) {
         if (recent.isNotEmpty()) {
-            item {
-                Row(Modifier.padding(start = 16.dp, end = 8.dp, top = 12.dp), verticalAlignment = Alignment.CenterVertically) {
-                    Text("Zuletzt gesucht", style = MaterialTheme.typography.titleMedium, modifier = Modifier.weight(1f))
-                    TextButton(onClick = onClear) { Text("Löschen") }
-                }
-                LazyRow(contentPadding = PaddingValues(horizontal = 16.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    items(recent, key = { it }) { q -> AssistChip(onClick = { onRecent(q) }, label = { Text(q) }) }
+            item { app.mymusic.ui.design.SectionHeader("Zuletzt gesucht", action = "Löschen", onAction = onClear) }
+            items(recent.take(5), key = { "r-$it" }) { q ->
+                Row(Modifier.fillMaxWidth().clickable { onRecent(q) }.padding(horizontal = 20.dp, vertical = 10.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Icon(AppIcons.Search, null, Modifier.size(18.dp), tint = MaterialTheme.colorScheme.onSurfaceVariant)
+                    Text(q, style = MaterialTheme.typography.bodyLarge, modifier = Modifier.padding(start = 12.dp), maxLines = 1, overflow = TextOverflow.Ellipsis)
                 }
             }
+        }
+        // Moods and moments: one tap and the DJ mixes it from your music.
+        item { app.mymusic.ui.design.SectionHeader("Stimmungen & Momente") }
+        items(moods.chunked(2), key = { "m-" + it.joinToString { m -> m.first } }) { pair ->
+            TileRow(pair.map { it.first to it.second }, if (short) 72.dp else 96.dp, onGenre)
         }
         if (genres.isNotEmpty()) {
-            item { Text("Deine Top-Genres", style = MaterialTheme.typography.titleMedium, modifier = Modifier.padding(start = 16.dp, top = 20.dp, bottom = 8.dp)) }
-            items(genres.chunked(2), key = { it.joinToString() }) { pair ->
-                Row(Modifier.padding(horizontal = 16.dp, vertical = 4.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    pair.forEach { g ->
-                        val label = g.replaceFirstChar { it.uppercase() }
-                        Box(
-                            Modifier.weight(1f).height(92.dp).clip(MaterialTheme.shapes.medium)
-                                .background(genreColors[(g.hashCode() and 0x7fffffff) % genreColors.size]).clickable { onGenre(label) }.padding(12.dp)
-                        ) { Text(label, color = Color.White, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.ExtraBold) }
-                    }
-                    if (pair.size == 1) Spacer(Modifier.weight(1f))
-                }
+            item { app.mymusic.ui.design.SectionHeader("Deine Genres") }
+            items(genres.chunked(2), key = { "g-" + it.joinToString() }) { pair ->
+                TileRow(pair.map { g -> g.replaceFirstChar { it.uppercase() } to genreColors[(g.hashCode() and 0x7fffffff) % genreColors.size] }, if (short) 72.dp else 96.dp, onGenre)
             }
-            item { Text("Tippe auf ein Genre – der DJ macht dir sofort einen Mix daraus.", style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(16.dp)) }
-        } else item {
-            Text("Durchsucht Künstler samt Aliasen, Gastauftritte, Alben, Titel und Playlists. Tippfehler sind okay.",
-                style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(16.dp))
         }
+        item {
+            Text("Tipp auf eine Kachel – der DJ macht sofort einen Mix daraus. Oder schreib einen Wunsch ins Suchfeld.", style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(20.dp))
+        }
+    }
+}
+
+private val moods = listOf(
+    "Zum Einschlafen" to Color(0xFF3A4A8C), "Konzentration" to Color(0xFF2E7D6B), "Gute Laune" to Color(0xFFE08A1E),
+    "Workout" to Color(0xFFD13A4A), "Chillen" to Color(0xFF5A7FA8), "Autofahrt" to Color(0xFF7B4FB0),
+    "Party" to Color(0xFFC2358B), "Regentag" to Color(0xFF4F6372),
+)
+
+@Composable
+private fun TileRow(tiles: List<Pair<String, Color>>, height: androidx.compose.ui.unit.Dp, onTap: (String) -> Unit) {
+    Row(Modifier.padding(horizontal = 16.dp, vertical = 5.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+        tiles.forEach { (label, color) ->
+            Box(Modifier.weight(1f).height(height).clip(RoundedCornerShape(12.dp))
+                .background(Brush.linearGradient(listOf(color, color.copy(alpha = 0.72f)))).clickable { onTap(label) }.padding(12.dp)) {
+                Text(label, color = Color.White, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold, modifier = Modifier.align(Alignment.BottomStart))
+            }
+        }
+        if (tiles.size == 1) Spacer(Modifier.weight(1f))
     }
 }
 
