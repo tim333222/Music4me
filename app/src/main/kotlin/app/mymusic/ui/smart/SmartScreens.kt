@@ -553,7 +553,7 @@ private val genreColors = listOf(
 
 /** Start of the search tab: recent searches and your top genres as colourful tiles. */
 @Composable
-private fun BrowseStart(recent: List<String>, genres: List<String>, onRecent: (String) -> Unit, onClear: () -> Unit, onGenre: (String) -> Unit) {
+internal fun BrowseStart(recent: List<String>, genres: List<String>, onRecent: (String) -> Unit, onClear: () -> Unit, onGenre: (String) -> Unit) {
     val short = app.mymusic.ui.design.Ds.isShort()
     LazyColumn(Modifier.fillMaxSize()) {
         if (recent.isNotEmpty()) {

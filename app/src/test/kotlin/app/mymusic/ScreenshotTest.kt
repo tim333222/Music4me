@@ -143,6 +143,27 @@ class ScreenshotTest {
     @Test @Config(qualifiers = TITAN) fun titanLibrary() = shot("titan-1-library") { library() }
     @Test @Config(qualifiers = TITAN) fun titanAlbum() = shot("titan-2-album") { albumScreen() }
     @Test @Config(qualifiers = TITAN) fun titanSettings() = shot("titan-3-settings") { settings() }
+
+    @Composable private fun search() = androidx.compose.foundation.layout.Column {
+        app.mymusic.ui.design.LargeTitle("Suchen")
+        app.mymusic.ui.smart.BrowseStart(listOf("Einaudi", "Back in Black"), listOf("rock", "klassik", "jazz", "pop"), {}, {}, {})
+    }
+
+    @Composable private fun mixHeader() {
+        val tracks = listOf(track(1, "Hells Bells", "AC/DC", "Back in Black"), track(2, "Yellow", "Coldplay", "Parachutes"),
+            track(3, "Clocks", "Coldplay", "A Rush of Blood"), track(4, "Teardrop", "Massive Attack", "Mezzanine"))
+        val mix = app.mymusic.ui.smart.MixUi(app.mymusic.core.recommend.GeneratedPlaylist(app.mymusic.core.recommend.PlaylistSpec(title = "Abends runterkommen"),
+            tracks.map { it.id }, 3 * 3600 / 2, emptyList(), emptyMap(), emptyList()), tracks)
+        androidx.compose.foundation.layout.Column {
+            app.mymusic.ui.design.BackBar("DJ", {})
+            app.mymusic.ui.smart.MixHeader(mix)
+            app.mymusic.ui.design.PlayButtons({}, {})
+        }
+    }
+
+    @Test @Config(qualifiers = TITAN) fun titanSearch() = shot("titan-7-search") { search() }
+    @Test @Config(qualifiers = TITAN) fun titanMix() = shot("titan-8-mix") { mixHeader() }
+    @Test @Config(qualifiers = PHONE) fun phoneMix() = shot("phone-4-mix") { mixHeader() }
     @Test @Config(qualifiers = PHONE) fun phoneLibrary() = shot("phone-1-library") { library() }
     @Test @Config(qualifiers = PHONE) fun phoneAlbum() = shot("phone-2-album") { albumScreen() }
 
