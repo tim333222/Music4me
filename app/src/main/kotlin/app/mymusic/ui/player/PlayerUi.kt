@@ -336,17 +336,17 @@ private fun MoreButton(m: TrackMenu) {
 private fun PlayerActionSheet(m: TrackMenu, onDismiss: () -> Unit) {
     val inMix by m.vm.inDjMix.collectAsStateWithLifecycle()
     val starred by m.vm.currentStarred.collectAsStateWithLifecycle()
-    val id = m.s.mediaId
-    val song = id != null && !m.isEpisode
-    val local = song && id?.startsWith("ext:") == false
+    val id = m.s.mediaId.orEmpty()
+    val song = id.isNotEmpty() && !m.isEpisode
+    val local = song && !id.startsWith("ext:")
     val groups = buildList {
         if (local) add(listOf(
-            app.mymusic.ui.design.SheetAction("Zu Playlist hinzufügen", AppIcons.PlaylistAdd) { m.onTrackAction("playlist", id!!) },
-            app.mymusic.ui.design.SheetAction("Zum Album", AppIcons.Album) { m.onTrackAction("album", id!!) },
+            app.mymusic.ui.design.SheetAction("Zu Playlist hinzufügen", AppIcons.PlaylistAdd) { m.onTrackAction("playlist", id) },
+            app.mymusic.ui.design.SheetAction("Zum Album", AppIcons.Album) { m.onTrackAction("album", id) },
         ))
         if (song) add(listOf(
-            app.mymusic.ui.design.SheetAction("Mix aus diesem Titel", AppIcons.Spark) { m.onRadio(id!!) },
-            app.mymusic.ui.design.SheetAction("Als Playlist speichern", AppIcons.Playlist) { m.onSaveFromTrack(id!!, m.s.title ?: "") },
+            app.mymusic.ui.design.SheetAction("Mix aus diesem Titel", AppIcons.Spark) { m.onRadio(id) },
+            app.mymusic.ui.design.SheetAction("Als Playlist speichern", AppIcons.Playlist) { m.onSaveFromTrack(id, m.s.title ?: "") },
         ))
         if (song && inMix) add(listOf(
             app.mymusic.ui.design.SheetAction("Passt zum Mix  😊") { m.vm.rate(1) },
@@ -354,8 +354,8 @@ private fun PlayerActionSheet(m: TrackMenu, onDismiss: () -> Unit) {
         ))
         add(listOf(app.mymusic.ui.design.SheetAction("Schlaftimer", AppIcons.Sleep) { m.onSleep() }))
         if (local) add(listOf(
-            app.mymusic.ui.design.SheetAction("Angaben bearbeiten", AppIcons.Settings) { m.onEditInfo(id!!) },
-            app.mymusic.ui.design.SheetAction("Song löschen", AppIcons.Close, destructive = true) { m.onTrackAction("delete", id!!) },
+            app.mymusic.ui.design.SheetAction("Angaben bearbeiten", AppIcons.Settings) { m.onEditInfo(id) },
+            app.mymusic.ui.design.SheetAction("Song löschen", AppIcons.Close, destructive = true) { m.onTrackAction("delete", id) },
         ))
     }
     app.mymusic.ui.design.ActionSheet(onDismiss, groups) {
