@@ -184,7 +184,8 @@ class MusicBrainz(base: OkHttpClient) {
         val req = Request.Builder().url(url).header("User-Agent", USER_AGENT).header("Accept", "application/json").build()
         http.newCall(req).execute().use { r ->
             if (r.code == 404 && allow404) return null
-            if (r.code == 503 || r.code == 429) throw Busy()
+            // 429/5xx (also 502/504 from their gateway): MusicBrainz is overloaded — retried later, never a reason to stop.
+            if (r.code == 429 || r.code >= 500) throw Busy()
             if (r.code in 400..499) throw Rejected(r.code)
             if (!r.isSuccessful) throw IOException("MusicBrainz antwortet mit HTTP ${r.code}")
             return JSONObject(r.body.string())

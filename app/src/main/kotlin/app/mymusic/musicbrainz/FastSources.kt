@@ -74,6 +74,18 @@ class FastSources(private val http: OkHttpClient) {
         return null
     }
 
+    /** Songs with poor tags ("she's so high tal bachmann"): Deezer's song search, as candidates like MusicBrainz' recordings. */
+    suspend fun deezerTracks(title: String, artist: String?): List<app.mymusic.core.meta.RecordingCandidate> {
+        val query = if (artist.isNullOrBlank()) title else "artist:\"${q(artist)}\" track:\"${q(title)}\""
+        val o = deezer("https://api.deezer.com/search/track".toHttpUrl().newBuilder().addQueryParameter("q", query).addQueryParameter("limit", "8").build().toString()) ?: return emptyList()
+        val arr = o.optJSONArray("data") ?: return emptyList()
+        return (0 until arr.length()).map { arr.getJSONObject(it) }.map { x ->
+            app.mymusic.core.meta.RecordingCandidate("dz:" + x.optLong("id"), x.optString("title_short").ifBlank { x.optString("title") },
+                x.optJSONObject("artist")?.optString("name").orEmpty(), x.optInt("duration").takeIf { it > 0 },
+                x.optJSONObject("album")?.optString("title")?.ifBlank { null }, null, null, score = 95)
+        }
+    }
+
     // ------------------------------------------------------------------ Apple (iTunes catalogue)
 
     private var lastItunes = 0L

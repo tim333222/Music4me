@@ -46,6 +46,7 @@ import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.async
 
 data class SyncUi(val running: Boolean, val phase: String?, val done: Int?, val error: String?, val details: String?)
 
@@ -93,9 +94,18 @@ class LibraryViewModel(private val app: Application) : AndroidViewModel(app) {
             if (artist.isNotBlank() && !ReleaseMatcher.isPlaceholderArtist(artist)) add("recording:${q(title)} AND artist:${q(artist)}")
             add("recording:${q(title)}")
         }
-        val found = queries.flatMapIndexed { i, query ->
-            if (i > 0) kotlinx.coroutines.delay(1100) // MusicBrainz: one request per second
-            runCatching { api.searchRecordings(query) }.getOrDefault(emptyList())
+        // Deezer (fast) and MusicBrainz side by side; if MusicBrainz is overloaded, Deezer's answers are enough.
+        val fast = app.mymusic.musicbrainz.FastSources(SubsonicClient.defaultHttp)
+        val found = kotlinx.coroutines.coroutineScope {
+            val dz = async { runCatching { fast.deezerTracks(title, artist.takeIf { it.isNotBlank() && !ReleaseMatcher.isPlaceholderArtist(it) }) }.getOrDefault(emptyList()) +
+                runCatching { if (artist.isNotBlank()) fast.deezerTracks("$title $artist", null) else emptyList() }.getOrDefault(emptyList()) }
+            val mb = async {
+                queries.flatMapIndexed { i, query ->
+                    if (i > 0) kotlinx.coroutines.delay(1100) // MusicBrainz: one request per second
+                    runCatching { api.searchRecordings(query) }.getOrDefault(emptyList())
+                }
+            }
+            dz.await() + mb.await()
         }
         found.map { c ->
             val t = ReleaseMatcher.similarity(ReleaseMatcher.cleanTitle(title), ReleaseMatcher.cleanTitle(c.title))

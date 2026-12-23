@@ -43,6 +43,7 @@ import java.util.concurrent.TimeUnit
 class AlbumCheckWorker(context: Context, params: WorkerParameters) : CoroutineWorker(context, params) {
     private val container get() = (applicationContext as MyMusicApp).container
     private var lastCall = 0L
+    private val fast by lazy { FastSources(SubsonicClient.defaultHttp) }
 
     /** MusicBrainz allows one request per second; busy answers are retried up to 3 times. */
     private val mbLock = kotlinx.coroutines.sync.Mutex()
@@ -50,16 +51,22 @@ class AlbumCheckWorker(context: Context, params: WorkerParameters) : CoroutineWo
     /** One MusicBrainz request at a time, at most one per second (their rule), also when albums run in parallel. */
     private suspend fun <T> mb(block: () -> T): T = mbLock.withLock { mbUnlocked(block) }
 
+    /** MusicBrainz didn't answer several times in a row: it is left alone for 10 minutes, the fast catalogues carry on. */
+    class MbDown : IOException("MusicBrainz antwortet gerade nicht")
+    @Volatile private var mbDownUntil = 0L
+    /** Albums that needed MusicBrainz while it was down: checked again later, not marked "nicht erkannt". */
+    private val deferred = java.util.concurrent.atomic.AtomicInteger(0)
+
     private suspend fun <T> mbUnlocked(block: () -> T): T {
         var attempt = 0
         while (true) {
+            if (System.currentTimeMillis() < mbDownUntil) throw MbDown()
             val wait = 1100 - (System.currentTimeMillis() - lastCall)
             if (wait > 0) delay(wait)
             lastCall = System.currentTimeMillis()
-            try { return block() } catch (e: MusicBrainz.Busy) {
-                if (++attempt >= 3) throw e
-                delay(5_000L * attempt)
-            }
+            try { return block() } catch (e: MusicBrainz.Busy) { } catch (e: SocketTimeoutException) { } catch (e: java.io.InterruptedIOException) { }
+            if (++attempt >= 3) { mbDownUntil = System.currentTimeMillis() + 10 * 60_000L; throw MbDown() }
+            delay(4_000L * attempt)
         }
     }
 
@@ -100,8 +107,8 @@ class AlbumCheckWorker(context: Context, params: WorkerParameters) : CoroutineWo
         val api = MusicBrainz(SubsonicClient.defaultHttp)
         val checks = container.db.checks()
         val infos = container.db.artistInfo()
-        val skip = setOf("variousartists", "various", "va", "diverse", "diverseinterpreten", "soundtrack")
-        val albums = container.db.library().presentAlbums().filter { a -> a.artistCredit?.let { TextNormalizer.matchKey(it) !in skip } ?: true }
+        // Compilations too: the song-by-song comparison recognises them safely (the artist list below still skips "Various").
+        val albums = container.db.library().presentAlbums()
         // Albums the old, stricter matcher didn't recognise get one more chance with the generous one.
         if (container.settings.currentPrefs().mbMatcherVersion < MATCHER_VERSION) {
             checks.clearUnmatched()
@@ -131,48 +138,6 @@ class AlbumCheckWorker(context: Context, params: WorkerParameters) : CoroutineWo
                 missing.chunked(500).forEach { checks.useMbCoverFor(it) }
                 container.settings.updatePrefs { it.copy(coverAuditAtMs = System.currentTimeMillis()) }
             }
-            // 0b) Albums recognised earlier but without a cover: try the release group once.
-            if (!container.settings.currentPrefs().mbGroupCoversDone) {
-                for (row in checks.matchedWithoutCover().filter { MusicBrainz.isMusicBrainz(it.mbReleaseId) }) {
-                    if (System.currentTimeMillis() - started > budget) return continueLater(learned)
-                    val group = try { mb { api.releaseGroupOf(row.mbReleaseId!!) } } catch (e: MusicBrainz.Rejected) { null }
-                    group?.let { g -> runCatching { api.groupCover(g) }.getOrNull() }?.let { url ->
-                        checks.setCover(row.albumId, url)
-                        if (row.albumId in container.missingCovers.value) checks.setUseMbCover(row.albumId, true)
-                    }
-                }
-                container.settings.updatePrefs { it.copy(mbGroupCoversDone = true) }
-            }
-            // 0c) Songs with poor tags ("she's so high tal bachmann", "Unknown Artist"): find title and artist.
-            val metaDao = container.db.trackMeta()
-            val metaDone = metaDao.checkedSince(started - 180 * DAY).toHashSet()
-            val knownKeys = container.db.derived().mainArtistsByPresence().map { TextNormalizer.matchKey(it.displayName) }.toSet()
-            val weak = container.db.library().trackBasics()
-                .filter { it.id !in metaDone && TrackIdentifier.needsIdentification(it.title, it.artistCredit, it.albumTitle) }
-            var identified = 0
-            for ((i, t) in weak.withIndex()) {
-                if (System.currentTimeMillis() - started > budget) { applyIdentified(identified); return continueLater(learned) }
-                setProgress(workDataOf(KEY_PHASE to "Titel", KEY_DONE to i, KEY_TOTAL to weak.size))
-                val splits = buildList {
-                    if (!ReleaseMatcher.isPlaceholderArtist(t.artistCredit)) add(TrackIdentifier.Split(t.title, t.artistCredit!!))
-                    addAll(TrackIdentifier.splits(t.title, knownKeys))
-                }.distinct().take(4)
-                var found: Pair<TrackIdentifier.Split, TrackIdentifier.Match>? = null
-                for (sp in splits) {
-                    val list = try { mb { api.searchRecordings(TrackIdentifier.query(sp)) } } catch (e: MusicBrainz.Rejected) { emptyList() }
-                    TrackIdentifier.best(sp, t.durationSec, list)?.let { found = sp to it; break }
-                }
-                val m = found?.second?.candidate
-                val metaRow = (app.mymusic.data.db.TrackMetaEntity(
-                    trackId = t.id, title = m?.title, artist = m?.artistCredit, album = m?.album?.takeIf { t.albumTitle.isNullOrBlank() || TrackIdentifier.needsIdentification(t.title, t.artistCredit, t.albumTitle) },
-                    year = m?.year, mbRecordingId = m?.id, releaseGroupId = m?.releaseGroupId, origTitle = t.title, origArtist = t.artistCredit,
-                    confidence = found?.second?.confidence ?: 0.0, checkedAtMs = System.currentTimeMillis(),
-                ))
-                metaDao.upsert(metaRow)
-                container.hubSync.recordMeta(metaRow) // also "nothing found": other devices don't search again
-                if (m != null) identified++
-            }
-            applyIdentified(identified)
             // 1) Albums, song by song: up to three candidate releases are opened and their track lists compared
             //    with your songs (titles, lengths, positions). Only a checked match becomes a correction.
             val fixer = CollectionFixer(container)
@@ -190,7 +155,10 @@ class AlbumCheckWorker(context: Context, params: WorkerParameters) : CoroutineWo
                             val old = checks.get(a.id)
                             if (TextNormalizer.matchKey(a.name) in junk) { fixer.store(a, null, null, old); doneCount.incrementAndGet(); return@async }
                             val tracks = container.db.library().albumTracksOnce(a.id).filter { !it.missing }
-                            val found = try { fixer.identify(a, tracks, api, call = { block -> mb { block() } }) } catch (e: MusicBrainz.Rejected) { null }
+                            val found = try { fixer.identify(a, tracks, api, call = { block -> mb { block() } }) }
+                                catch (e: MusicBrainz.Rejected) { null }
+                                catch (e: kotlinx.coroutines.CancellationException) { throw e }
+                                catch (e: Exception) { deferred.incrementAndGet(); doneCount.incrementAndGet(); return@async } // MusicBrainz down / network hiccup: next round
                             val cover = found?.let { f -> kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) { fixer.coverFor(f, api) } }
                             fixer.store(a, found, cover, old)
                             if (autoApply && found != null && found.fix.sure && found.combined >= 0.8 && found.fix.changeCount > 0 && fixer.apply(a.id) > 0) synchronized(this@AlbumCheckWorker) { applied++ }
@@ -200,18 +168,70 @@ class AlbumCheckWorker(context: Context, params: WorkerParameters) : CoroutineWo
                         }
                     }.awaitAll()
                 }
-                api.lastArtistIds.values.flatten().distinct().forEach { (id, name) -> try { learnArtist(id, name) } catch (e: MusicBrainz.Rejected) { } }
+                api.lastArtistIds.values.flatten().distinct().forEach { (id, name) -> try { learnArtist(id, name) } catch (e: MusicBrainz.Rejected) { } catch (e: MbDown) { } }
                 api.lastArtistIds.clear()
             }
+            // 0b) Albums recognised earlier but without a cover: try the release group once.
+            if (!container.settings.currentPrefs().mbGroupCoversDone) {
+                for (row in checks.matchedWithoutCover().filter { MusicBrainz.isMusicBrainz(it.mbReleaseId) }) {
+                    if (System.currentTimeMillis() - started > budget) return continueLater(learned)
+                    val group = try { mb { api.releaseGroupOf(row.mbReleaseId!!) } } catch (e: MusicBrainz.Rejected) { null } catch (e: MbDown) { break }
+                    group?.let { g -> runCatching { api.groupCover(g) }.getOrNull() }?.let { url ->
+                        checks.setCover(row.albumId, url)
+                        if (row.albumId in container.missingCovers.value) checks.setUseMbCover(row.albumId, true)
+                    }
+                }
+                if (System.currentTimeMillis() >= mbDownUntil) container.settings.updatePrefs { it.copy(mbGroupCoversDone = true) }
+            }
+            // 0c) Songs with poor tags ("she's so high tal bachmann", "Unknown Artist"): find title and artist.
+            val metaDao = container.db.trackMeta()
+            val metaDone = metaDao.checkedSince(started - 180 * DAY).toHashSet()
+            val knownKeys = container.db.derived().mainArtistsByPresence().map { TextNormalizer.matchKey(it.displayName) }.toSet()
+            val weak = container.db.library().trackBasics()
+                .filter { it.id !in metaDone && TrackIdentifier.needsIdentification(it.title, it.artistCredit, it.albumTitle) }
+            var identified = 0
+            for ((i, t) in weak.withIndex()) {
+                if (System.currentTimeMillis() - started > budget) { applyIdentified(identified); return continueLater(learned) }
+                setProgress(workDataOf(KEY_PHASE to "Titel", KEY_DONE to i, KEY_TOTAL to weak.size))
+                val splits = buildList {
+                    if (!ReleaseMatcher.isPlaceholderArtist(t.artistCredit)) add(TrackIdentifier.Split(t.title, t.artistCredit!!))
+                    addAll(TrackIdentifier.splits(t.title, knownKeys))
+                }.distinct().take(4)
+                var found: Pair<TrackIdentifier.Split, TrackIdentifier.Match>? = null
+                // Deezer first (fast, no queue), MusicBrainz only when Deezer knows nothing.
+                for (sp in splits) {
+                    val list = try { fast.deezerTracks(sp.title, sp.artist) } catch (e: Exception) { emptyList() }
+                    TrackIdentifier.best(sp, t.durationSec, list)?.let { found = sp to it; break }
+                }
+                var mbMissed = false
+                if (found == null) for (sp in splits) {
+                    val list = try { mb { api.searchRecordings(TrackIdentifier.query(sp)) } } catch (e: MusicBrainz.Rejected) { emptyList() } catch (e: MbDown) { mbMissed = true; break }
+                    TrackIdentifier.best(sp, t.durationSec, list)?.let { found = sp to it; break }
+                }
+                if (found == null && mbMissed) continue // asked again next time, not "nothing found"
+                val m = found?.second?.candidate
+                val metaRow = (app.mymusic.data.db.TrackMetaEntity(
+                    trackId = t.id, title = m?.title, artist = m?.artistCredit, album = m?.album?.takeIf { t.albumTitle.isNullOrBlank() || TrackIdentifier.needsIdentification(t.title, t.artistCredit, t.albumTitle) },
+                    year = m?.year, mbRecordingId = m?.id, releaseGroupId = m?.releaseGroupId, origTitle = t.title, origArtist = t.artistCredit,
+                    confidence = found?.second?.confidence ?: 0.0, checkedAtMs = System.currentTimeMillis(),
+                ))
+                metaDao.upsert(metaRow)
+                container.hubSync.recordMeta(metaRow) // also "nothing found": other devices don't search again
+                if (m != null) identified++
+            }
+            applyIdentified(identified)
             // 2) Artists that are not album artists (singles, features): by name, most present first.
             val artists = container.db.derived().mainArtistsByPresence().filter { TextNormalizer.matchKey(it.displayName) !in knownArtists }
             for ((i, ar) in artists.withIndex()) {
                 if (System.currentTimeMillis() - started > budget) return continueLater(learned)
                 setProgress(workDataOf(KEY_PHASE to "Künstler", KEY_DONE to i, KEY_TOTAL to artists.size))
-                try { learnArtist(null, ar.displayName) } catch (e: MusicBrainz.Rejected) { }
+                try { learnArtist(null, ar.displayName) } catch (e: MusicBrainz.Rejected) { } catch (e: MbDown) { break }
             }
             if (learned) container.brain.catalogChanged()
-            status("Fertig ✓ (${now()}) – neue Alben und Künstler werden wöchentlich automatisch geprüft.")
+            if (deferred.get() > 0 || System.currentTimeMillis() < mbDownUntil) {
+                status("Fertig bis auf ${deferred.get()} Alben (${now()}) – MusicBrainz war zeitweise nicht erreichbar, die prüfe ich in 30 Minuten nach.")
+                retryIn(applicationContext, 30)
+            } else status("Fertig ✓ (${now()}) – neue Alben und Künstler werden wöchentlich automatisch geprüft.")
             return Result.success()
         } catch (e: Exception) {
             if (learned) container.brain.catalogChanged()
@@ -247,6 +267,11 @@ class AlbumCheckWorker(context: Context, params: WorkerParameters) : CoroutineWo
         const val KEY_PHASE = "phase"
         private const val KEY_PERIODIC = "periodic"
         private const val KEY_MANUAL = "manual"
+
+        /** One more round later (for albums MusicBrainz couldn't answer). */
+        fun retryIn(context: Context, minutes: Long) = WorkManager.getInstance(context).enqueueUniqueWork("$NAME-later", ExistingWorkPolicy.REPLACE,
+            OneTimeWorkRequestBuilder<AlbumCheckWorker>().setInitialDelay(minutes, java.util.concurrent.TimeUnit.MINUTES)
+                .setConstraints(Constraints.Builder().setRequiredNetworkType(NetworkType.UNMETERED).build()).build())
         private const val CHANNEL = "collection-check"
         private const val NOTIFICATION_ID = 4711
         private const val DAY = 86_400_000L

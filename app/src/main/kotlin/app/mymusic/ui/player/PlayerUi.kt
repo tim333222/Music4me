@@ -44,8 +44,6 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.CircularProgressIndicator
-import androidx.compose.material3.DropdownMenu
-import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -329,30 +327,40 @@ private class TrackMenu(
 @Composable
 private fun MoreButton(m: TrackMenu) {
     var open by remember { mutableStateOf(false) }
+    RoundIcon(AppIcons.More, "Mehr", onClick = { open = true })
+    if (open) PlayerActionSheet(m) { open = false }
+}
+
+/** The ··· sheet of the player, like Apple Music: the song on top, then calm groups of actions. */
+@Composable
+private fun PlayerActionSheet(m: TrackMenu, onDismiss: () -> Unit) {
     val inMix by m.vm.inDjMix.collectAsStateWithLifecycle()
-    Box {
-        RoundIcon(AppIcons.More, "Mehr", onClick = { open = true })
-        DropdownMenu(expanded = open, onDismissRequest = { open = false }) {
-            val id = m.s.mediaId
-            if (id != null && !m.isEpisode) {
-                if (!id.startsWith("ext:")) {
-                    DropdownMenuItem(text = { Text("Zu Playlist hinzufügen") }, leadingIcon = { Icon(AppIcons.PlaylistAdd, null) }, onClick = { open = false; m.onTrackAction("playlist", id) })
-                    DropdownMenuItem(text = { Text("Zum Album") }, leadingIcon = { Icon(AppIcons.Album, null) }, onClick = { open = false; m.onTrackAction("album", id) })
-                }
-                DropdownMenuItem(text = { Text("Mix aus diesem Titel") }, leadingIcon = { Icon(AppIcons.Spark, null) }, onClick = { open = false; m.onRadio(id) })
-                DropdownMenuItem(text = { Text("Als Playlist speichern") }, leadingIcon = { Icon(AppIcons.Playlist, null) }, onClick = { open = false; m.onSaveFromTrack(id, m.s.title ?: "") })
-                if (inMix) {
-                    DropdownMenuItem(text = { Text("😊  Passt zum Mix") }, onClick = { open = false; m.vm.rate(1) })
-                    DropdownMenuItem(text = { Text("🙁  Passt nicht – weiter") }, onClick = { open = false; m.vm.rate(-1) })
-                }
-            }
-            DropdownMenuItem(text = { Text("Schlaftimer …") }, leadingIcon = { Icon(AppIcons.Sleep, null) }, onClick = { open = false; m.onSleep() })
-            if (id != null && !m.isEpisode && !id.startsWith("ext:")) {
-                DropdownMenuItem(text = { Text("Angaben korrigieren") }, leadingIcon = { Icon(AppIcons.Settings, null) }, onClick = { open = false; m.onEditInfo(id) })
-                DropdownMenuItem(text = { Text("Song löschen", color = Color(0xFFFF453A)) }, leadingIcon = { Icon(AppIcons.Close, null, tint = Color(0xFFFF453A)) },
-                    onClick = { open = false; m.onTrackAction("delete", id) })
-            }
-        }
+    val starred by m.vm.currentStarred.collectAsStateWithLifecycle()
+    val id = m.s.mediaId
+    val song = id != null && !m.isEpisode
+    val local = song && id?.startsWith("ext:") == false
+    val groups = buildList {
+        if (local) add(listOf(
+            app.mymusic.ui.design.SheetAction("Zu Playlist hinzufügen", AppIcons.PlaylistAdd) { m.onTrackAction("playlist", id!!) },
+            app.mymusic.ui.design.SheetAction("Zum Album", AppIcons.Album) { m.onTrackAction("album", id!!) },
+        ))
+        if (song) add(listOf(
+            app.mymusic.ui.design.SheetAction("Mix aus diesem Titel", AppIcons.Spark) { m.onRadio(id!!) },
+            app.mymusic.ui.design.SheetAction("Als Playlist speichern", AppIcons.Playlist) { m.onSaveFromTrack(id!!, m.s.title ?: "") },
+        ))
+        if (song && inMix) add(listOf(
+            app.mymusic.ui.design.SheetAction("Passt zum Mix  😊") { m.vm.rate(1) },
+            app.mymusic.ui.design.SheetAction("Passt nicht – weiter  🙁") { m.vm.rate(-1) },
+        ))
+        add(listOf(app.mymusic.ui.design.SheetAction("Schlaftimer", AppIcons.Sleep) { m.onSleep() }))
+        if (local) add(listOf(
+            app.mymusic.ui.design.SheetAction("Angaben bearbeiten", AppIcons.Settings) { m.onEditInfo(id!!) },
+            app.mymusic.ui.design.SheetAction("Song löschen", AppIcons.Close, destructive = true) { m.onTrackAction("delete", id!!) },
+        ))
+    }
+    app.mymusic.ui.design.ActionSheet(onDismiss, groups) {
+        app.mymusic.ui.design.SongSheetHeader(m.s.coverArt, m.s.title ?: "", listOfNotNull(m.s.artist, m.s.album).joinToString(" · ").ifBlank { null },
+            favorite = if (song) starred else null) { m.vm.toggleFavorite() }
     }
 }
 

@@ -76,7 +76,7 @@ data class AppPrefs(
     /** Use the on-device model for the DJ when it is installed. */
     val aiLocal: Boolean = true,
     /** Sure, complete album corrections are applied by themselves while the collection check runs. */
-    val mbAutoApply: Boolean = false,
+    val mbAutoApply: Boolean = true,
     /** A DJ mix doesn't just end: fitting songs keep coming (like Autoplay in Apple Music). */
     val endlessDj: Boolean = true,
 )
@@ -174,7 +174,7 @@ class ServerSettings(private val context: Context) {
             recentSearches = p[K.recentSearches] ?: "",
             mbStatus = p[K.mbStatus] ?: "", mbAuto = p[K.mbAuto] ?: false, tipsSeen = p[K.tipsSeen] ?: false,
             mbMatcherVersion = p[K.mbMatcher] ?: 1,
-            coverAuditAtMs = p[K.coverAudit] ?: 0, mbGroupCoversDone = p[K.groupCovers] ?: false, mbAutoApply = p[K.mbAutoApply] ?: false, endlessDj = p[K.endlessDj] ?: true,
+            coverAuditAtMs = p[K.coverAudit] ?: 0, mbGroupCoversDone = p[K.groupCovers] ?: false, mbAutoApply = p[K.mbAutoApply] ?: true, endlessDj = p[K.endlessDj] ?: true,
             aiLocal = p[K.aiLocal] ?: true,
         )
     }
@@ -193,7 +193,7 @@ class ServerSettings(private val context: Context) {
                 p[K.aiEnabled] ?: d.aiEnabled, p[K.aiKind] ?: d.aiKind, p[K.aiBaseUrl] ?: d.aiBaseUrl, p[K.aiModel] ?: d.aiModel,
                 p[K.weekly] ?: d.weeklyPlaylists, p[K.weeklyTop], p[K.weeklyLtnh], p[K.weeklyAt] ?: 0,
                 p[K.recentSearches] ?: "", p[K.mbStatus] ?: "", p[K.mbAuto] ?: false, p[K.tipsSeen] ?: false, p[K.mbMatcher] ?: 1, p[K.coverAudit] ?: 0, p[K.groupCovers] ?: false, p[K.aiLocal] ?: true,
-                p[K.mbAutoApply] ?: false, p[K.endlessDj] ?: true,
+                p[K.mbAutoApply] ?: true, p[K.endlessDj] ?: true,
             )
             val n = change(cur)
             p[K.theme] = n.themeMode; p[K.dynamic] = n.dynamicColor; p[K.qWifi] = n.streamQualityWifi; p[K.qMobile] = n.streamQualityMobile

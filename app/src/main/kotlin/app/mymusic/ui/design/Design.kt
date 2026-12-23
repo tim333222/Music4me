@@ -1,6 +1,11 @@
 package app.mymusic.ui.design
 
 import androidx.compose.foundation.background
+import kotlinx.coroutines.launch
+import androidx.compose.ui.draw.clip
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -210,6 +215,63 @@ fun StatusCard(ok: Boolean, title: String, details: List<String>, actions: @Comp
                 details.forEach { Text(it, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant) }
                 Row(Modifier.padding(top = 10.dp), horizontalArrangement = Arrangement.spacedBy(8.dp), content = actions)
             }
+        }
+    }
+}
+
+/** One row of an [ActionSheet]: label left, icon right (like iOS); destructive rows are red. */
+data class SheetAction(val label: String, val icon: androidx.compose.ui.graphics.vector.ImageVector? = null, val destructive: Boolean = false, val onClick: () -> Unit)
+
+/**
+ * An iOS-style action sheet: an optional header card (cover, title), then rounded groups of actions with
+ * hairlines between them. The sheet slides away first, then the action runs — calm, like Apple Music.
+ */
+@OptIn(androidx.compose.material3.ExperimentalMaterial3Api::class)
+@Composable
+fun ActionSheet(onDismiss: () -> Unit, groups: List<List<SheetAction>>, header: (@Composable () -> Unit)? = null) {
+    val state = androidx.compose.material3.rememberModalBottomSheetState(skipPartiallyExpanded = true)
+    val scope = androidx.compose.runtime.rememberCoroutineScope()
+    val red = Color(0xFFFF453A)
+    fun run(a: SheetAction) { scope.launch { state.hide() }.invokeOnCompletion { onDismiss(); a.onClick() } }
+    androidx.compose.material3.ModalBottomSheet(
+        onDismissRequest = onDismiss, sheetState = state, containerColor = MaterialTheme.colorScheme.surfaceContainerLow,
+        dragHandle = { Box(Modifier.padding(top = 8.dp, bottom = 6.dp).size(width = 36.dp, height = 5.dp).background(MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.4f), CircleShape)) },
+    ) {
+        Column(Modifier.verticalScroll(androidx.compose.foundation.rememberScrollState()).padding(horizontal = 12.dp).padding(bottom = 12.dp).navigationBarsPadding()) {
+            header?.let { h ->
+                Surface(color = MaterialTheme.colorScheme.surfaceContainerHigh, shape = RoundedCornerShape(14.dp), modifier = Modifier.fillMaxWidth()) { h() }
+            }
+            groups.filter { it.isNotEmpty() }.forEach { g ->
+                Spacer(Modifier.height(10.dp))
+                Surface(color = MaterialTheme.colorScheme.surfaceContainerHigh, shape = RoundedCornerShape(14.dp), modifier = Modifier.fillMaxWidth()) {
+                    Column {
+                        g.forEachIndexed { i, a ->
+                            Row(Modifier.fillMaxWidth().clickable { run(a) }.heightIn(min = 50.dp).padding(horizontal = 16.dp, vertical = 12.dp), verticalAlignment = Alignment.CenterVertically) {
+                                Text(a.label, style = MaterialTheme.typography.bodyLarge, color = if (a.destructive) red else MaterialTheme.colorScheme.onSurface, modifier = Modifier.weight(1f))
+                                a.icon?.let { Icon(it, null, Modifier.size(22.dp), tint = if (a.destructive) red else MaterialTheme.colorScheme.onSurface) }
+                            }
+                            if (i < g.lastIndex) androidx.compose.material3.HorizontalDivider(Modifier.padding(start = 16.dp), thickness = 0.5.dp, color = MaterialTheme.colorScheme.outlineVariant)
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+/** The header of a song's action sheet: cover, title, artist — and the heart on the right. */
+@Composable
+fun SongSheetHeader(coverArt: String?, title: String, subtitle: String?, favorite: Boolean?, onFavorite: () -> Unit = {}) {
+    Row(Modifier.fillMaxWidth().padding(12.dp), verticalAlignment = Alignment.CenterVertically) {
+        Cover(coverArt, Modifier.size(52.dp), size = 128, shape = RoundedCornerShape(8.dp), title = title)
+        Column(Modifier.weight(1f).padding(horizontal = 12.dp)) {
+            Text(title, style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.SemiBold), maxLines = 1, overflow = TextOverflow.Ellipsis)
+            subtitle?.let { Text(it, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis) }
+        }
+        if (favorite != null) Box(Modifier.size(40.dp).clip(CircleShape).background(MaterialTheme.colorScheme.surfaceContainerHighest).clickable(onClick = onFavorite),
+            contentAlignment = Alignment.Center) {
+            Icon(if (favorite) AppIcons.Favorite else AppIcons.FavoriteBorder, if (favorite) "Aus Lieblingssongs entfernen" else "Zu Lieblingssongs",
+                Modifier.size(22.dp), tint = if (favorite) Color(0xFFFF375F) else MaterialTheme.colorScheme.onSurface)
         }
     }
 }
