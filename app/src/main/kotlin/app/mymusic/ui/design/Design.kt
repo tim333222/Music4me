@@ -231,27 +231,33 @@ data class SheetAction(val label: String, val icon: androidx.compose.ui.graphics
 fun ActionSheet(onDismiss: () -> Unit, groups: List<List<SheetAction>>, header: (@Composable () -> Unit)? = null) {
     val state = androidx.compose.material3.rememberModalBottomSheetState(skipPartiallyExpanded = true)
     val scope = androidx.compose.runtime.rememberCoroutineScope()
-    val red = Color(0xFFFF453A)
     fun run(a: SheetAction) { scope.launch { state.hide() }.invokeOnCompletion { onDismiss(); a.onClick() } }
     androidx.compose.material3.ModalBottomSheet(
         onDismissRequest = onDismiss, sheetState = state, containerColor = MaterialTheme.colorScheme.surfaceContainerLow,
         dragHandle = { Box(Modifier.padding(top = 8.dp, bottom = 6.dp).size(width = 36.dp, height = 5.dp).background(MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.4f), CircleShape)) },
     ) {
-        Column(Modifier.verticalScroll(androidx.compose.foundation.rememberScrollState()).padding(horizontal = 12.dp).padding(bottom = 12.dp).navigationBarsPadding()) {
-            header?.let { h ->
-                Surface(color = MaterialTheme.colorScheme.surfaceContainerHigh, shape = RoundedCornerShape(14.dp), modifier = Modifier.fillMaxWidth()) { h() }
-            }
-            groups.filter { it.isNotEmpty() }.forEach { g ->
-                Spacer(Modifier.height(10.dp))
-                Surface(color = MaterialTheme.colorScheme.surfaceContainerHigh, shape = RoundedCornerShape(14.dp), modifier = Modifier.fillMaxWidth()) {
-                    Column {
-                        g.forEachIndexed { i, a ->
-                            Row(Modifier.fillMaxWidth().clickable { run(a) }.heightIn(min = 50.dp).padding(horizontal = 16.dp, vertical = 12.dp), verticalAlignment = Alignment.CenterVertically) {
-                                Text(a.label, style = MaterialTheme.typography.bodyLarge, color = if (a.destructive) red else MaterialTheme.colorScheme.onSurface, modifier = Modifier.weight(1f))
-                                a.icon?.let { Icon(it, null, Modifier.size(22.dp), tint = if (a.destructive) red else MaterialTheme.colorScheme.onSurface) }
-                            }
-                            if (i < g.lastIndex) androidx.compose.material3.HorizontalDivider(Modifier.padding(start = 16.dp), thickness = 0.5.dp, color = MaterialTheme.colorScheme.outlineVariant)
+        ActionSheetContent(groups, header) { run(it) }
+    }
+}
+
+/** The inside of an [ActionSheet] (also drawn on its own in screenshot tests). */
+@Composable
+fun ActionSheetContent(groups: List<List<SheetAction>>, header: (@Composable () -> Unit)?, onAction: (SheetAction) -> Unit) {
+    val red = Color(0xFFFF453A)
+    Column(Modifier.verticalScroll(androidx.compose.foundation.rememberScrollState()).padding(horizontal = 12.dp).padding(bottom = 12.dp).navigationBarsPadding()) {
+        header?.let { h ->
+            Surface(color = MaterialTheme.colorScheme.surfaceContainerHigh, shape = RoundedCornerShape(14.dp), modifier = Modifier.fillMaxWidth()) { h() }
+        }
+        groups.filter { it.isNotEmpty() }.forEach { g ->
+            Spacer(Modifier.height(10.dp))
+            Surface(color = MaterialTheme.colorScheme.surfaceContainerHigh, shape = RoundedCornerShape(14.dp), modifier = Modifier.fillMaxWidth()) {
+                Column {
+                    g.forEachIndexed { i, a ->
+                        Row(Modifier.fillMaxWidth().clickable { onAction(a) }.heightIn(min = 50.dp).padding(horizontal = 16.dp, vertical = 12.dp), verticalAlignment = Alignment.CenterVertically) {
+                            Text(a.label, style = MaterialTheme.typography.bodyLarge, color = if (a.destructive) red else MaterialTheme.colorScheme.onSurface, modifier = Modifier.weight(1f))
+                            a.icon?.let { Icon(it, null, Modifier.size(22.dp), tint = if (a.destructive) red else MaterialTheme.colorScheme.onSurface) }
                         }
+                        if (i < g.lastIndex) androidx.compose.material3.HorizontalDivider(Modifier.padding(start = 16.dp), thickness = 0.5.dp, color = MaterialTheme.colorScheme.outlineVariant)
                     }
                 }
             }

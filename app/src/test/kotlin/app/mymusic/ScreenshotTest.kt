@@ -17,6 +17,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
+import androidx.compose.foundation.background
 import androidx.compose.ui.graphics.asAndroidBitmap
 import androidx.compose.ui.test.captureToImage
 import androidx.compose.ui.test.junit4.createComposeRule
@@ -161,6 +162,17 @@ class ScreenshotTest {
         }
     }
 
+    @Composable private fun sheet() = androidx.compose.foundation.layout.Box(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.surfaceContainerLow)) {
+        val A = app.mymusic.ui.design.SheetAction
+        app.mymusic.ui.design.ActionSheetContent(listOf(
+            listOf(A("Zu Playlist hinzufügen", app.mymusic.ui.components.AppIcons.PlaylistAdd) {}, A("Zum Album", app.mymusic.ui.components.AppIcons.Album) {}),
+            listOf(A("Mix aus diesem Titel", app.mymusic.ui.components.AppIcons.Spark) {}, A("Als Playlist speichern", app.mymusic.ui.components.AppIcons.Playlist) {}),
+            listOf(A("Schlaftimer", app.mymusic.ui.components.AppIcons.Sleep) {}),
+            listOf(A("Angaben bearbeiten", app.mymusic.ui.components.AppIcons.Settings) {}, A("Song löschen", app.mymusic.ui.components.AppIcons.Close, destructive = true) {}),
+        ), header = { app.mymusic.ui.design.SongSheetHeader(null, "Hells Bells", "AC/DC · Back in Black", favorite = true) }) {}
+    }
+
+    @Test @Config(qualifiers = TITAN) fun titanSheet() = shot("titan-9-sheet") { sheet() }
     @Test @Config(qualifiers = TITAN) fun titanSearch() = shot("titan-7-search") { search() }
     @Test @Config(qualifiers = TITAN) fun titanMix() = shot("titan-8-mix") { mixHeader() }
     @Test @Config(qualifiers = PHONE) fun phoneMix() = shot("phone-4-mix") { mixHeader() }
