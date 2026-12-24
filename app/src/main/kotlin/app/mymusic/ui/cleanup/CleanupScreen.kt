@@ -241,7 +241,7 @@ fun CleanupScreen(onBack: () -> Unit, open: (String) -> Unit, vm: CleanupViewMod
                     item { app.mymusic.ui.design.SectionHeader("Auf dem NAS") }
                     item {
                         app.mymusic.ui.design.InsetGroup {
-                            app.mymusic.ui.design.NavRow(AppIcons.Check, "Korrekturen in die Dateien schreiben", "Damit ist die Sammlung auch ausserhalb der App sauber",
+                            app.mymusic.ui.design.NavRow(AppIcons.Check, "In die Dateien schreiben", "Deine Korrekturen – damit die Sammlung überall sauber ist",
                                 value = "${ui.tagsToWrite}", badge = Ds.Green) { if (ui.tagsToWrite > 0 && busy == null) confirm = "tags" }
                             app.mymusic.ui.design.NavRow(AppIcons.Library, "Ordner aufräumen", "Künstler / Jahr – Album / 01 Titel", value = "${ui.moves.size}", badge = Ds.Blue) { page = "moves" }
                             app.mymusic.ui.design.NavRow(AppIcons.Lyrics, "Songtexte aufs NAS", "Gefundene Texte dauerhaft neben die Songs legen", value = "${ui.lyricsToExport}",
