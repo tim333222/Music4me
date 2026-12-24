@@ -114,14 +114,14 @@ fun startServer(port: Int, key: String, hub: SyncHub, seq: () -> Long, files: Mu
             MusicFiles.serve(ex, f)
         }
         // Tidying the music folder: write tags, move files (see Organizer). POST {"ops":[…]} → {"results":[…]}
-        organizer?.let { org ->
+        organizer?.let { tidy ->
             server.createContext("/api/v1/organize") { ex ->
                 try {
                     if (ex.requestMethod != "POST") return@createContext ex.error(405, "POST only")
                     if (!ok(ex)) return@createContext ex.error(401, "Falscher Kopplungsschlüssel")
                     val body = ex.requestBody.use { it.readNBytes(MAX_BODY + 1) }
                     if (body.size > MAX_BODY) return@createContext ex.error(413, "Zu groß")
-                    val results = org.run(org.json.JSONObject(String(body)).getJSONArray("ops"))
+                    val results = tidy.run(org.json.JSONObject(String(body)).getJSONArray("ops"))
                     onFilesChanged()
                     ex.send(200, org.json.JSONObject().put("results", results).toString())
                 } catch (e: Exception) { ex.error(400, e.message ?: "Ungültige Anfrage") }
