@@ -15,7 +15,7 @@ import java.security.SecureRandom
 import java.util.Base64
 import java.util.concurrent.Executors
 
-const val VERSION = "2"
+const val VERSION = "3"
 private const val MAX_BODY = 32 * 1024 * 1024
 
 /** JSON of the sync protocol (shared format for the Android app and the future Mac app). */
@@ -65,7 +65,7 @@ fun keyOf(ex: HttpExchange): String = ex.requestHeaders.getFirst("Authorization"
     ?: MusicFiles.query(ex)["key"].orEmpty()
 
 fun startServer(port: Int, key: String, hub: SyncHub, seq: () -> Long, files: MusicFiles? = null, status: () -> String = { "" },
-                library: Library? = null, onFilesChanged: () -> Unit = {}, covers: CoverCache? = null): HttpServer {
+                library: Library? = null, onFilesChanged: () -> Unit = {}, covers: CoverCache? = null, organizer: Organizer? = null): HttpServer {
     val authorized = { ex: HttpExchange -> MessageDigest.isEqual(keyOf(ex).toByteArray(), key.toByteArray()) }
     val server = HttpServer.create(InetSocketAddress(port), 0)
     // Status page for the browser (read-only, no key, no data): "is it running, does it see my music?"
@@ -113,6 +113,20 @@ fun startServer(port: Int, key: String, hub: SyncHub, seq: () -> Long, files: Mu
                 ?: return@createContext ex.error(404, "Nicht gefunden")
             MusicFiles.serve(ex, f)
         }
+        // Tidying the music folder: write tags, move files (see Organizer). POST {"ops":[…]} → {"results":[…]}
+        organizer?.let { org ->
+            server.createContext("/api/v1/organize") { ex ->
+                try {
+                    if (ex.requestMethod != "POST") return@createContext ex.error(405, "POST only")
+                    if (!ok(ex)) return@createContext ex.error(401, "Falscher Kopplungsschlüssel")
+                    val body = ex.requestBody.use { it.readNBytes(MAX_BODY + 1) }
+                    if (body.size > MAX_BODY) return@createContext ex.error(413, "Zu groß")
+                    val results = org.run(org.json.JSONObject(String(body)).getJSONArray("ops"))
+                    onFilesChanged()
+                    ex.send(200, org.json.JSONObject().put("results", results).toString())
+                } catch (e: Exception) { ex.error(400, e.message ?: "Ungültige Anfrage") }
+            }
+        }
         server.createContext("/api/v1/lyrics") { ex ->
             if (!ok(ex)) return@createContext ex.error(401, "Falscher Kopplungsschlüssel")
             val l = MusicFiles.query(ex)["id"]?.let(lib::lyrics) ?: return@createContext ex.error(404, "Kein Songtext")
@@ -138,13 +152,14 @@ fun main() {
     // File count is cached for a minute: large music folders take a moment to walk through.
     var cached = 0 to 0L
     fun fileCount(): Int { if (System.currentTimeMillis() - cached.second > 60_000) cached = music.list().size to System.currentTimeMillis(); return cached.first }
-    val library = Library(store, music)
+    val organizer = Organizer(music, trash, File(dataDir, "aliases.json"))
+    val library = Library(store, music, organizer::idFor)
     // Keep the library current: at start, every 10 minutes, and soon after uploads or deletions.
     val scanner = java.util.concurrent.Executors.newSingleThreadScheduledExecutor()
     scanner.scheduleWithFixedDelay({ runCatching { val n = library.scan(); if (n > 0) println("Bibliothek: $n Änderungen, ${library.count()} Titel") } }, 0, 10, java.util.concurrent.TimeUnit.MINUTES)
     val rescanSoon = { scanner.schedule({ runCatching { library.scan() } }, 20, java.util.concurrent.TimeUnit.SECONDS); Unit }
     val covers = CoverCache(File(dataDir, "covers"), library)
-    startServer(port, key, hub, { store.maxSeq() }, music, library = library, onFilesChanged = rescanSoon, covers = covers, status = {
+    startServer(port, key, hub, { store.maxSeq() }, music, library = library, onFilesChanged = rescanSoon, covers = covers, organizer = organizer, status = {
         val esc = { s: String -> s.replace("&", "&amp;").replace("<", "&lt;") }
         "<tr><td>Version</td><td>$VERSION</td></tr>" +
             "<tr><td>Musikordner</td><td>${esc(music.root.path)}</td></tr>" +

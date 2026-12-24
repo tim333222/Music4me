@@ -13,7 +13,7 @@ import java.util.logging.Logger
  * The hub's music library: every audio file in /music with its tags, published as "track" records in the
  * sync feed (devices fetch only what changed). Missing tags are taken from the path "Artist/Album/NN Title.ext".
  */
-class Library(private val store: SqliteSyncStore, private val files: MusicFiles) {
+class Library(private val store: SqliteSyncStore, private val files: MusicFiles, private val ids: (String) -> String = ::idOf) {
     init { Logger.getLogger("org.jaudiotagger").level = Level.OFF } // the tag library is very chatty
 
     @Volatile private var byId: Map<String, JSONObject> = emptyMap()
@@ -26,6 +26,7 @@ class Library(private val store: SqliteSyncStore, private val files: MusicFiles)
     fun scan(): Int {
         val known = store.inCollection("track").associate { r -> (r.data?.let { JSONObject(it) }?.optString("path") ?: "") to r }
         val seen = HashSet<String>()
+        val written = HashSet<String>()
         var changes = 0
         val coverInDir = HashMap<String, Boolean>() // folder → has a cover image (checked once per folder)
         val now = System.currentTimeMillis()
@@ -41,9 +42,11 @@ class Library(private val store: SqliteSyncStore, private val files: MusicFiles)
                     coverInDir.getOrPut(dir) { files.resolve(path)?.let { folderCover(it) } != null }
                 if (unchanged && !coverAdded) continue
                 val t = read(path, size, mtime)
+                written += t.getString("id")
                 store.put(SyncRecord("track", t.getString("id"), t.toString(), now, "hub")); changes++
             }
-            for ((path, r) in known) if (path !in seen && r.data != null) { store.put(r.copy(data = null, updatedAt = now, deviceId = "hub")); changes++ }
+            // A moved song keeps its ID: its old path is gone, but the record was just rewritten under the new one.
+            for ((path, r) in known) if (path !in seen && r.data != null && r.id !in written) { store.put(r.copy(data = null, updatedAt = now, deviceId = "hub")); changes++ }
         }
         byId = store.inCollection("track").mapNotNull { r -> r.data?.let { r.id to JSONObject(it) } }.toMap()
         return changes
@@ -53,7 +56,7 @@ class Library(private val store: SqliteSyncStore, private val files: MusicFiles)
         val f = files.resolve(path)!!
         val parts = path.split('/')
         val fromName = Regex("^\\s*(\\d{1,3})\\s*[-.]?\\s*(.+)$").find(f.nameWithoutExtension)
-        val o = JSONObject().put("id", idOf(path)).put("path", path).put("size", size).put("mtime", mtime).put("rv", READER_VERSION)
+        val o = JSONObject().put("id", ids(path)).put("path", path).put("size", size).put("mtime", mtime).put("rv", READER_VERSION)
             .put("albumKey", albumFolder(path))
             .put("title", fromName?.groupValues?.get(2) ?: f.nameWithoutExtension)
             .put("artist", parts.getOrNull(parts.size - 3) ?: "").put("album", parts.getOrNull(parts.size - 2) ?: "")
