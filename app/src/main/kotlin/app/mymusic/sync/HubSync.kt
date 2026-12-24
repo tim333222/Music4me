@@ -440,7 +440,8 @@ class HubSyncWorker(context: Context, params: WorkerParameters) : CoroutineWorke
     override suspend fun doWork(): Result {
         val c = (applicationContext as MyMusicApp).container
         if (c.settings.hub.first() == null) return Result.success()
-        return try { c.hubSync.syncNow(); Result.success() } catch (e: Exception) { Result.retry() }
+        // The NAS may be off most of the day: a few quick retries, then simply the next hourly attempt (changes wait safely on the phone).
+        return try { c.hubSync.syncNow(); Result.success() } catch (e: Exception) { if (runAttemptCount < 2) Result.retry() else Result.success() }
     }
 
     companion object {

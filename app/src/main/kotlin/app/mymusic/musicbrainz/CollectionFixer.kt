@@ -2,12 +2,16 @@ package app.mymusic.musicbrainz
 
 import app.mymusic.AppContainer
 import app.mymusic.core.meta.AlbumFix
-import app.mymusic.core.meta.AlbumFixer
+import app.mymusic.core.meta.AlbumIdentifier
+import app.mymusic.core.meta.DeezerCatalog
+import app.mymusic.core.meta.HttpGet
+import app.mymusic.core.meta.HttpReply
+import app.mymusic.core.meta.ItunesCatalog
+import app.mymusic.core.meta.MusicBrainzCatalog
+import app.mymusic.core.meta.MusicCatalog
 import app.mymusic.core.meta.LocalTrack
-import app.mymusic.core.meta.ReleaseMatcher
 import app.mymusic.core.meta.ReleaseTrack
 import app.mymusic.core.meta.TrackFix
-import app.mymusic.core.meta.TracklistMatcher
 import app.mymusic.data.db.AlbumCheckEntity
 import app.mymusic.data.db.AlbumEntity
 import app.mymusic.data.db.TrackEntity
@@ -16,6 +20,9 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import org.json.JSONArray
 import org.json.JSONObject
+
+/** A found release with its song-by-song comparison and the correction. */
+typealias Checked = AlbumIdentifier.Checked
 
 /**
  * Makes a messy collection clean: every album is compared with MusicBrainz song by song (title, length,
@@ -31,91 +38,23 @@ class CollectionFixer(private val container: AppContainer) {
 
     // ------------------------------------------------------------------ checking
 
-    data class Checked(val details: app.mymusic.core.meta.ReleaseDetails, val result: TracklistMatcher.Result, val combined: Double, val fix: AlbumFix)
-
-    private val fast by lazy { FastSources(app.mymusic.subsonic.SubsonicClient.defaultHttp) }
+    /** Your songs as the shared engine (core module) compares them. */
+    private fun local(tracks: List<TrackEntity>) = tracks.map { LocalTrack(it.id, it.title, it.artistCredit, it.durationSec, it.trackNumber, it.discNumber) }
 
     /**
-     * Finds the release that IS this album. Fast first: Deezer's catalogue (and Apple's, if Deezer doesn't know
-     * it) are searched and their track lists compared with your songs — usually within a second. A sure match
-     * is then looked up at MusicBrainz by its barcode (one request instead of seven). Only albums the fast
-     * catalogues don't know go the slow, careful MusicBrainz way. [call] runs each MusicBrainz request
-     * (it keeps MusicBrainz' one-per-second rule).
+     * Finds the release that IS this album ([AlbumIdentifier]): album search in Deezer and Apple with a cleaned
+     * title, then — for wrong or empty album names — the songs themselves vote for their album, MusicBrainz last.
+     * Runs on the phone; results reach the hub (and every device) with the next sync.
      */
-    suspend fun identify(album: AlbumEntity, tracks: List<TrackEntity>, api: MusicBrainz, call: suspend (() -> Any?) -> Any?,
-                         onlyRelease: String? = null, query: String? = null): Checked? = withContext(Dispatchers.IO) {
-        val local = tracks.map { LocalTrack(it.id, it.title, it.artistCredit, it.durationSec, it.trackNumber, it.discNumber) }
-        if (local.isEmpty()) return@withContext null
-        val keepArtists = isClassical(tracks)
-        fun check(details: app.mymusic.core.meta.ReleaseDetails, conf: Double): Checked {
-            val r = TracklistMatcher.match(local, details)
-            return Checked(details, r, conf * 0.3 + r.confidence * 0.7, AlbumFixer.propose(r, album.name, album.artistCredit, album.year, keepArtists))
-        }
-        fun good(c: Checked?) = c != null && c.result.sure && c.combined >= 0.85
-
-        // 1) Fast catalogues.
-        var best: Checked? = null
-        if (onlyRelease == null) {
-            val title = query ?: album.name
-            val artist = if (query != null) null else album.artistCredit
-            for (source in listOf("dz", "it")) {
-                val found = try { if (source == "dz") fast.deezerSearch(artist, title) else fast.itunesSearch(artist, title) } catch (e: Exception) { emptyList() }
-                val scored = found.mapNotNull { c ->
-                    (ReleaseMatcher.score(album.name, album.artistCredit, local.size, album.year, c)?.confidence
-                        ?: if (query != null) 0.5 else null)?.let { c to it }
-                }.sortedByDescending { it.second }.take(3)
-                for ((c, conf) in scored) {
-                    val details = try { if (source == "dz") fast.deezerAlbum(c.id) else fast.itunesAlbum(c.id) } catch (e: Exception) { null } ?: continue
-                    val checked = check(details, conf)
-                    if (best == null || checked.combined > best.combined) best = checked
-                    if (good(checked)) break
-                }
-                if (good(best)) break
-            }
-            // 2) Sure? Then MusicBrainz' own release through the barcode — exact, and with MusicBrainz IDs.
-            val upc = best?.details?.barcode
-            if (good(best) && upc != null) {
-                @Suppress("UNCHECKED_CAST")
-                val byCode = (try { call { api.searchReleases("barcode:$upc") } } catch (e: Exception) { null }) as? List<app.mymusic.core.meta.ReleaseCandidate>
-                for (c in byCode.orEmpty().take(2)) {
-                    val details = (try { call { api.releaseDetails(c.id) } } catch (e: Exception) { null }) as? app.mymusic.core.meta.ReleaseDetails ?: continue
-                    val checked = check(details.copy(coverUrl = best.details.coverUrl), 0.95)
-                    if (good(checked)) return@withContext checked
-                }
-                return@withContext best
-            }
-            if (good(best)) return@withContext best
+    suspend fun identify(album: AlbumEntity, tracks: List<TrackEntity>, onlyRelease: String? = null, query: String? = null): AlbumIdentifier.Outcome =
+        withContext(Dispatchers.IO) {
+            AlbumIdentifier.identify(album.name, album.artistCredit, album.year, local(tracks.filter { !it.missing }), catalogs,
+                keepArtists = isClassical(tracks), query = query, onlyRelease = onlyRelease)
         }
 
-        // 3) The careful way: MusicBrainz search, up to three candidates opened.
-        val candidates = LinkedHashMap<String, Double>()
-        if (onlyRelease != null) candidates[onlyRelease] = 0.7
-        else {
-            val queries = if (query != null) listOf(query) else ReleaseMatcher.queries(album.name, album.artistCredit)
-            for (q in queries) {
-                @Suppress("UNCHECKED_CAST")
-                val found = (try { call { api.searchReleases(q) } } catch (e: MusicBrainz.Rejected) { null }) as? List<app.mymusic.core.meta.ReleaseCandidate> ?: continue
-                for (c in found) {
-                    val m = ReleaseMatcher.score(album.name, album.artistCredit, local.size, album.year, c)
-                        ?: if (query != null && c.score >= 70) ReleaseMatcher.Match(c, c.score / 200.0, ReleaseMatcher.Level.LIKELY) else null
-                    if (m != null && m.confidence > (candidates[c.id] ?: -1.0)) candidates[c.id] = m.confidence
-                }
-                if (candidates.values.any { it >= 0.9 } && candidates.size >= 3) break
-            }
-        }
-        for ((id, conf) in candidates.entries.sortedByDescending { it.value }.take(if (onlyRelease != null) 1 else 3)) {
-            val details = (try { call { api.releaseDetails(id) } } catch (e: MusicBrainz.Rejected) { null }) as? app.mymusic.core.meta.ReleaseDetails ?: continue
-            val checked = check(details, conf)
-            if (best == null || checked.combined > best.combined) best = checked
-            if (good(checked)) break
-        }
-        best?.takeIf { it.combined >= 0.55 && it.result.pairs.isNotEmpty() }
-    }
-
-    /** The best cover for a found album: Cover Art Archive for MusicBrainz releases, else the catalogue's own. */
-    fun coverFor(c: Checked, api: MusicBrainz): String? =
-        (if (MusicBrainz.isMusicBrainz(c.details.id)) runCatching { api.frontCover(c.details.id) ?: c.details.groupId?.let(api::groupCover) }.getOrNull() else null)
-            ?: c.details.coverUrl
+    /** The best cover for a found album: the catalogue's own, else the Cover Art Archive (this edition or any). */
+    fun coverFor(c: Checked): String? = c.details.coverUrl
+        ?: if (musicBrainz.owns(c.details.id)) runCatching { musicBrainz.frontCover(c.details.id, c.details.groupId) }.getOrNull() else null
 
     private fun isClassical(tracks: List<TrackEntity>): Boolean {
         val classical = tracks.count { t ->
@@ -128,7 +67,7 @@ class CollectionFixer(private val container: AppContainer) {
 
     /** Saves a found correction for the album (and sends it to the hub, so no other device checks again). */
     suspend fun store(album: AlbumEntity, c: Checked?, cover: String?, old: AlbumCheckEntity?): AlbumCheckEntity {
-        val sure = c != null && c.fix.sure && c.combined >= 0.8
+        val sure = c?.sure == true
         val row = AlbumCheckEntity(
             albumId = album.id, mbReleaseId = c?.details?.id, mbTitle = c?.details?.title, mbArtist = c?.fix?.albumArtist,
             mbYear = c?.details?.year, mbTrackCount = c?.details?.tracks?.size, coverUrl = cover ?: old?.coverUrl,
@@ -233,6 +172,28 @@ class CollectionFixer(private val container: AppContainer) {
     }
 
     companion object {
+        /** HTTP for the shared catalogues (through the app's OkHttp). */
+        private val httpGet = HttpGet { url, headers ->
+            val http = app.mymusic.subsonic.SubsonicClient.defaultHttp.newBuilder()
+                .connectTimeout(12, java.util.concurrent.TimeUnit.SECONDS).readTimeout(25, java.util.concurrent.TimeUnit.SECONDS).build()
+            val req = okhttp3.Request.Builder().url(url).apply { headers.forEach { (k, v) -> header(k, v) } }.build()
+            http.newCall(req).execute().use { r -> HttpReply(r.code, r.body.string()) }
+        }
+        /** Artists seen at MusicBrainz (the check learns where they come from, for the DJ's language guesses). */
+        val seenArtists = java.util.concurrent.ConcurrentLinkedQueue<Pair<String, String>>()
+        /** One instance of each catalogue for the whole app: their request limits hold across parallel albums. */
+        val musicBrainz by lazy { MusicBrainzCatalog(httpGet, onArtists = { seenArtists.addAll(it) }) }
+        val catalogs: List<MusicCatalog> by lazy { listOf(DeezerCatalog(httpGet), ItunesCatalog(httpGet), musicBrainz) }
+
+        /** A pasted link → the release it names ("dz:…", "it:…" or a MusicBrainz ID), or null. */
+        fun releaseFromLink(text: String): String? {
+            val t = text.trim()
+            Regex("deezer\\.(?:com|page\\.link)/(?:[a-z]{2}/)?album/(\\d+)").find(t)?.let { return "dz:" + it.groupValues[1] }
+            Regex("(?:music|itunes)\\.apple\\.com/.*?(?:/|id)(\\d{5,})(?:\\?|$)").find(t)?.let { return "it:" + it.groupValues[1] }
+            Regex("musicbrainz\\.org/release/([0-9a-f-]{36})").find(t)?.let { return it.groupValues[1] }
+            return null
+        }
+
         fun encode(p: Proposal): String {
             val f = p.fix
             return JSONObject()

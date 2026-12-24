@@ -7,7 +7,6 @@ import app.mymusic.data.db.TrackFile
 import androidx.room.withTransaction
 import org.json.JSONArray
 import org.json.JSONObject
-import java.security.MessageDigest
 
 /**
  * Turns the hub's library ("track" records) into the app's library. Songs the phone already knew keep their
@@ -132,33 +131,13 @@ class HubLibrary(private val container: AppContainer) {
     }
 
     companion object {
-        /** Album folder of a file (same rule as the hub): "CD 1", "Disc 2" … count as the album above them. */
-        fun albumFolder(path: String): String {
-            val dir = path.substringBeforeLast('/', "")
-            val last = dir.substringAfterLast('/')
-            return if (DISC.matches(last) && dir.contains('/')) dir.substringBeforeLast('/') else dir
-        }
-        private val DISC = Regex("(?i)^(cd|disc|disk|dvd|teil|part|vol\\.?|volume)\\s*[-_.]?\\s*\\d{1,2}\\b.*")
-        fun discFromPath(path: String): Int? = path.substringBeforeLast('/', "").substringAfterLast('/')
-            .let { DISC.find(it) }?.value?.let { Regex("\\d{1,2}").find(it)?.value?.toIntOrNull() }
-
-        /**
-         * The same ID on every device: album folder + album title (disc suffixes removed). Loose folders like
-         * "Importiert" also use the artist, so two different "Greatest Hits" there stay apart.
-         */
-        fun albumIdFor(path: String, albumTitle: String, artist: String?): String {
-            val folder = albumFolder(path)
-            val title = albumTitle.lowercase().replace(Regex("[\\(\\[]?\\b(cd|disc|disk)\\s*\\d+[\\)\\]]?"), "").replace(Regex("[^\\p{L}\\p{N}]+"), "")
-            val loose = folder.isEmpty() || folder.substringAfterLast('/').equals("Importiert", ignoreCase = true)
-            return "alb-" + idOf(folder + "\u0000" + title + if (loose) "\u0000" + mainArtist(artist ?: "").lowercase() else "").take(16)
-        }
-
-        /** "Drake feat. Rihanna" → "Drake". */
-        fun mainArtist(credit: String): String =
-            credit.split(Regex("(?i)\\s+(feat\\.?|ft\\.?|featuring|with|vs\\.?|x)\\s+|\\s*[,;/&]\\s*")).first().trim().ifEmpty { credit }
-
+        // The album rules live in the core module: the hub groups songs exactly the same way.
+        fun albumFolder(path: String): String = app.mymusic.core.meta.AlbumKeys.albumFolder(path)
+        fun discFromPath(path: String): Int? = app.mymusic.core.meta.AlbumKeys.discFromPath(path)
+        fun albumIdFor(path: String, albumTitle: String, artist: String?): String = app.mymusic.core.meta.AlbumKeys.albumIdFor(path, albumTitle, artist)
+        fun mainArtist(credit: String): String = app.mymusic.core.meta.AlbumKeys.mainArtist(credit)
         /** The hub's song ID for a path (same rule as on the hub). */
-        fun idOf(path: String) = MessageDigest.getInstance("SHA-1").digest(path.toByteArray()).joinToString("") { "%02x".format(it) }.take(20)
-        fun albumId(artist: String?, album: String) = "hub-" + idOf((artist ?: "").lowercase() + "\u0000" + album.lowercase()).take(16)
+        fun idOf(path: String) = app.mymusic.core.meta.AlbumKeys.idOf(path)
+        fun albumId(artist: String?, album: String) = app.mymusic.core.meta.AlbumKeys.syncId(artist, album)
     }
 }

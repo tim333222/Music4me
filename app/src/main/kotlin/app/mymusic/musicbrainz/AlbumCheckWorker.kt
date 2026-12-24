@@ -44,6 +44,7 @@ class AlbumCheckWorker(context: Context, params: WorkerParameters) : CoroutineWo
     private val container get() = (applicationContext as MyMusicApp).container
     private var lastCall = 0L
     private val fast by lazy { FastSources(SubsonicClient.defaultHttp) }
+    private val fixer by lazy { CollectionFixer(container) }
 
     /** MusicBrainz allows one request per second; busy answers are retried up to 3 times. */
     private val mbLock = kotlinx.coroutines.sync.Mutex()
@@ -113,6 +114,11 @@ class AlbumCheckWorker(context: Context, params: WorkerParameters) : CoroutineWo
         if (container.settings.currentPrefs().mbMatcherVersion < MATCHER_VERSION) {
             checks.clearUnmatched()
             checks.recheckAll() // every album is compared song by song once (cover choices stay)
+            // Found but not sure, and not decided by you: the new engine (song vote) gets another go.
+            checks.allOnce().forEach { c ->
+                val p = CollectionFixer.decode(c.proposalJson)
+                if (p != null && !p.applied && !p.ignored && c.score < 1.0) checks.upsert(c.copy(checkedAtMs = 0))
+            }
             container.settings.updatePrefs { it.copy(mbMatcherVersion = MATCHER_VERSION) }
         }
         val doneAlbums = checks.checkedSince(started - 90 * DAY).toHashSet()
@@ -140,8 +146,6 @@ class AlbumCheckWorker(context: Context, params: WorkerParameters) : CoroutineWo
             }
             // 1) Albums, song by song: up to three candidate releases are opened and their track lists compared
             //    with your songs (titles, lengths, positions). Only a checked match becomes a correction.
-            val fixer = CollectionFixer(container)
-            val junk = setOf("unbekanntesalbum", "unknownalbum", "importiert", "singles", "")
             val todo = albums.filter { it.id !in doneAlbums }
             val autoApply = container.settings.currentPrefs().mbAutoApply
             var applied = 0
@@ -153,23 +157,28 @@ class AlbumCheckWorker(context: Context, params: WorkerParameters) : CoroutineWo
                     batch.map { a ->
                         async {
                             val old = checks.get(a.id)
-                            if (TextNormalizer.matchKey(a.name) in junk) { fixer.store(a, null, null, old); doneCount.incrementAndGet(); return@async }
+                            // Applied or ignored by you: never touched again.
+                            val decided = CollectionFixer.decode(old?.proposalJson)?.let { it.applied || it.ignored } == true
+                            if (decided) { doneCount.incrementAndGet(); return@async }
                             val tracks = container.db.library().albumTracksOnce(a.id).filter { !it.missing }
-                            val found = try { fixer.identify(a, tracks, api, call = { block -> mb { block() } }) }
-                                catch (e: MusicBrainz.Rejected) { null }
+                            val out = try { fixer.identify(a, tracks) }
                                 catch (e: kotlinx.coroutines.CancellationException) { throw e }
-                                catch (e: Exception) { deferred.incrementAndGet(); doneCount.incrementAndGet(); return@async } // MusicBrainz down / network hiccup: next round
-                            val cover = found?.let { f -> kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) { fixer.coverFor(f, api) } }
+                                catch (e: Exception) { null }
+                            val found = out?.best
+                            if (out == null || (found == null && out.incomplete)) { deferred.incrementAndGet(); doneCount.incrementAndGet(); return@async } // a service was down: next round
+                            // "Nothing found" never replaces an earlier find.
+                            if (found == null && old?.mbReleaseId != null) { checks.upsert(old.copy(checkedAtMs = System.currentTimeMillis())); doneCount.incrementAndGet(); return@async }
+                            val cover = found?.let { f -> kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) { fixer.coverFor(f) } }
                             fixer.store(a, found, cover, old)
-                            if (autoApply && found != null && found.fix.sure && found.combined >= 0.8 && found.fix.changeCount > 0 && fixer.apply(a.id) > 0) synchronized(this@AlbumCheckWorker) { applied++ }
+                            if (autoApply && found != null && found.sure && found.fix.changeCount > 0 && fixer.apply(a.id) > 0) synchronized(this@AlbumCheckWorker) { applied++ }
                             val n = doneCount.incrementAndGet()
                             setProgress(workDataOf(KEY_PHASE to "Alben", KEY_DONE to n, KEY_TOTAL to albums.size))
                             notify(n, albums.size, a.name)
                         }
                     }.awaitAll()
                 }
-                api.lastArtistIds.values.flatten().distinct().forEach { (id, name) -> try { learnArtist(id, name) } catch (e: MusicBrainz.Rejected) { } catch (e: MbDown) { } }
-                api.lastArtistIds.clear()
+                generateSequence { CollectionFixer.seenArtists.poll() }.toList().distinct()
+                    .forEach { (id, name) -> try { learnArtist(id, name) } catch (e: MusicBrainz.Rejected) { } catch (e: MbDown) { } }
             }
             // 0b) Albums recognised earlier but without a cover: try the release group once.
             if (!container.settings.currentPrefs().mbGroupCoversDone) {
@@ -290,7 +299,7 @@ class AlbumCheckWorker(context: Context, params: WorkerParameters) : CoroutineWo
         private const val NOTIFICATION_ID = 4711
         private const val DAY = 86_400_000L
         private const val BUDGET = 8 * 60_000L // Android stops background work after 10 minutes
-        private const val MATCHER_VERSION = 3
+        private const val MATCHER_VERSION = 4
 
         /** Started by you: runs now (any connection), replacing a paused attempt. Turns on the weekly check. */
         suspend fun startNow(context: Context) {

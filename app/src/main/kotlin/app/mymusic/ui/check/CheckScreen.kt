@@ -146,19 +146,19 @@ class CheckViewModel(private val application: Application) : AndroidViewModel(ap
     fun ignore(albumId: String) = viewModelScope.launch { fixer.ignore(albumId); note.value = "Ignoriert – wird nicht mehr vorgeschlagen" }
 
     /** Your own search ("Künstler Album") for an album that wasn't recognised — or to pick another edition. */
-    fun searchFor(album: AlbumEntity, query: String) = job("Suche bei MusicBrainz …") {
-        val api = MusicBrainz(app.mymusic.subsonic.SubsonicClient.defaultHttp)
-        var last = 0L
-        val call: suspend (() -> Any?) -> Any? = { block ->
-            val wait = 1100 - (System.currentTimeMillis() - last); if (wait > 0) kotlinx.coroutines.delay(wait); last = System.currentTimeMillis()
-            kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) { block() }
-        }
-        val q = query.trim().let { if (it.contains(':')) it else "release:(${it.replace(Regex("[\\\\\"()\\[\\]{}^~*?:/+!&|-]"), " ")})" }
+    fun searchFor(album: AlbumEntity, query: String) = job("Suche …") {
         val tracks = container.db.library().albumTracksOnce(album.id).filter { !it.missing }
-        val found = fixer.identify(album, tracks, api, call, query = q)
-        val cover = found?.let { f -> kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) { fixer.coverFor(f, api) } }
-        if (found == null) "Nichts gefunden, das zu deinen Songs passt. Versuch es mit Künstler und Albumtitel."
-        else { fixer.store(album, found, cover, container.db.checks().get(album.id)); "Gefunden: „${found.details.title}“ – ${found.result.pairs.size} von ${tracks.size} Songs passen" }
+        // A pasted Deezer/Apple Music/MusicBrainz link checks exactly that album; otherwise your words are searched everywhere.
+        val link = CollectionFixer.releaseFromLink(query)
+        val out = if (link != null) fixer.identify(album, tracks, onlyRelease = link) else fixer.identify(album, tracks, query = query.trim())
+        val found = out.best
+        val cover = found?.let { f -> kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) { fixer.coverFor(f) } }
+        when {
+            found != null -> { fixer.store(album, found, cover, container.db.checks().get(album.id)); "Gefunden: „${found.details.title}“ – ${found.result.pairs.size} von ${tracks.size} Songs passen" }
+            out.incomplete -> "Ein Musikdienst antwortet gerade nicht – versuch es gleich noch einmal."
+            link != null -> "Dieses Album passt nicht zu deinen Songs."
+            else -> "Nichts gefunden, das zu deinen Songs passt. Versuch es mit Künstler und Albumtitel – oder füge einen Link von Deezer, Apple Music oder MusicBrainz ein."
+        }
     }
     /**
      * "Übernehmen": MusicBrainz's album title and year become yours — for every song of the album, kept across
@@ -272,8 +272,9 @@ private fun CheckHome(ui: CheckUi, vm: CheckViewModel, onBack: () -> Unit, go: (
         item { app.mymusic.ui.design.BackBar(null, onBack) }
         item { app.mymusic.ui.design.LargeTitle("Sammlung prüfen") }
         item {
-            Text("Jedes Album wird Song für Song verglichen – Titel, Länge, Reihenfolge – mit Deezer, Apple Music und MusicBrainz gleichzeitig. Nur was eindeutig passt, wird vorgeschlagen. " +
-                "Deine Dateien bleiben unverändert; jede Korrektur lässt sich rückgängig machen.",
+            Text("Läuft auf deinem Handy: Jedes Album wird bei Deezer, Apple Music und MusicBrainz gesucht – stimmt der Albumname nicht, finden es seine Songs. " +
+                "Dann wird Song für Song verglichen (Titel, Länge, Reihenfolge); nur was eindeutig passt, wird vorgeschlagen. " +
+                "Ergebnisse gehen zum NAS, sobald der Hub läuft. Deine Dateien bleiben unverändert; jede Korrektur lässt sich rückgängig machen.",
                 style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(horizontal = 20.dp, vertical = 4.dp))
         }
         item {
@@ -306,6 +307,7 @@ private fun CheckHome(ui: CheckUi, vm: CheckViewModel, onBack: () -> Unit, go: (
                 }
             }
         }
+        item { BatteryCard() }
         if (sure.isNotEmpty()) item {
             // The one big button that makes a messy collection clean.
             androidx.compose.material3.Surface(color = MaterialTheme.colorScheme.primary.copy(alpha = 0.12f), shape = androidx.compose.foundation.shape.RoundedCornerShape(14.dp),
@@ -567,8 +569,8 @@ private fun ManualSearch(album: AlbumEntity, vm: CheckViewModel, onBack: () -> U
     Column(Modifier.fillMaxSize().statusBarsPadding()) {
         app.mymusic.ui.design.BackBar(album.name, onBack)
         app.mymusic.ui.design.LargeTitle("Selbst suchen")
-        Hint("Künstler und Albumtitel, so wie sie wirklich heißen. Gefundenes wird Song für Song mit deinem Album verglichen.")
-        androidx.compose.material3.OutlinedTextField(value = q, onValueChange = { q = it }, singleLine = true, label = { Text("Künstler und Album") },
+        Hint("Künstler und Albumtitel, so wie sie wirklich heißen – oder einen Link von Deezer, Apple Music oder MusicBrainz einfügen. Gefundenes wird Song für Song mit deinem Album verglichen.")
+        androidx.compose.material3.OutlinedTextField(value = q, onValueChange = { q = it }, singleLine = true, label = { Text("Künstler und Album oder Link") },
             modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp),
             keyboardOptions = androidx.compose.foundation.text.KeyboardOptions(imeAction = androidx.compose.ui.text.input.ImeAction.Search),
             keyboardActions = androidx.compose.foundation.text.KeyboardActions(onSearch = { vm.searchFor(album, q) }))
@@ -595,4 +597,26 @@ private fun Hint(text: String) {
 @Composable
 private fun Empty(text: String) {
     Text(text, style = MaterialTheme.typography.bodyLarge, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(horizontal = 20.dp, vertical = 24.dp))
+}
+
+/** OnePlus & Co. stop background work aggressively: one tap lets the check run through. */
+@Composable
+private fun BatteryCard() {
+    val ctx = androidx.compose.ui.platform.LocalContext.current
+    fun free() = ctx.getSystemService(android.os.PowerManager::class.java)?.isIgnoringBatteryOptimizations(ctx.packageName) ?: true
+    var ok by androidx.compose.runtime.remember { androidx.compose.runtime.mutableStateOf(free()) }
+    androidx.lifecycle.compose.LifecycleResumeEffect(Unit) { ok = free(); onPauseOrDispose { } }
+    if (ok) return
+    androidx.compose.material3.Surface(color = MaterialTheme.colorScheme.tertiaryContainer, shape = androidx.compose.foundation.shape.RoundedCornerShape(14.dp),
+        modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 6.dp)) {
+        Column(Modifier.padding(16.dp)) {
+            Text("Damit die Prüfung durchläuft", style = MaterialTheme.typography.titleMedium)
+            Text("Dein Handy bremst Apps im Hintergrund. Erlaube MyMusic, ohne Akku-Optimierung zu laufen – dann prüft es auch bei gesperrtem Bildschirm weiter.",
+                style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            Button(onClick = {
+                val direct = android.content.Intent(android.provider.Settings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS, android.net.Uri.parse("package:" + ctx.packageName))
+                runCatching { ctx.startActivity(direct) }.onFailure { runCatching { ctx.startActivity(android.content.Intent(android.provider.Settings.ACTION_IGNORE_BATTERY_OPTIMIZATION_SETTINGS)) } }
+            }, modifier = Modifier.padding(top = 10.dp)) { Text("Erlauben") }
+        }
+    }
 }

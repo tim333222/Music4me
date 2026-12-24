@@ -20,7 +20,8 @@ class FastSources(private val http: OkHttpClient) {
 
     // ------------------------------------------------------------------ Deezer
 
-    suspend fun deezerSearch(artist: String?, album: String): List<ReleaseCandidate> {
+    suspend fun deezerSearch(artist: String?, rawAlbum: String): List<ReleaseCandidate> {
+        val album = app.mymusic.core.meta.ReleaseMatcher.cleanTitle(rawAlbum) // "… [Remastered] CD1" finds nothing at Deezer
         val queries = listOfNotNull(
             artist?.takeIf { it.isNotBlank() && !it.startsWith("Verschiedene") }?.let { "artist:\"${q(it)}\" album:\"${q(album)}\"" },
             listOfNotNull(artist?.takeIf { !it.startsWith("Verschiedene") }, album).joinToString(" "),
