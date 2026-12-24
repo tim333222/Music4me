@@ -119,6 +119,14 @@ private fun MainUi() {
 
     val askNotifications = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { }
     val context = LocalContext.current
+    // A tap on "Neu von deinen Künstlern" (notification) or the widget's buttons opens the right place.
+    LaunchedEffect(Unit) {
+        app.mymusic.discover.DiscoveryWorker.schedule(context)
+        (context as? android.app.Activity)?.intent?.getStringExtra("open")?.let { route ->
+            (context as android.app.Activity).intent.removeExtra("open")
+            if (route == "player") showPlayer = true else open(route)
+        }
+    }
     LaunchedEffect(Unit) {
         if (Build.VERSION.SDK_INT >= 33 &&
             ContextCompat.checkSelfPermission(context, Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED
@@ -217,6 +225,10 @@ private fun MainUi() {
                             app.mymusic.ui.settings.SettingsScreen(onBack = back, onEditServer = { open("setup") }, onOpen = open)
                         } else if (top == "check") {
                             app.mymusic.ui.check.CheckScreen(onBack = back, open = open)
+                        } else if (top == "discover") {
+                            app.mymusic.ui.discover.DiscoverScreen(onBack = back, open = open, onPlayPreview = { tracks, i -> player.playPreviews(tracks, i) })
+                        } else if (top == "review") {
+                            app.mymusic.ui.review.ReviewScreen(onBack = back, open = open, onPlay = play)
                         } else if (top == "cleanup") {
                             app.mymusic.ui.cleanup.CleanupScreen(onBack = back, open = open)
                         } else if (top == "sources") {

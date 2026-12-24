@@ -121,6 +121,19 @@ class PlayerViewModel(app: Application) : AndroidViewModel(app) {
         }
     }
     val state: StateFlow<NowPlaying> = _state.asStateFlow()
+    /** 30-second previews (Entdecken): played like any song, so lock screen, watch and car work too. */
+    fun playPreviews(tracks: List<app.mymusic.discover.PreviewTrack>, index: Int) {
+        val c = controller ?: return
+        val items = tracks.filter { it.url != null }.mapIndexed { i, t ->
+            androidx.media3.common.MediaItem.Builder().setMediaId("ext:preview:$i:${t.url.hashCode()}").setUri(t.url)
+                .setMediaMetadata(androidx.media3.common.MediaMetadata.Builder().setTitle(t.title).setArtist(t.artist).setAlbumTitle("Hörprobe")
+                    .setArtworkUri(t.cover?.let { app.mymusic.AppContainer.coverContentUri("url") .buildUpon().appendQueryParameter("u", it).build() }).build()).build()
+        }
+        if (items.isEmpty()) { message.value = "Für diese Songs gibt es keine Hörprobe"; return }
+        val start = tracks.take(index + 1).count { it.url != null } - 1
+        c.setMediaItems(items, start.coerceAtLeast(0), 0); c.prepare(); c.play()
+    }
+
     /** Screenshot tests: shows a given state without a player behind it. */
     @androidx.annotation.VisibleForTesting internal fun preview(s: NowPlaying) { _state.value = s }
     private var controller: MediaController? = null

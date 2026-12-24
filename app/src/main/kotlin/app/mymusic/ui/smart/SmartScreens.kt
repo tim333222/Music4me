@@ -126,6 +126,7 @@ fun HomeScreen(smart: SmartViewModel, currentTrackId: () -> String?, open: (Stri
         item {
             DjPrompt(input, { input = it }, busy, message, onSubmit = { submit(it) }, onFocus = { if (!busy) { input = ""; smart.prewarmAi() } })
         }
+        item { FeatureTiles(open) }
         item {
             // Quick access, like the tile grid at the top of Spotify's home: liked songs + recently played albums.
             val albums = recent.filter { it.albumId != null }.distinctBy { it.albumId }.take(5)
@@ -528,6 +529,21 @@ fun DiscoverScreen(smart: SmartViewModel, onBack: () -> Unit, open: (String) -> 
     }
 }
 
+
+/** Three doors on the home screen: discover new music, look back, tidy up. */
+@Composable
+internal fun FeatureTiles(open: (String) -> Unit) {
+    Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 6.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        listOf(Triple("Entdecken", "discover", listOf(Color(0xFFFF375F), Color(0xFFFF9F0A))),
+            Triple("Rückblick", "review", listOf(Color(0xFF5E5CE6), Color(0xFFBF5AF2))),
+            Triple("Aufräumen", "cleanup", listOf(Color(0xFF30B0C7), Color(0xFF34C759)))).forEach { (label, route, colors) ->
+            Box(Modifier.weight(1f).height(if (app.mymusic.ui.design.Ds.isShort()) 52.dp else 64.dp).clip(androidx.compose.foundation.shape.RoundedCornerShape(12.dp))
+                .background(Brush.linearGradient(colors)).clickable { open(route) }.padding(10.dp)) {
+                Text(label, color = Color.White, style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.Bold, modifier = Modifier.align(Alignment.BottomStart))
+            }
+        }
+    }
+}
 
 /** A compact tile of the quick-access grid on the home screen. */
 @Composable

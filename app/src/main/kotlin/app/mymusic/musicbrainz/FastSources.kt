@@ -86,6 +86,47 @@ class FastSources(private val http: OkHttpClient) {
         }
     }
 
+    // ------------------------------------------------------------------ discovering (Deezer)
+
+    data class DzArtist(val id: Long, val name: String, val picture: String?, val fans: Int)
+    data class DzAlbum(val id: Long, val title: String, val artist: String, val cover: String?, val date: String?, val type: String)
+    data class DzTrack(val title: String, val artist: String, val preview: String?, val durationSec: Int?, val position: Int)
+
+    suspend fun deezerArtist(name: String): DzArtist? {
+        val o = deezer("https://api.deezer.com/search/artist".toHttpUrl().newBuilder().addQueryParameter("q", name).addQueryParameter("limit", "5").build().toString()) ?: return null
+        val arr = o.optJSONArray("data") ?: return null
+        val key = app.mymusic.core.text.TextNormalizer.matchKey(name)
+        return (0 until arr.length()).map { arr.getJSONObject(it) }.firstOrNull { app.mymusic.core.text.TextNormalizer.matchKey(it.optString("name")) == key }?.let(::artistOf)
+    }
+
+    private fun artistOf(a: JSONObject) = DzArtist(a.optLong("id"), a.optString("name"), a.optString("picture_xl").ifBlank { null }, a.optInt("nb_fan"))
+
+    /** Albums, EPs and singles of an artist, newest first. */
+    suspend fun deezerArtistAlbums(id: Long): List<DzAlbum> {
+        val o = deezer("https://api.deezer.com/artist/$id/albums?limit=100") ?: return emptyList()
+        val arr = o.optJSONArray("data") ?: return emptyList()
+        return (0 until arr.length()).map { arr.getJSONObject(it) }.map { a ->
+            DzAlbum(a.optLong("id"), a.optString("title"), "", a.optString("cover_xl").ifBlank { null }, a.optString("release_date").ifBlank { null }, a.optString("record_type"))
+        }.sortedByDescending { it.date }
+    }
+
+    suspend fun deezerRelated(id: Long): List<DzArtist> {
+        val arr = deezer("https://api.deezer.com/artist/$id/related?limit=20")?.optJSONArray("data") ?: return emptyList()
+        return (0 until arr.length()).map { artistOf(arr.getJSONObject(it)) }
+    }
+
+    /** Songs with a 30-second preview: an album's tracks, or an artist's top songs. */
+    suspend fun deezerAlbumTracks(albumId: Long): List<DzTrack> = tracksOf(deezer("https://api.deezer.com/album/$albumId/tracks?limit=100"))
+    suspend fun deezerTopTracks(artistId: Long): List<DzTrack> = tracksOf(deezer("https://api.deezer.com/artist/$artistId/top?limit=5"))
+
+    private fun tracksOf(o: JSONObject?): List<DzTrack> {
+        val arr = o?.optJSONArray("data") ?: return emptyList()
+        return (0 until arr.length()).map { arr.getJSONObject(it) }.mapIndexed { i, x ->
+            DzTrack(x.optString("title_short").ifBlank { x.optString("title") }, x.optJSONObject("artist")?.optString("name").orEmpty(),
+                x.optString("preview").ifBlank { null }, x.optInt("duration").takeIf { it > 0 }, x.optInt("track_position", i + 1))
+        }
+    }
+
     // ------------------------------------------------------------------ Apple (iTunes catalogue)
 
     private var lastItunes = 0L
