@@ -406,10 +406,18 @@ fun SettingsScreen(onBack: () -> Unit, onEditServer: () -> Unit, onOpen: (String
                     Text("Ein echtes Sprachmodell (Qwen3, 1,7 Mrd. Parameter) direkt auf deinem Handy: versteht freie Wünsche, kennt deine Künstler – ohne Internet, ohne Server, nichts verlässt das Gerät.",
                         style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                     when (st) {
-                        is app.mymusic.ai.LocalModel.State.Missing -> androidx.compose.material3.Button(onClick = { vm.downloadModel() }) { Text("Herunterladen (ca. 1 GB, nur WLAN)") }
+                        is app.mymusic.ai.LocalModel.State.Missing -> {
+                            androidx.compose.material3.Button(onClick = { vm.downloadModel(mobile = true) }) { Text("Herunterladen (ca. 1 GB, auch mobil)") }
+                            TextButton(onClick = { vm.downloadModel(mobile = false) }) { Text("Lieber nur im WLAN laden") }
+                            Text("Über mobile Daten nie im Roaming.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        }
                         is app.mymusic.ai.LocalModel.State.Downloading -> {
                             LinearProgressIndicator(progress = { if (st.total > 0) st.done.toFloat() / st.total else 0f }, modifier = Modifier.fillMaxWidth())
                             Text("${st.done / 1_000_000} von ${st.total / 1_000_000} MB · läuft auch, wenn du die App schließt", style = MaterialTheme.typography.bodySmall)
+                            if (st.waitingForWifi) {
+                                Text("Wartet auf WLAN.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.primary)
+                                androidx.compose.material3.Button(onClick = { vm.downloadModel(mobile = true) }) { Text("Jetzt über mobile Daten laden") }
+                            }
                             TextButton(onClick = { vm.deleteModel() }) { Text("Abbrechen") }
                         }
                         is app.mymusic.ai.LocalModel.State.Ready -> {
@@ -424,7 +432,7 @@ fun SettingsScreen(onBack: () -> Unit, onEditServer: () -> Unit, onOpen: (String
                         }
                         is app.mymusic.ai.LocalModel.State.Failed -> {
                             Text(st.reason, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall)
-                            androidx.compose.material3.Button(onClick = { vm.downloadModel() }) { Text("Erneut versuchen") }
+                            androidx.compose.material3.Button(onClick = { vm.downloadModel(mobile = true) }) { Text("Erneut versuchen") }
                         }
                     }
                 }

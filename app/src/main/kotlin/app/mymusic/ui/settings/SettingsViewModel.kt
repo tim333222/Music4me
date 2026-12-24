@@ -121,10 +121,10 @@ class SettingsViewModel(private val app: Application) : AndroidViewModel(app) {
     val modelState = container.localModel.state
     init { viewModelScope.launch { container.localModel.watch() } }
 
-    fun downloadModel() {
-        container.localModel.download()
+    fun downloadModel(mobile: Boolean) {
+        container.localModel.download(mobile)
         viewModelScope.launch { container.localModel.watch() }
-        message.value = "Download läuft im Hintergrund (nur im WLAN) – du kannst die App normal weiter nutzen."
+        message.value = "Download läuft im Hintergrund (" + (if (mobile) "auch über mobile Daten, nie im Roaming" else "nur im WLAN") + ") – du kannst die App normal weiter nutzen."
     }
 
     fun deleteModel() { container.localModel.delete(); message.value = "KI-Modell gelöscht (ca. 1 GB frei)" }
