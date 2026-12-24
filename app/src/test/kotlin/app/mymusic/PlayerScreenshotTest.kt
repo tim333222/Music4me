@@ -66,6 +66,23 @@ class PlayerScreenshotTest {
         scope.groups.forEach { g -> item { app.mymusic.ui.settings.SettingsGroup(g) } }
     }
 
+    private fun cleanupVm() = app.mymusic.ui.cleanup.CleanupViewModel(RuntimeEnvironment.getApplication()).also { vm ->
+        Thread.sleep(800) // its own first count (empty library) is done; then the sample
+        vm.ui.value = app.mymusic.ui.cleanup.CleanupUi(false, app.mymusic.core.tidy.Tidy.health(420, 371, 398, 5200, 310, 46), 2840,
+            List(1260) { "Unsortiert/$it.mp3" to "Künstler/2001 – Album/$it.mp3" }, emptyList(), emptyList(), 22, 640, 5200)
+    }
+
+    private fun discoverState() {
+        val c = (RuntimeEnvironment.getApplication() as MyMusicApp).container
+        val r = { id: Long, t: String, a: String, d: String -> app.mymusic.discover.Release(id, t, a, null, d, "album") }
+        c.discovery.state.value = app.mymusic.discover.DiscoverState(System.currentTimeMillis(),
+            listOf(r(1, "Moon Music", "Coldplay", "2024-10-04"), r(2, "Songs of a Lost World", "The Cure", "2024-11-01"), r(3, "Hit Me Hard", "Billie Eilish", "2024-05-17")),
+            listOf(app.mymusic.discover.Gap("Coldplay", 6, 9, listOf(r(4, "Ghost Stories", "Coldplay", "2014-05-16"), r(5, "Mylo Xyloto", "Coldplay", "2011-10-24")))),
+            listOf(app.mymusic.discover.Suggestion(9, "Keane", null, "Weil du Coldplay und Snow Patrol hörst")))
+    }
+
+    @Test @Config(qualifiers = ScreenshotTest.TITAN) fun titanCleanup() { val vm = cleanupVm(); shot("titan-10-cleanup") { app.mymusic.ui.cleanup.CleanupScreen({}, {}, vm) } }
+    @Test @Config(qualifiers = ScreenshotTest.TITAN) fun titanDiscover() { discoverState(); shot("titan-11-discover") { app.mymusic.ui.discover.DiscoverScreen({}, {}, { _, _ -> }) } }
     @Test @Config(qualifiers = ScreenshotTest.TITAN) fun titanPlayer() = shot("titan-5-player") { player() }
     @Test @Config(qualifiers = ScreenshotTest.PHONE) fun phonePlayer() = shot("phone-3-player") { player() }
     @Test @Config(qualifiers = ScreenshotTest.TITAN) fun titanSettingsPage() = shot("titan-6-settings-page") { settingsPage() }

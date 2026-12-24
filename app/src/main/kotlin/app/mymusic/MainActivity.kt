@@ -122,8 +122,9 @@ private fun MainUi() {
     // A tap on "Neu von deinen Künstlern" (notification) or the widget's buttons opens the right place.
     LaunchedEffect(Unit) {
         app.mymusic.discover.DiscoveryWorker.schedule(context)
-        (context as? android.app.Activity)?.intent?.getStringExtra("open")?.let { route ->
-            (context as android.app.Activity).intent.removeExtra("open")
+        val activity = context as? android.app.Activity
+        activity?.intent?.getStringExtra("open")?.let { route ->
+            activity.intent.removeExtra("open")
             if (route == "player") showPlayer = true else open(route)
         }
     }
