@@ -23,6 +23,8 @@ class HubLibrary(private val container: AppContainer) {
         val byPath = HashMap<String, TrackEntity>()
         for (t in known) byPath[container.hubSync.relativePath(TrackFile(t.id, t.path, t.title, t.artistCredit, t.albumTitle, t.trackNumber, t.suffix, t.sizeBytes))] = t
         val gen = System.currentTimeMillis()
+        // Loudness information (ReplayGain) for even volume — kept beside the library.
+        container.replayGains.putAll(changed.filter { it.has("rg") }.associate { it.getString("id") to it.getDouble("rg") })
         val rows = changed.map { o ->
             val path = o.getString("path")
             val old = byPath[path]

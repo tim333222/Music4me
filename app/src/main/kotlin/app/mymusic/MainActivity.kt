@@ -229,6 +229,8 @@ private fun MainUi() {
                             app.mymusic.ui.discover.DiscoverScreen(onBack = back, open = open, onPlayPreview = { tracks, i -> player.playPreviews(tracks, i) })
                         } else if (top == "review") {
                             app.mymusic.ui.review.ReviewScreen(onBack = back, open = open, onPlay = play)
+                        } else if (top == "composers") {
+                            app.mymusic.ui.classical.ComposersScreen(onBack = back, onPlay = play)
                         } else if (top == "cleanup") {
                             app.mymusic.ui.cleanup.CleanupScreen(onBack = back, open = open)
                         } else if (top == "sources") {

@@ -57,6 +57,8 @@ class AppContainer(private val context: Context) {
     val endlessDj by lazy { app.mymusic.playback.EndlessDj(this, appScope) }
     /** Songs added on the go: in the library at once, sent to the NAS when it's reachable. */
     val inbox: app.mymusic.sources.MusicInbox by lazy { app.mymusic.sources.MusicInbox(context, this) }
+    /** Loudness per song (ReplayGain from the files, via the hub). */
+    val replayGains by lazy { app.mymusic.playback.ReplayGains(context) }
     /** "Entdecken": what's new from your artists, what you're missing, wishlist. */
     val discovery: app.mymusic.discover.Discovery by lazy { app.mymusic.discover.Discovery(context, this) }
     /** Every cover, stored once on the phone (works offline, same picture in every size). */

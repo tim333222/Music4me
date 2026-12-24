@@ -65,6 +65,7 @@ class PlaybackService : MediaLibraryService() {
         history = PlayHistory(container, player).also(player::addListener)
         container.sleep.player = player
         container.endlessDj.player = player
+        app.mymusic.playback.PlaybackExtras(applicationContext, container, scope).attach(player)
 
         // Queue survives restarts: restore once, then save on every change (debounced) and while playing.
         val store = QueueStore(java.io.File(filesDir, "queue.json")).also { queueStore = it }
@@ -114,6 +115,10 @@ class PlaybackService : MediaLibraryService() {
             this, 0, Intent(this, MainActivity::class.java),
             PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
         )
+        // The heart in the notification, on the lock screen and the watch follows the song that's playing.
+        player.addListener(object : androidx.media3.common.Player.Listener {
+            override fun onMediaItemTransition(mediaItem: MediaItem?, reason: Int) { refreshHeart(mediaItem?.mediaId) }
+        })
         player.setShuffleOrder(QueueShuffleOrder(IntArray(0)))
         exo = player
         // Play from the notification, lock screen or headphones always works — also after an error or at the end.
@@ -140,11 +145,39 @@ class PlaybackService : MediaLibraryService() {
         })
         session = MediaLibrarySession.Builder(this, sessionPlayer, LibraryCallback())
             .setSessionActivity(openApp)
+            .setMediaButtonPreferences(listOf(heartButton(false)))
             .setBitmapLoader(CoverBitmapLoader(container, applicationContext))
             .build()
     }
 
     override fun onGetSession(controllerInfo: MediaSession.ControllerInfo): MediaLibrarySession? = session
+
+    private val favCommand = androidx.media3.session.SessionCommand("mymusic.fav", android.os.Bundle.EMPTY)
+
+    private fun heartButton(on: Boolean) = androidx.media3.session.CommandButton.Builder(
+        if (on) androidx.media3.session.CommandButton.ICON_HEART_FILLED else androidx.media3.session.CommandButton.ICON_HEART_UNFILLED)
+        .setDisplayName(if (on) "Aus Lieblingssongs entfernen" else "Zu Lieblingssongs").setSessionCommand(favCommand).build()
+
+    private fun refreshHeart(id: String?) {
+        val container = (application as MyMusicApp).container
+        scope.launch {
+            val on = id != null && !id.startsWith("ep:") && !id.startsWith("ext:") && runCatching { container.db.library().tracksByIds(listOf(id)).firstOrNull()?.starred }.getOrNull() == true
+            withContext(Dispatchers.Main) { session?.setMediaButtonPreferences(listOf(heartButton(on))) }
+        }
+    }
+
+    /** ♥ from the notification, lock screen or watch: like in the app (saved at once, synced later). */
+    private fun toggleHeart() {
+        val container = (application as MyMusicApp).container
+        val id = session?.player?.currentMediaItem?.mediaId?.takeIf { !it.startsWith("ep:") && !it.startsWith("ext:") } ?: return
+        scope.launch {
+            val now = container.db.library().tracksByIds(listOf(id)).firstOrNull()?.starred == true
+            container.db.library().setStarred(id, !now)
+            if (container.hub != null) container.hubSync.record("star", id, if (!now) "1" else null) else container.outbox.star(id, !now)
+            container.brain.catalogChanged()
+            withContext(Dispatchers.Main) { session?.setMediaButtonPreferences(listOf(heartButton(!now))) }
+        }
+    }
 
     /** Swiping the app away keeps music playing; if nothing is playing, the service ends. */
     override fun onTaskRemoved(rootIntent: Intent?) {
@@ -217,6 +250,17 @@ class PlaybackService : MediaLibraryService() {
     }
 
     private inner class LibraryCallback : MediaLibrarySession.Callback {
+        override fun onConnect(session: MediaSession, controller: MediaSession.ControllerInfo): MediaSession.ConnectionResult =
+            MediaSession.ConnectionResult.AcceptedResultBuilder(session)
+                .setAvailableSessionCommands(MediaSession.ConnectionResult.DEFAULT_SESSION_AND_LIBRARY_COMMANDS.buildUpon().add(favCommand).build())
+                .build()
+
+        override fun onCustomCommand(session: MediaSession, controller: MediaSession.ControllerInfo, customCommand: androidx.media3.session.SessionCommand,
+                                     args: android.os.Bundle): com.google.common.util.concurrent.ListenableFuture<androidx.media3.session.SessionResult> {
+            if (customCommand.customAction == favCommand.customAction) { toggleHeart(); return com.google.common.util.concurrent.Futures.immediateFuture(androidx.media3.session.SessionResult(androidx.media3.session.SessionResult.RESULT_SUCCESS)) }
+            return super.onCustomCommand(session, controller, customCommand, args)
+        }
+
         /**
          * Buttons from outside — smartwatch (Mi Fitness, Wear OS), Bluetooth headphones, car, keyboard: handled here
          * directly, so play, pause, next and previous always reach the player, whatever sends them.

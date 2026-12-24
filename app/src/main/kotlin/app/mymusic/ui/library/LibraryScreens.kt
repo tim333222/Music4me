@@ -155,7 +155,7 @@ private fun LibraryHome(vm: LibraryViewModel, open: (String) -> Unit, onPlay: Pl
         LibraryOverview(
             LibraryCounts(songs = summary?.tracks, albums = albums.size.takeIf { it > 0 }, artists = summary?.artists,
                 playlists = playlists.size.takeIf { it > 0 }, liked = liked.size.takeIf { it > 0 }),
-            recent, onCategory = { categoryName = it.name }, onLiked = { open("liked") }, onAlbum = { open("album:$it") },
+            recent, onCategory = { categoryName = it.name }, onLiked = { open("liked") }, onAlbum = { open("album:$it") }, onComposers = { open("composers") },
         )
     }
 }
@@ -165,7 +165,8 @@ internal data class LibraryCounts(val songs: Int? = null, val albums: Int? = nul
 
 /** The library at a glance, like Apple Music: categories as clear rows, newest albums as tiles. */
 @Composable
-internal fun LibraryOverview(counts: LibraryCounts, recent: List<AlbumEntity>, onCategory: (LibraryFilter) -> Unit, onLiked: () -> Unit, onAlbum: (String) -> Unit) {
+internal fun LibraryOverview(counts: LibraryCounts, recent: List<AlbumEntity>, onCategory: (LibraryFilter) -> Unit, onLiked: () -> Unit, onAlbum: (String) -> Unit,
+                             onComposers: (() -> Unit)? = null) {
     val columns = if (androidx.compose.ui.platform.LocalConfiguration.current.screenWidthDp >= 600) 4 else 2
     LazyColumn(Modifier.fillMaxSize()) {
         item { app.mymusic.ui.design.NavRow(AppIcons.Playlist, "Playlists", value = counts.playlists?.toString()) { onCategory(LibraryFilter.PLAYLISTS) } }
@@ -173,6 +174,7 @@ internal fun LibraryOverview(counts: LibraryCounts, recent: List<AlbumEntity>, o
         item { app.mymusic.ui.design.NavRow(AppIcons.Album, "Alben", value = counts.albums?.toString()) { onCategory(LibraryFilter.ALBUMS) } }
         item { app.mymusic.ui.design.NavRow(AppIcons.Note, "Titel", value = counts.songs?.toString()) { onCategory(LibraryFilter.SONGS) } }
         item { app.mymusic.ui.design.NavRow(AppIcons.Favorite, "Lieblingssongs", value = counts.liked?.toString(), onClick = onLiked) }
+        onComposers?.let { go -> item { app.mymusic.ui.design.NavRow(AppIcons.Note, "Komponisten", "Klassik nach Werken") { go() } } }
         item { app.mymusic.ui.design.NavRow(AppIcons.Podcast, "Podcasts") { onCategory(LibraryFilter.PODCASTS) } }
         item { app.mymusic.ui.design.NavRow(AppIcons.DownloadDone, "Heruntergeladen", divider = false) { onCategory(LibraryFilter.DOWNLOADED) } }
         if (recent.isNotEmpty()) {

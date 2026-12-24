@@ -78,6 +78,17 @@ class Library(private val store: SqliteSyncStore, private val files: MusicFiles,
                 runCatching { FieldKey.valueOf("WORK") }.getOrNull()?.let(::field)?.let { o.put("work", it) } // only where the tag library knows it
                 field(FieldKey.DISC_TOTAL)?.toIntOrNull()?.let { o.put("discTotal", it) }
                 o.put("cover", runCatching { tag.firstArtwork != null }.getOrDefault(false))
+                // ReplayGain (loudness): stored differently per format, so looked for by name in every field.
+                runCatching {
+                    val it = tag.fields
+                    while (it.hasNext()) {
+                        val f = it.next().toString()
+                        if (f.contains("replaygain_track_gain", ignoreCase = true)) {
+                            Regex("(-?\\d+(?:[.,]\\d+)?)\\s*dB", RegexOption.IGNORE_CASE).find(f)?.groupValues?.get(1)?.replace(',', '.')?.toDoubleOrNull()?.let { g -> o.put("rg", g) }
+                            break
+                        }
+                    }
+                }
             }
         }
         if (!o.optBoolean("cover")) o.put("cover", folderCover(f) != null)
@@ -110,7 +121,7 @@ class Library(private val store: SqliteSyncStore, private val files: MusicFiles,
 
     companion object {
         /** Bump when the reader learns something new: every file is read once more. */
-        const val READER_VERSION = 2
+        const val READER_VERSION = 3
 
         /**
          * The album folder of a file: its folder, with "CD 1", "Disc 2", "Disk 3" sub-folders counted as the album

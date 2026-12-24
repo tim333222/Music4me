@@ -341,8 +341,13 @@ fun SettingsScreen(onBack: () -> Unit, onEditServer: () -> Unit, onOpen: (String
                 }
             }
             if (hub == null) item { Toggle("Wiedergaben an den Server melden", "Hält die Wiedergabezähler auf dem Server aktuell", prefs.scrobble) { v -> vm.update { it.copy(scrobble = v) } } }
+            group("Klang")
+            item { Toggle("Gleiche Lautstärke", "Laute und leise Aufnahmen klingen gleich laut (nutzt die ReplayGain-Angaben deiner Dateien)", prefs.evenLoudness) { v -> vm.update { it.copy(evenLoudness = v) } } }
+            item { Toggle("Sanfte Übergänge im DJ-Mix", "Songs blenden ineinander über wie bei einem DJ – Alben laufen unverändert", prefs.djTransitions) { v -> vm.update { it.copy(djTransitions = v) } } }
             group("Immer an")
             item { Info("Lückenlose Wiedergabe", "Alben wie Live-Mitschnitte laufen ohne Pause durch") }
+            item { Info("♥ in der Mitteilung", "Auf dem Sperrbildschirm, in der Mitteilung und auf der Uhr: ein Tipp aufs Herz macht den Song zum Lieblingssong") }
+            item { Info("Widget", "Halte den Startbildschirm gedrückt → Widgets → MyMusic: Cover, Pause, Weiter und ein DJ-Knopf") }
             item { Info("Schlaftimer", "Im Player unten in der Mitte (☾): nach Minuten, am Ende des Titels oder des Albums – die Musik blendet 30 Sekunden lang sanft aus") }
             item { Info("Gesten im Player", "Cover nach links/rechts wischen: nächster/vorheriger Titel · nach oben: Songtext · nach unten: schließen. Mini-Player nach oben schieben öffnet den Player.") }
 
