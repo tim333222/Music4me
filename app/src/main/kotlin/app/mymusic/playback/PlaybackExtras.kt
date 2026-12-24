@@ -82,7 +82,7 @@ class PlaybackExtras(private val context: Context, private val container: AppCon
 /** Loudness information from the files (sent by the hub), stored on the phone: song ID → gain in dB. */
 class ReplayGains(context: Context) {
     private val file = File(context.filesDir, "replaygain.json")
-    @Volatile private var map: Map<String, Double> = runCatching { JSONObject(file.readText()).let { o -> o.keySet().associateWith { o.getDouble(it) } } }.getOrDefault(emptyMap())
+    @Volatile private var map: Map<String, Double> = runCatching { JSONObject(file.readText()).let { o -> o.keys().asSequence().associateWith { k -> o.getDouble(k) } } }.getOrDefault(emptyMap())
     fun get(id: String) = map[id]
     @Synchronized fun putAll(values: Map<String, Double>) {
         if (values.isEmpty()) return
