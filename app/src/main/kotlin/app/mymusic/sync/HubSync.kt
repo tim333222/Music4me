@@ -385,6 +385,18 @@ class HubSync(private val context: Context, private val container: AppContainer)
     /** Songs from the phone (e.g. purchases in Download): in the library at once, onto the NAS when it's reachable. */
     suspend fun importFiles(uris: List<android.net.Uri>): String = container.inbox.addUris(uris)
 
+    /** Tidies the music folder on the NAS (hub 3+): write tags, move files. Returns per operation: null = ok, else the reason. */
+    suspend fun organize(ops: org.json.JSONArray): List<String?> = withContext(Dispatchers.IO) {
+        val h = container.hub ?: throw java.io.IOException("Kein Hub eingerichtet")
+        val body = JSONObject().put("ops", ops).toString().toRequestBody(json)
+        http.newCall(req(h, "/api/v1/organize").post(body).build()).execute().use { r ->
+            if (r.code == 404) throw java.io.IOException("Dein Hub ist zu alt – bitte in der Docker-App das Image aktualisieren (Version 3).")
+            if (!r.isSuccessful) throw java.io.IOException("Hub: HTTP ${r.code}")
+            val res = JSONObject(r.body.string()).getJSONArray("results")
+            (0 until res.length()).map { res.getJSONObject(it).let { o -> if (o.optBoolean("ok")) null else o.optString("error") } }
+        }
+    }
+
     /** Which of these paths already exist in the hub's music folder. */
     suspend fun existing(paths: List<String>): List<String> = withContext(Dispatchers.IO) {
         val h = container.settings.hub.first() ?: return@withContext emptyList()

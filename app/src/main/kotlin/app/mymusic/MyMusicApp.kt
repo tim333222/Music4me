@@ -152,8 +152,10 @@ class AppContainer(private val context: Context) {
     }
 
     /** The ID every device uses for a song (the hub's), and back. */
-    fun hubIdOf(appId: String): String = trackPaths[appId]?.let { app.mymusic.sync.HubLibrary.idOf(it) } ?: appId
-    fun appIdOf(hubId: String): String = appIdByHubId[hubId] ?: hubId
+    /** Hub IDs are 20 hex characters and stay the same when the hub moves a file — they are never derived from the path again. */
+    private val hubIdShape = Regex("^[0-9a-f]{20}$")
+    fun hubIdOf(appId: String): String = if (hubIdShape.matches(appId)) appId else trackPaths[appId]?.let { app.mymusic.sync.HubLibrary.idOf(it) } ?: appId
+    fun appIdOf(hubId: String): String = appIdByHubId[hubId]?.takeIf { !hubIdShape.matches(it) || it == hubId } ?: hubId
 
     /** Albums too: every device names an album by artist + title (the hub's rule), this phone may use older IDs. */
     private val hubAlbumByApp = java.util.concurrent.ConcurrentHashMap<String, String>()

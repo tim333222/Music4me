@@ -51,7 +51,7 @@ class LyricsRepository(context: Context, private val container: AppContainer) {
         container.hub?.let { h ->
             val path = container.db.library().tracksByIds(listOf(trackId)).firstOrNull()?.path
             if (path != null) runCatching {
-                val url = "${h.url}/api/v1/lyrics?id=${app.mymusic.sync.HubLibrary.idOf(path)}&key=${android.net.Uri.encode(h.key)}"
+                val url = "${h.url}/api/v1/lyrics?id=${container.hubIdOf(trackId)}&key=${android.net.Uri.encode(h.key)}"
                 app.mymusic.subsonic.SubsonicClient.defaultHttp.newCall(okhttp3.Request.Builder().url(url).build()).execute().use { r ->
                     if (r.isSuccessful) r.body.string().takeIf { it.isNotBlank() }?.let { chosen = LrcParser.parse(it, LyricsSourceKind.SERVER_LEGACY).takeIf { l -> !l.isEmpty } }
                 }
@@ -136,6 +136,20 @@ class LyricsRepository(context: Context, private val container: AppContainer) {
             )
         )
     }
+
+    /** Lyrics found on the internet, as an .lrc text for the NAS (null if none, or they came from the NAS anyway). */
+    fun cachedAsLrc(trackId: String): String? = runCatching {
+        val o = JSONObject(file(trackId).readText())
+        if (!o.optBoolean("found") || o.optString("source") == "SERVER_LEGACY") return null
+        val lines = o.optJSONArray("lines") ?: return null
+        (0 until lines.length()).joinToString("\n") { i ->
+            val l = lines.getJSONObject(i)
+            if (l.has("t")) { val t = l.getLong("t"); "[%02d:%02d.%02d]".format(t / 60000, (t / 1000) % 60, (t % 1000) / 10) + l.optString("x") } else l.optString("x")
+        }.takeIf { it.isNotBlank() }
+    }.getOrNull()
+
+    /** Track IDs that have lyrics stored on this phone. */
+    fun cachedIds(): List<String> = dir.listFiles()?.map { it.name.removeSuffix(".json") }.orEmpty()
 
     private fun readCache(file: File): Result? {
         if (!file.exists()) return null

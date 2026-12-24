@@ -301,7 +301,8 @@ fun SettingsScreen(onBack: () -> Unit, onEditServer: () -> Unit, onOpen: (String
             // ------------------------------------------------ library
             section("Sammlung", "Deine Sammlung sauber halten und die Bibliothek neu aufbauen.") {
             group("Sammlung")
-            item { Action("Sammlung prüfen", "Song für Song mit MusicBrainz abgleichen: richtige Titel, Nummern, Jahre, Cover") { onOpen("check") } }
+            item { Action("Sammlung prüfen", "Song für Song mit Deezer, Apple Music und MusicBrainz abgleichen: richtige Titel, Nummern, Jahre, Cover") { onOpen("check") } }
+            item { Action("Aufräumen", "Gesundheitswert, Doppelte, Qualität – und alles sauber in die Dateien und Ordner auf dem NAS") { onOpen("cleanup") } }
             item { Action("Künstler neu berechnen", "Erkennung und Sortierung lokal neu aufbauen (ohne Netz)", onClick = { vm.rebuildArtists() }) }
             item { Action("Musikquellen", "Jamendo, Internet Archive, Radio – in der Suche streamen, Freies in deine Bibliothek übernehmen") { onOpen("sources") } }
             if (hub == null) group("Server")

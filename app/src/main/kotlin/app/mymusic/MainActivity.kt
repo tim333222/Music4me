@@ -217,6 +217,8 @@ private fun MainUi() {
                             app.mymusic.ui.settings.SettingsScreen(onBack = back, onEditServer = { open("setup") }, onOpen = open)
                         } else if (top == "check") {
                             app.mymusic.ui.check.CheckScreen(onBack = back, open = open)
+                        } else if (top == "cleanup") {
+                            app.mymusic.ui.cleanup.CleanupScreen(onBack = back, open = open)
                         } else if (top == "sources") {
                             app.mymusic.ui.sources.SourcesScreen(onBack = back)
                         } else if (top == "setup") {
