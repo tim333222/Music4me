@@ -113,10 +113,16 @@ class Downloads(private val context: Context, private val container: AppContaine
         _snapshot.value = DownloadSnapshot(map + _snapshot.value.states, cache.cacheSpace)
     }
 
+    @Volatile private var wifiOnly = true
+
+    /** Wi-Fi only, or also mobile data – but while roaming only Wi-Fi (Media3 itself knows no roaming rule). */
     suspend fun setWifiOnly(wifiOnly: Boolean) {
+        this.wifiOnly = wifiOnly
         val m = manager()
+        app.mymusic.sync.NetPolicy.watchRoaming(context) { container.appScope.launch { setWifiOnly(this@Downloads.wifiOnly) } }
+        val unmetered = wifiOnly || app.mymusic.sync.NetPolicy.roaming.value
         withContext(Dispatchers.Main) {
-            m.requirements = Requirements(if (wifiOnly) Requirements.NETWORK_UNMETERED else Requirements.NETWORK)
+            m.requirements = Requirements(if (unmetered) Requirements.NETWORK_UNMETERED else Requirements.NETWORK)
         }
     }
 }

@@ -1,6 +1,7 @@
 package app.mymusic.ui.settings
 
 import app.mymusic.data.settings.ServerSettings
+import app.mymusic.sync.NetPolicy
 import app.mymusic.sync.HubUploadWorker
 import app.mymusic.playback.CoverPrefetchWorker
 import app.mymusic.sync.HubSyncWorker
@@ -65,7 +66,12 @@ class SettingsViewModel(private val app: Application) : AndroidViewModel(app) {
         }
     }
 
-    fun setWifiOnly(v: Boolean) = viewModelScope.launch { settings.setWifiOnlyDownloads(v); container.downloads.setWifiOnly(v) }
+    fun setWifiOnly(v: Boolean) = viewModelScope.launch {
+        settings.setWifiOnlyDownloads(v)
+        container.downloads.setWifiOnly(v)
+        kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) { NetPolicy.apply(app, !v) }
+        SyncWorker.schedule(app, settings.currentPrefs().autoSyncHours)
+    }
 
     fun testConnection() = work("Verbindung wird getestet …") {
         val c = settings.current() ?: return@work "Kein Server eingerichtet"
@@ -175,10 +181,11 @@ class SettingsViewModel(private val app: Application) : AndroidViewModel(app) {
     fun refreshCoverStats() = viewModelScope.launch(kotlinx.coroutines.Dispatchers.IO) { coverStats.value = container.covers.count() to container.covers.sizeBytes() }
     fun prefetchCovers() {
         CoverPrefetchWorker.start(app)
-        message.value = "Cover werden im WLAN aufs Handy geladen – läuft im Hintergrund weiter."
+        message.value = "Cover werden ${net()} aufs Handy geladen – läuft im Hintergrund weiter."
     }
 
-    fun hubUploadMusic() { HubUploadWorker.start(app); message.value = "Musik wird auf den Hub geladen (nur im WLAN, läuft im Hintergrund weiter) …" }
+    fun hubUploadMusic() { HubUploadWorker.start(app); message.value = "Musik wird ${net()} auf den Hub geladen – läuft im Hintergrund weiter …" }
+    private fun net() = if (NetPolicy.mobileData) "auch über mobile Daten (nie im Roaming)" else "im WLAN"
 
     fun syncNow() { SyncWorker.start(app); message.value = "Bibliothek wird aktualisiert …" }
 

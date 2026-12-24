@@ -289,11 +289,15 @@ fun SettingsScreen(onBack: () -> Unit, onEditServer: () -> Unit, onOpen: (String
                 item {
                     val up = hubUpload
                     Action("Musik auf den Hub hochladen", if (up != null) "Läuft: ${up.first} von ${up.second} Titeln" else
-                        "Lädt nur, was dem Hub fehlt – nur im WLAN, setzt nach Unterbrechungen fort") { vm.hubUploadMusic() }
+                        "Lädt nur, was dem Hub fehlt – " + (if (wifiOnly) "nur im WLAN" else "auch mobil, nie im Roaming") + ", setzt nach Unterbrechungen fort") { vm.hubUploadMusic() }
                 }
                 item { Action("Alle Cover aufs Handy laden", "$coverCount Cover gespeichert · ${bytes(coverBytes)} – damit sie auch unterwegs überall erscheinen") { vm.prefetchCovers() } }
                 group()
-                item { Info("Was synchronisiert wird", "Musikdateien (Erstbefüllung), korrigierte Angaben, 😊/🙁-Bewertungen, Hörverlauf und gelöschte Songs – automatisch im Heimnetz. Gelöschte Songs landen auf dem NAS 30 Tage im Papierkorb.") }
+                item { Info("Was synchronisiert wird", "Musikdateien (Erstbefüllung), korrigierte Angaben, 😊/🙁-Bewertungen, Hörverlauf und gelöschte Songs – automatisch im Hintergrund. Gelöschte Songs landen auf dem NAS 30 Tage im Papierkorb.") }
+            }
+            group("Mobile Daten", "Ohne diesen Schalter läuft alles im Hintergrund nur im WLAN. Streamen geht immer.")
+            item {
+                Toggle("Mobile Daten nutzen", "Sync, Hochladen, Downloads, Cover, Sammlung prüfen und Entdecken auch unterwegs – nie im Roaming", !wifiOnly) { vm.setWifiOnly(!it) }
             }
 
             }
@@ -311,7 +315,7 @@ fun SettingsScreen(onBack: () -> Unit, onEditServer: () -> Unit, onOpen: (String
             }
             if (hub == null) item {
                 val label = when (prefs.autoSyncHours) { 0 -> "Aus"; 6 -> "Alle 6 Stunden"; 12 -> "Alle 12 Stunden"; 24 -> "Täglich"; 168 -> "Wöchentlich"; else -> "Alle ${prefs.autoSyncHours} h" }
-                Action("Automatisch aktualisieren", "$label · nur im WLAN und bei ausreichend Akku") {
+                Action("Automatisch aktualisieren", "$label · " + (if (wifiOnly) "nur im WLAN" else "WLAN oder mobil") + " und bei ausreichend Akku") {
                     choice = ChoiceDialog("Automatisch aktualisieren", prefs.autoSyncHours.toString(),
                         listOf("0" to "Aus", "6" to "Alle 6 Stunden", "12" to "Alle 12 Stunden", "24" to "Täglich", "168" to "Wöchentlich"),
                         hint = "Neue Titel und Änderungen auf dem Server werden im Hintergrund übernommen; Offline-Musik wird dabei mit abgeglichen.") { v -> vm.update { it.copy(autoSyncHours = v.toInt()) } }
@@ -353,10 +357,9 @@ fun SettingsScreen(onBack: () -> Unit, onEditServer: () -> Unit, onOpen: (String
 
             // ------------------------------------------------ downloads
             }
-            section("Offline & Downloads", "Offline-Musik verwalten, nur im WLAN laden") {
+            section("Offline & Downloads", "Offline-Musik verwalten, Speicher freigeben") {
             item { Info("Auf dem Gerät", "${downloads.completed} Titel · ${bytes(downloads.bytesOnDevice)}" + if (downloads.pending > 0) " · ${downloads.pending} werden geladen" else "") }
             item { Action("Offline-Bibliothek verwalten", "Was auf dem Gerät ist, Regeln, Speicher freigeben") { onOpen("offline") } }
-            item { Toggle("Nur über WLAN laden", "Schont dein Datenvolumen", wifiOnly) { vm.setWifiOnly(it) } }
             if (hub == null) item {
                 Action("Download-Qualität", qualityLabel(prefs.downloadQuality)) {
                     choice = ChoiceDialog("Download-Qualität", prefs.downloadQuality, qualities,

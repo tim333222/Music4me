@@ -155,8 +155,9 @@ class CoverPrefetchWorker(context: Context, params: androidx.work.WorkerParamete
     }
 
     companion object {
-        fun start(context: Context) = androidx.work.WorkManager.getInstance(context).enqueueUniqueWork("cover-prefetch", androidx.work.ExistingWorkPolicy.KEEP,
+        fun start(context: Context, replace: Boolean = false) = androidx.work.WorkManager.getInstance(context).enqueueUniqueWork("cover-prefetch",
+            if (replace) androidx.work.ExistingWorkPolicy.REPLACE else androidx.work.ExistingWorkPolicy.KEEP,
             androidx.work.OneTimeWorkRequestBuilder<CoverPrefetchWorker>()
-                .setConstraints(androidx.work.Constraints.Builder().setRequiredNetworkType(androidx.work.NetworkType.UNMETERED).build()).build())
+                .setConstraints(app.mymusic.sync.NetPolicy.constraints()).build())
     }
 }

@@ -1,10 +1,8 @@
 package app.mymusic.discover
 
 import android.content.Context
-import androidx.work.Constraints
 import androidx.work.CoroutineWorker
 import androidx.work.ExistingPeriodicWorkPolicy
-import androidx.work.NetworkType
 import androidx.work.PeriodicWorkRequestBuilder
 import androidx.work.WorkManager
 import androidx.work.WorkerParameters
@@ -167,7 +165,7 @@ class DiscoveryWorker(context: Context, params: WorkerParameters) : CoroutineWor
 
     companion object {
         private const val CHANNEL = "new-releases"
-        fun schedule(context: Context) = WorkManager.getInstance(context).enqueueUniquePeriodicWork("discover-weekly", ExistingPeriodicWorkPolicy.KEEP,
-            PeriodicWorkRequestBuilder<DiscoveryWorker>(7, TimeUnit.DAYS).setConstraints(Constraints.Builder().setRequiredNetworkType(NetworkType.UNMETERED).build()).build())
+        fun schedule(context: Context) = WorkManager.getInstance(context).enqueueUniquePeriodicWork("discover-weekly", ExistingPeriodicWorkPolicy.UPDATE,
+            PeriodicWorkRequestBuilder<DiscoveryWorker>(7, TimeUnit.DAYS).setConstraints(app.mymusic.sync.NetPolicy.constraints()).build())
     }
 }

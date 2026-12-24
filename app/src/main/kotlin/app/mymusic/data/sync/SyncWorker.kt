@@ -53,12 +53,12 @@ class SyncWorker(context: Context, params: WorkerParameters) : CoroutineWorker(c
 
         private const val PERIODIC = "library-sync-periodic"
 
-        /** Background refresh every [hours] (0 = off). Runs only on unmetered networks while not low on battery. */
+        /** Background refresh every [hours] (0 = off). Runs on Wi-Fi (or mobile data when allowed, never roaming) while not low on battery. */
         fun schedule(context: Context, hours: Int) {
             val wm = WorkManager.getInstance(context)
             if (hours <= 0) { wm.cancelUniqueWork(PERIODIC); return }
             val req = androidx.work.PeriodicWorkRequestBuilder<SyncWorker>(hours.toLong(), java.util.concurrent.TimeUnit.HOURS)
-                .setConstraints(Constraints.Builder().setRequiredNetworkType(NetworkType.UNMETERED).setRequiresBatteryNotLow(true).build())
+                .setConstraints(app.mymusic.sync.NetPolicy.constraints(batteryNotLow = true))
                 .build()
             wm.enqueueUniquePeriodicWork(PERIODIC, androidx.work.ExistingPeriodicWorkPolicy.UPDATE, req)
         }

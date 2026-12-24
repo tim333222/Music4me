@@ -444,18 +444,18 @@ class HubSyncWorker(context: Context, params: WorkerParameters) : CoroutineWorke
     }
 
     companion object {
-        private val wifi get() = Constraints.Builder().setRequiredNetworkType(NetworkType.UNMETERED).build()
+        private val wifi get() = NetPolicy.constraints()
         fun kick(context: Context) = WorkManager.getInstance(context).enqueueUniqueWork("hub-sync-now", ExistingWorkPolicy.REPLACE,
             OneTimeWorkRequestBuilder<HubSyncWorker>().setConstraints(wifi).setInitialDelay(20, TimeUnit.SECONDS).build())
         /** A sync about a minute from now (after the hub has read newly uploaded files). */
         fun kickLater(context: Context) = WorkManager.getInstance(context).enqueueUniqueWork("hub-sync-later", ExistingWorkPolicy.REPLACE,
             OneTimeWorkRequestBuilder<HubSyncWorker>().setConstraints(wifi).setInitialDelay(75, TimeUnit.SECONDS).build())
-        fun schedule(context: Context) = WorkManager.getInstance(context).enqueueUniquePeriodicWork("hub-sync", ExistingPeriodicWorkPolicy.KEEP,
+        fun schedule(context: Context) = WorkManager.getInstance(context).enqueueUniquePeriodicWork("hub-sync", ExistingPeriodicWorkPolicy.UPDATE,
             PeriodicWorkRequestBuilder<HubSyncWorker>(1, TimeUnit.HOURS).setConstraints(wifi).build())
     }
 }
 
-/** First fill: uploads the music files in stages (Wi-Fi only), continuing by itself until the hub has everything. */
+/** First fill: uploads the music files in stages (Wi-Fi, or mobile data when allowed and not roaming), continuing by itself until the hub has everything. */
 class HubUploadWorker(context: Context, params: WorkerParameters) : CoroutineWorker(context, params) {
     override suspend fun doWork(): Result {
         val sync = (applicationContext as MyMusicApp).container.hubSync
@@ -470,6 +470,6 @@ class HubUploadWorker(context: Context, params: WorkerParameters) : CoroutineWor
         const val NAME = "hub-upload"
         fun start(context: Context, append: Boolean = false) = WorkManager.getInstance(context).enqueueUniqueWork(NAME,
             if (append) ExistingWorkPolicy.APPEND_OR_REPLACE else ExistingWorkPolicy.REPLACE,
-            OneTimeWorkRequestBuilder<HubUploadWorker>().setConstraints(Constraints.Builder().setRequiredNetworkType(NetworkType.UNMETERED).build()).build())
+            OneTimeWorkRequestBuilder<HubUploadWorker>().setConstraints(NetPolicy.constraints()).build())
     }
 }

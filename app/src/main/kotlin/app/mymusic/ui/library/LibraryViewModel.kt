@@ -3,6 +3,7 @@
 package app.mymusic.ui.library
 
 import app.mymusic.musicbrainz.FastSources
+import app.mymusic.sync.NetPolicy
 import app.mymusic.sync.HubSyncWorker
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.Dispatchers
@@ -206,6 +207,7 @@ class LibraryViewModel(private val app: Application) : AndroidViewModel(app) {
         // Keep background jobs in line with the settings (idempotent).
         viewModelScope.launch {
             val p = container.settings.currentPrefs()
+            NetPolicy.init(!container.settings.wifiOnlyDownloads.first())
             SyncWorker.schedule(app, p.autoSyncHours)
             AutoBackupWorker.schedule(app, if (p.autoBackupFolder == null) "off" else p.autoBackup)
             WeeklyPlaylistsWorker.schedule(app, p.weeklyPlaylists)
@@ -282,6 +284,8 @@ class LibraryViewModel(private val app: Application) : AndroidViewModel(app) {
     fun setWifiOnly(v: Boolean) = viewModelScope.launch {
         container.settings.setWifiOnlyDownloads(v)
         container.downloads.setWifiOnly(v)
+        kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) { NetPolicy.apply(app, !v) }
+        SyncWorker.schedule(app, container.settings.currentPrefs().autoSyncHours)
     }
 
     fun startSync() = SyncWorker.start(app)

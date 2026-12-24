@@ -117,6 +117,7 @@ class AppContainer(private val context: Context) {
             runCatching { missingCovers.value = missingFile.takeIf { it.exists() }?.readLines()?.filter { it.isNotBlank() }?.toSet() ?: emptySet() }
         }
         appScope.launch { settings.aiKey.collect { aiKey = it } }
+        appScope.launch { settings.wifiOnlyDownloads.collect { app.mymusic.sync.NetPolicy.init(!it) } }
     }
 
     /** Current server config; usable from player loader threads (blocks only on the very first call). */

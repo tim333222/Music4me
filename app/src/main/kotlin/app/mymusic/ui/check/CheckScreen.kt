@@ -1,6 +1,7 @@
 package app.mymusic.ui.check
 
 import androidx.compose.runtime.setValue
+import app.mymusic.sync.NetPolicy
 import android.app.Application
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
@@ -298,7 +299,7 @@ private fun CheckHome(ui: CheckUi, vm: CheckViewModel, onBack: () -> Unit, go: (
                         androidx.compose.material3.FilledTonalButton(onClick = vm::start, modifier = Modifier.padding(top = 12.dp)) {
                             Text(if (ui.checked == 0) "Prüfung starten" else if (ui.checked < ui.totalAlbums) "Prüfung fortsetzen" else "Neue Alben prüfen")
                         }
-                        if (work.waiting) Text("Wartet auf WLAN oder den nächsten Versuch.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        if (work.waiting) Text(if (NetPolicy.mobileData) "Wartet auf eine Verbindung (nicht im Roaming) oder den nächsten Versuch." else "Wartet auf WLAN oder den nächsten Versuch.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                     }
                     if (status.isNotBlank() && !work.running) Text(status, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
                         modifier = Modifier.padding(top = 6.dp))

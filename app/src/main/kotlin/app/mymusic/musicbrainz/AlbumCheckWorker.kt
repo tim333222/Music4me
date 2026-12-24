@@ -271,7 +271,21 @@ class AlbumCheckWorker(context: Context, params: WorkerParameters) : CoroutineWo
         /** One more round later (for albums MusicBrainz couldn't answer). */
         fun retryIn(context: Context, minutes: Long) = WorkManager.getInstance(context).enqueueUniqueWork("$NAME-later", ExistingWorkPolicy.REPLACE,
             OneTimeWorkRequestBuilder<AlbumCheckWorker>().setInitialDelay(minutes, java.util.concurrent.TimeUnit.MINUTES)
-                .setConstraints(Constraints.Builder().setRequiredNetworkType(NetworkType.UNMETERED).build()).build())
+                .setConstraints(app.mymusic.sync.NetPolicy.constraints()).build())
+
+        /** The network rule changed: move waiting (not running) automatic stages onto it. */
+        fun requeue(context: Context) {
+            val wm = WorkManager.getInstance(context)
+            fun waiting(name: String) = runCatching { wm.getWorkInfosForUniqueWork(name).get() }.getOrNull().orEmpty()
+            val later = waiting("$NAME-later")
+            if (later.any { it.state == androidx.work.WorkInfo.State.ENQUEUED }) retryIn(context, 1)
+            val main = waiting(NAME)
+            if (main.isNotEmpty() && main.none { it.state == androidx.work.WorkInfo.State.RUNNING } && main.any { it.state == androidx.work.WorkInfo.State.ENQUEUED })
+                WorkManager.getInstance(context).enqueueUniqueWork(NAME, ExistingWorkPolicy.REPLACE, OneTimeWorkRequestBuilder<AlbumCheckWorker>()
+                    .setConstraints(app.mymusic.sync.NetPolicy.constraints()).build())
+            val p = (context.applicationContext as MyMusicApp).container.prefs
+            schedule(context, p.mbAuto)
+        }
         private const val CHANNEL = "collection-check"
         private const val NOTIFICATION_ID = 4711
         private const val DAY = 86_400_000L
@@ -289,10 +303,10 @@ class AlbumCheckWorker(context: Context, params: WorkerParameters) : CoroutineWo
             schedule(context, true)
         }
 
-        /** Next stage: queued behind the current one, on Wi-Fi. */
+        /** Next stage: queued behind the current one (automatic runs follow the Wi-Fi/mobile-data rule). */
         private fun enqueue(context: Context, manual: Boolean) {
             val req = OneTimeWorkRequestBuilder<AlbumCheckWorker>()
-                .setConstraints(Constraints.Builder().setRequiredNetworkType(if (manual) NetworkType.CONNECTED else NetworkType.UNMETERED).build())
+                .setConstraints(if (manual) Constraints.Builder().setRequiredNetworkType(NetworkType.CONNECTED).build() else app.mymusic.sync.NetPolicy.constraints())
                 .setBackoffCriteria(androidx.work.BackoffPolicy.LINEAR, 2, TimeUnit.MINUTES)
                 .build()
             WorkManager.getInstance(context).enqueueUniqueWork(NAME, ExistingWorkPolicy.APPEND_OR_REPLACE, req)
@@ -304,9 +318,9 @@ class AlbumCheckWorker(context: Context, params: WorkerParameters) : CoroutineWo
             if (!enabled) { wm.cancelUniqueWork(PERIODIC); return }
             val req = PeriodicWorkRequestBuilder<AlbumCheckWorker>(7, TimeUnit.DAYS)
                 .setInputData(workDataOf(KEY_PERIODIC to true))
-                .setConstraints(Constraints.Builder().setRequiredNetworkType(NetworkType.UNMETERED).setRequiresBatteryNotLow(true).build())
+                .setConstraints(app.mymusic.sync.NetPolicy.constraints(batteryNotLow = true))
                 .build()
-            wm.enqueueUniquePeriodicWork(PERIODIC, ExistingPeriodicWorkPolicy.KEEP, req)
+            wm.enqueueUniquePeriodicWork(PERIODIC, ExistingPeriodicWorkPolicy.UPDATE, req)
         }
 
         private suspend fun chainRunning(context: Context): Boolean =

@@ -441,8 +441,11 @@ private fun OfflinePanel(vm: LibraryViewModel) {
         if (snap.pending > 0) Text("${snap.pending} Titel werden geladen …", color = MaterialTheme.colorScheme.primary)
         if (snap.failed > 0) Text("${snap.failed} fehlgeschlagen – werden beim nächsten Aktualisieren erneut versucht.", color = MaterialTheme.colorScheme.error)
         Row(verticalAlignment = Alignment.CenterVertically) {
-            Text("Nur über WLAN laden", style = MaterialTheme.typography.bodyLarge, modifier = Modifier.weight(1f))
-            Switch(checked = wifi, onCheckedChange = vm::setWifiOnly)
+            Column(Modifier.weight(1f)) {
+                Text("Auch über mobile Daten laden", style = MaterialTheme.typography.bodyLarge)
+                Text("Nie im Roaming", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            }
+            Switch(checked = !wifi, onCheckedChange = { vm.setWifiOnly(!it) })
         }
         if (rules.none { it.kind == OfflineManager.LIBRARY }) {
             Button(onClick = { vm.setOffline(OfflineManager.LIBRARY, null, "Ganze Bibliothek", true) }, modifier = Modifier.fillMaxWidth()) {
