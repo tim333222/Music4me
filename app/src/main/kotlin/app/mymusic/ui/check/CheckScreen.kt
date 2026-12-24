@@ -45,6 +45,7 @@ import app.mymusic.MyMusicApp
 import app.mymusic.core.text.TextNormalizer
 import app.mymusic.data.db.AlbumCheckEntity
 import app.mymusic.data.db.AlbumEntity
+import app.mymusic.musicbrainz.CollectionFixer
 import app.mymusic.musicbrainz.AlbumCheckWorker
 import app.mymusic.musicbrainz.MusicBrainz
 import app.mymusic.ui.components.AppIcons
