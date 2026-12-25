@@ -57,6 +57,9 @@ class HubSync(private val context: Context, private val container: AppContainer)
     private fun setStatus(s: String) { status.value = s; prefs.edit().putString("status", s).apply() }
 
     // ---- MusicBrainz results travel through the hub too: the check runs on one device, all others get the result
+    /** Fetch everything from the hub again at the next sync (restores songs as they are in your files after a wrong correction). */
+    fun refetchAll() { prefs.edit().putLong("seq", 0).apply() }
+
     suspend fun recordAlbumCheck(c: app.mymusic.data.db.AlbumCheckEntity) = record("albumcheck", c.albumId, JSONObject()
         .put("mb", c.mbReleaseId ?: "").put("title", c.mbTitle ?: "").put("artist", c.mbArtist ?: "").put("year", c.mbYear ?: 0)
         .put("tracks", c.mbTrackCount ?: 0).put("cover", c.coverUrl ?: "").put("score", c.score).put("at", c.checkedAtMs).put("use", c.useMbCover)

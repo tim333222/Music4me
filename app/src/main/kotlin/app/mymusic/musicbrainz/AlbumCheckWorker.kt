@@ -132,6 +132,16 @@ class AlbumCheckWorker(context: Context, params: WorkerParameters) : CoroutineWo
                     maxOf(ReleaseMatcher.similarity(oldArtist, f.albumArtist), ReleaseMatcher.similarity(ReleaseMatcher.mainArtist(oldArtist), ReleaseMatcher.mainArtist(f.albumArtist))) < 0.5
                 if (imitation || otherArtist) { runCatching { fixer.undo(c.albumId, ignore = false) }; repaired++ }
             }
+            // Single songs that were "identified" as a pan-flute/karaoke version: back to your files (restored from the hub).
+            val badSongs = container.db.trackMeta().matched().filter { m ->
+                listOf(m.title, m.artist, m.album).any { AlbumIdentifier.isImitation(it) }
+            }
+            if (badSongs.isNotEmpty()) {
+                container.db.trackMeta().delete(badSongs.map { it.trackId })
+                badSongs.forEach { container.hubSync.record("meta", container.hubIdOf(it.trackId), null) }
+                container.hubSync.refetchAll()
+                repaired += badSongs.size
+            }
             if (repaired > 0) android.util.Log.i("AlbumCheck", "$repaired falsche Korrekturen rückgängig gemacht")
             // The whole collection once more with today's rules (joined albums, song vote, classical, no covers): everything but what you ignored.
             checks.allFull().forEach { c ->

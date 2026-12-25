@@ -73,7 +73,10 @@ object TrackIdentifier {
     }
 
     fun best(split: Split, durationSec: Int?, candidates: List<RecordingCandidate>): Match? =
-        candidates.mapNotNull { score(split, durationSec, it) }.maxByOrNull { it.confidence }?.takeIf { it.confidence >= 0.82 }
+        candidates.filter { c ->
+            // A pan-flute, karaoke or tribute version is never your song (unless your song says it is one).
+            AlbumIdentifier.isImitation(split.title) || !AlbumIdentifier.isImitation(listOfNotNull(c.title, c.artistCredit, c.album).joinToString(" "))
+        }.mapNotNull { score(split, durationSec, it) }.maxByOrNull { it.confidence }?.takeIf { it.confidence >= 0.82 }
 
     /** Search query for one reading (MusicBrainz search syntax, quotes escaped). */
     fun query(split: Split): String {
