@@ -1,5 +1,7 @@
 package app.mymusic.musicbrainz
 
+import app.mymusic.data.db.allFull
+import app.mymusic.data.db.withProposals
 import android.content.Context
 import androidx.work.Constraints
 import androidx.work.CoroutineWorker
@@ -117,7 +119,7 @@ class AlbumCheckWorker(context: Context, params: WorkerParameters) : CoroutineWo
             checks.recheckAll() // every album is compared song by song once (cover choices stay)
             // Found but not sure, and not decided by you: the new engine (song vote) gets another go.
             // The whole collection once more with today's rules (joined albums, song vote, classical): everything but what you ignored.
-            checks.allOnce().forEach { c ->
+            checks.allFull().forEach { c ->
                 val p = CollectionFixer.decode(c.proposalJson)
                 if (p?.ignored != true) checks.upsert(c.copy(checkedAtMs = 0))
             }

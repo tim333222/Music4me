@@ -1,5 +1,7 @@
 package app.mymusic.sync
 
+import app.mymusic.data.db.allFull
+import app.mymusic.data.db.withProposals
 import android.content.Context
 import androidx.work.Constraints
 import androidx.work.CoroutineWorker
@@ -254,7 +256,7 @@ class HubSync(private val context: Context, private val container: AppContainer)
     private suspend fun seedOnce() {
         if (!prefs.getBoolean("seeded3", false)) {
             // Earlier MusicBrainz results (albums, covers, artist knowledge) go to the hub once.
-            container.db.checks().allOnce().forEach { recordAlbumCheck(it) }
+            container.db.checks().allFull().forEach { recordAlbumCheck(it) }
             container.db.artistInfo().allOnce().forEach { recordArtistInfo(it) }
             prefs.edit().putBoolean("seeded3", true).apply()
         }

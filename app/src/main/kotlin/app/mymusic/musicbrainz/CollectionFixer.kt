@@ -1,5 +1,7 @@
 package app.mymusic.musicbrainz
 
+import app.mymusic.data.db.allFull
+import app.mymusic.data.db.withProposals
 import app.mymusic.AppContainer
 import app.mymusic.core.meta.AlbumFix
 import app.mymusic.core.meta.AlbumIdentifier
@@ -99,7 +101,7 @@ class CollectionFixer(private val container: AppContainer) {
     /** "Alle sicheren übernehmen": every complete, sure correction at once. */
     suspend fun applyAllSure(): Int = withContext(Dispatchers.IO) {
         var n = 0
-        for (c in container.db.checks().allOnce()) {
+        for (c in container.db.checks().allFull()) {
             val p = decode(c.proposalJson) ?: continue
             if (p.applied || p.ignored || !p.fix.sure || c.score < 1.0 || p.fix.changeCount == 0) continue
             n += applyFix(c.albumId, c, p)

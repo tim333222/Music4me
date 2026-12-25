@@ -20,9 +20,24 @@ data class ArtistTrackRow(
 
 /** Largest JSON kept in one row (a cursor window holds 2 MB; one oversized row used to crash every list). */
 const val MAX_JSON = 400000
-/** Album check columns with oversized proposals left out, so reading the list can never fail. */
-const val CHECK_COLS = "albumId, mbReleaseId, mbTitle, mbArtist, mbYear, mbTrackCount, coverUrl, score, checkedAtMs, useMbCover, " +
+/**
+ * Album check columns for lists: WITHOUT the proposal. Rows of very different size (a few bytes vs. a big proposal)
+ * make Android's cursor window skip rows ("Couldn't read row 820") — so lists never carry proposals; they are read
+ * one album at a time ([AlbumCheckDao.proposal], [withProposals]).
+ */
+const val CHECK_COLS = "albumId, mbReleaseId, mbTitle, mbArtist, mbYear, mbTrackCount, coverUrl, score, checkedAtMs, useMbCover, NULL AS proposalJson"
+/** One album's full row (single rows always fit). */
+const val CHECK_COLS_FULL = "albumId, mbReleaseId, mbTitle, mbArtist, mbYear, mbTrackCount, coverUrl, score, checkedAtMs, useMbCover, " +
     "CASE WHEN length(proposalJson) > $MAX_JSON THEN NULL ELSE proposalJson END AS proposalJson"
+
+/** Rows of a list with their proposals, each read on its own. */
+suspend fun AlbumCheckDao.withProposals(rows: List<AlbumCheckEntity>): List<AlbumCheckEntity> {
+    val has = idsWithProposal().toHashSet()
+    return rows.map { r -> if (r.albumId in has) r.copy(proposalJson = proposal(r.albumId)) else r }
+}
+
+/** Every album check including its proposal. */
+suspend fun AlbumCheckDao.allFull(): List<AlbumCheckEntity> = withProposals(allOnce())
 
 @Dao
 interface LibraryDao {
@@ -475,7 +490,13 @@ interface AlbumCheckDao {
     @Query("DELETE FROM album_check WHERE mbReleaseId IS NULL")
     suspend fun clearUnmatched()
 
-    @Query("SELECT $CHECK_COLS FROM album_check WHERE albumId = :id")
+    @Query("SELECT CASE WHEN length(proposalJson) > $MAX_JSON THEN NULL ELSE proposalJson END FROM album_check WHERE albumId = :id")
+    suspend fun proposal(id: String): String?
+
+    @Query("SELECT albumId FROM album_check WHERE proposalJson IS NOT NULL AND length(proposalJson) <= $MAX_JSON")
+    suspend fun idsWithProposal(): List<String>
+
+    @Query("SELECT $CHECK_COLS_FULL FROM album_check WHERE albumId = :id")
     suspend fun get(id: String): AlbumCheckEntity?
 
     @Query("DELETE FROM album_check WHERE albumId = :id")

@@ -1,5 +1,7 @@
 package app.mymusic.ui.check
 
+import app.mymusic.data.db.allFull
+import app.mymusic.data.db.withProposals
 import androidx.compose.runtime.setValue
 import app.mymusic.sync.NetPolicy
 import android.app.Application
@@ -53,6 +55,7 @@ import app.mymusic.ui.components.Cover
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.debounce
 import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.map
@@ -82,7 +85,9 @@ private fun <T> kotlinx.coroutines.flow.Flow<T>.offMain() = this.flowOn(kotlinx.
 class CheckViewModel(private val application: Application) : AndroidViewModel(application) {
     private val container = (application as MyMusicApp).container
 
-    val ui: StateFlow<CheckUi> = combine(container.db.albums().albumsByName(), container.db.checks().all()) { albums, checks ->
+    @OptIn(kotlinx.coroutines.FlowPreview::class)
+    val ui: StateFlow<CheckUi> = combine(container.db.albums().albumsByName(), container.db.checks().all().debounce(600)) { albums, lite ->
+        val checks = container.db.checks().withProposals(lite)
         val byId = checks.associateBy { it.albumId }
         val pairs = albums.mapNotNull { a -> byId[a.id]?.let { a to it } }
         val matched = pairs.filter { it.second.mbReleaseId != null }
@@ -135,7 +140,7 @@ class CheckViewModel(private val application: Application) : AndroidViewModel(ap
             app.mymusic.sync.HubLibrary(container).rebuildAlbums()
             container.brain.catalogChanged()
             val checks = container.db.checks()
-            checks.allOnce().forEach { c -> if (app.mymusic.musicbrainz.CollectionFixer.decode(c.proposalJson)?.ignored != true) checks.upsert(c.copy(checkedAtMs = 0)) }
+            checks.allFull().forEach { c -> if (app.mymusic.musicbrainz.CollectionFixer.decode(c.proposalJson)?.ignored != true) checks.upsert(c.copy(checkedAtMs = 0)) }
             AlbumCheckWorker.startNow(application)
         }
     }
@@ -202,7 +207,7 @@ class CheckViewModel(private val application: Application) : AndroidViewModel(ap
     }
     fun useMbCoverForAll(use: Boolean) = viewModelScope.launch {
         container.db.checks().setUseMbCoverForAll(use)
-        container.db.checks().allOnce().filter { it.coverUrl != null }.forEach { container.hubSync.recordAlbumCheck(it) }
+        container.db.checks().allFull().filter { it.coverUrl != null }.forEach { container.hubSync.recordAlbumCheck(it) }
     }
 
     /** Progress/result of saving covers to the NAS (null = idle). */
