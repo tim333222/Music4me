@@ -100,7 +100,16 @@ class HubSync(private val context: Context, private val container: AppContainer)
         var since = prefs.getLong("seq", 0); var up = 0; var down = 0; var libraryChanged = false
         val tracksChanged = ArrayList<JSONObject>(); val tracksRemoved = HashSet<String>()
         while (true) {
-            val batch = dao.pending(500)
+            // Up to 500 changes or about 1.5 MB per request, each change read on its own.
+            val keys = dao.pendingKeys(500)
+            val batch = ArrayList<SyncChangeEntity>()
+            var bytes = 0
+            for (k in keys) {
+                val d = dao.dataOf(k.collection, k.id, k.updatedAt)
+                batch += k.copy(data = d)
+                bytes += d?.length ?: 0
+                if (bytes > 1_500_000) break
+            }
             val body = JSONObject().put("deviceId", deviceId).put("since", since).put("changes", JSONArray().apply {
                 batch.forEach { c -> val (id, d) = toHub(c.collection, c.id, c.data); put(JSONObject().put("c", c.collection).put("id", id).put("d", d ?: JSONObject.NULL).put("t", c.updatedAt)) }
             }).toString().toRequestBody(json)
@@ -129,7 +138,7 @@ class HubSync(private val context: Context, private val container: AppContainer)
                 down++
             }
             since = resp.getLong("seq"); prefs.edit().putLong("seq", since).apply()
-            if (!resp.optBoolean("more") && batch.size < 500) break
+            if (!resp.optBoolean("more") && keys.size < 500 && batch.size == keys.size) break
         }
         if (tracksChanged.isNotEmpty() || tracksRemoved.isNotEmpty()) HubLibrary(container).apply(tracksChanged, tracksRemoved)
         if (!prefs.getBoolean("albums-v2", false)) {

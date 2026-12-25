@@ -695,6 +695,13 @@ interface SyncDao {
     @Query("DELETE FROM sync_change WHERE length(data) > $MAX_JSON")
     suspend fun dropHuge()
 
+    /** Keys only (rows differ wildly in size — see CHECK_COLS); the data is read one change at a time. */
+    @Query("SELECT collection, id, NULL AS data, updatedAt FROM sync_change ORDER BY updatedAt LIMIT :limit")
+    suspend fun pendingKeys(limit: Int): List<SyncChangeEntity>
+
+    @Query("SELECT data FROM sync_change WHERE collection = :collection AND id = :id AND updatedAt = :updatedAt")
+    suspend fun dataOf(collection: String, id: String, updatedAt: Long): String?
+
     @Query("SELECT * FROM sync_change ORDER BY updatedAt LIMIT :limit")
     suspend fun pending(limit: Int): List<SyncChangeEntity>
 
