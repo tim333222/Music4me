@@ -1,0 +1,277 @@
+package app.mymusic.core.classical
+
+import app.mymusic.core.recommend.MusicCharacter
+import app.mymusic.core.text.TextNormalizer
+
+/** Musical periods, the way a record shop sorts classical music. */
+enum class Epoch(val label: String, val from: Int, val to: Int) {
+    EARLY("Mittelalter & Renaissance", 0, 1599),
+    BAROQUE("Barock", 1600, 1749),
+    CLASSICAL("Klassik", 1750, 1819),
+    ROMANTIC("Romantik", 1820, 1909),
+    MODERN("Moderne", 1910, 1974),
+    CONTEMPORARY("Gegenwart", 1975, 3000);
+
+    companion object {
+        /** The period a composer belongs to: where their creative years (from about 25) mostly fall. */
+        fun of(born: Int, died: Int?): Epoch {
+            val mid = (born + 25 + (died ?: (born + 70))) / 2
+            return entries.first { mid in it.from..it.to }
+        }
+    }
+}
+
+/** Kinds of work ("Gattungen"). */
+enum class Form(val label: String) {
+    SYMPHONY("Sinfonien"), CONCERTO("Konzerte"), CHAMBER("Kammermusik"), PIANO("Klavier"), OPERA("Oper & Gesang"),
+    SACRED("Geistliche Musik & Chor"), ORCHESTRAL("Orchesterwerke"), OTHER("Weitere Werke");
+}
+
+/** A composer the app knows (dates for the period, a short name for lists). */
+data class KnownComposer(val name: String, val short: String, val born: Int, val died: Int?) {
+    val epoch: Epoch get() = Epoch.of(born, died)
+}
+
+/** The parts of a classical track title: work, movement, catalogue number. */
+data class ClassicalTitle(
+    /** "Symphony No. 5 in C minor, Op. 67" (or the whole title when there's no movement). */
+    val work: String,
+    /** "I. Allegro con brio", or null for one-movement pieces. */
+    val movement: String?,
+    /** 1 for "I." / "1." movements. */
+    val movementNo: Int?,
+    /** Normalised catalogue number: "op67", "bwv988", "k525", "d960", "hwv56" … */
+    val catalogue: String?,
+    /** "No. 5" → 5 (number within a genre or opus). */
+    val number: Int?,
+)
+
+object Classical {
+    // ------------------------------------------------------------------ composers
+
+    val composers: List<KnownComposer> = listOf(
+        KnownComposer("Hildegard von Bingen", "Hildegard", 1098, 1179), KnownComposer("Guillaume de Machaut", "Machaut", 1300, 1377),
+        KnownComposer("Josquin des Prez", "Josquin", 1450, 1521), KnownComposer("Giovanni Pierluigi da Palestrina", "Palestrina", 1525, 1594),
+        KnownComposer("Orlando di Lasso", "Lasso", 1532, 1594), KnownComposer("Thomas Tallis", "Tallis", 1505, 1585), KnownComposer("William Byrd", "Byrd", 1540, 1623),
+        KnownComposer("John Dowland", "Dowland", 1563, 1626), KnownComposer("Tomás Luis de Victoria", "Victoria", 1548, 1611),
+        KnownComposer("Claudio Monteverdi", "Monteverdi", 1567, 1643), KnownComposer("Heinrich Schütz", "Schütz", 1585, 1672),
+        KnownComposer("Jean-Baptiste Lully", "Lully", 1632, 1687), KnownComposer("Dieterich Buxtehude", "Buxtehude", 1637, 1707),
+        KnownComposer("Arcangelo Corelli", "Corelli", 1653, 1713), KnownComposer("Johann Pachelbel", "Pachelbel", 1653, 1706),
+        KnownComposer("Henry Purcell", "Purcell", 1659, 1695), KnownComposer("François Couperin", "Couperin", 1668, 1733),
+        KnownComposer("Tomaso Albinoni", "Albinoni", 1671, 1751), KnownComposer("Antonio Vivaldi", "Vivaldi", 1678, 1741),
+        KnownComposer("Georg Philipp Telemann", "Telemann", 1681, 1767), KnownComposer("Jean-Philippe Rameau", "Rameau", 1683, 1764),
+        KnownComposer("Johann Sebastian Bach", "Bach", 1685, 1750), KnownComposer("Georg Friedrich Händel", "Händel", 1685, 1759),
+        KnownComposer("Domenico Scarlatti", "Scarlatti", 1685, 1757), KnownComposer("Giovanni Battista Pergolesi", "Pergolesi", 1710, 1736),
+        KnownComposer("Carl Philipp Emanuel Bach", "C. P. E. Bach", 1714, 1788), KnownComposer("Christoph Willibald Gluck", "Gluck", 1714, 1787),
+        KnownComposer("Joseph Haydn", "Haydn", 1732, 1809), KnownComposer("Luigi Boccherini", "Boccherini", 1743, 1805),
+        KnownComposer("Wolfgang Amadeus Mozart", "Mozart", 1756, 1791), KnownComposer("Antonio Salieri", "Salieri", 1750, 1825),
+        KnownComposer("Muzio Clementi", "Clementi", 1752, 1832), KnownComposer("Ludwig van Beethoven", "Beethoven", 1770, 1827),
+        KnownComposer("Johann Nepomuk Hummel", "Hummel", 1778, 1837), KnownComposer("Niccolò Paganini", "Paganini", 1782, 1840),
+        KnownComposer("Carl Maria von Weber", "Weber", 1786, 1826), KnownComposer("Gioachino Rossini", "Rossini", 1792, 1868),
+        KnownComposer("Franz Schubert", "Schubert", 1797, 1828), KnownComposer("Gaetano Donizetti", "Donizetti", 1797, 1848),
+        KnownComposer("Vincenzo Bellini", "Bellini", 1801, 1835), KnownComposer("Hector Berlioz", "Berlioz", 1803, 1869),
+        KnownComposer("Mikhail Glinka", "Glinka", 1804, 1857), KnownComposer("Fanny Hensel", "Hensel", 1805, 1847),
+        KnownComposer("Felix Mendelssohn Bartholdy", "Mendelssohn", 1809, 1847), KnownComposer("Frédéric Chopin", "Chopin", 1810, 1849),
+        KnownComposer("Robert Schumann", "Schumann", 1810, 1856), KnownComposer("Franz Liszt", "Liszt", 1811, 1886),
+        KnownComposer("Richard Wagner", "Wagner", 1813, 1883), KnownComposer("Giuseppe Verdi", "Verdi", 1813, 1901),
+        KnownComposer("Clara Schumann", "Clara Schumann", 1819, 1896), KnownComposer("Jacques Offenbach", "Offenbach", 1819, 1880),
+        KnownComposer("César Franck", "Franck", 1822, 1890), KnownComposer("Bedřich Smetana", "Smetana", 1824, 1884),
+        KnownComposer("Anton Bruckner", "Bruckner", 1824, 1896), KnownComposer("Johann Strauss II", "Johann Strauss", 1825, 1899),
+        KnownComposer("Alexander Borodin", "Borodin", 1833, 1887), KnownComposer("Johannes Brahms", "Brahms", 1833, 1897),
+        KnownComposer("Camille Saint-Saëns", "Saint-Saëns", 1835, 1921), KnownComposer("Georges Bizet", "Bizet", 1838, 1875),
+        KnownComposer("Max Bruch", "Bruch", 1838, 1920), KnownComposer("Modest Mussorgsky", "Mussorgsky", 1839, 1881),
+        KnownComposer("Pjotr Iljitsch Tschaikowsky", "Tschaikowsky", 1840, 1893), KnownComposer("Antonín Dvořák", "Dvořák", 1841, 1904),
+        KnownComposer("Edvard Grieg", "Grieg", 1843, 1907), KnownComposer("Nikolai Rimski-Korsakow", "Rimski-Korsakow", 1844, 1908),
+        KnownComposer("Gabriel Fauré", "Fauré", 1845, 1924), KnownComposer("Leoš Janáček", "Janáček", 1854, 1928),
+        KnownComposer("Edward Elgar", "Elgar", 1857, 1934), KnownComposer("Giacomo Puccini", "Puccini", 1858, 1924),
+        KnownComposer("Gustav Mahler", "Mahler", 1860, 1911), KnownComposer("Hugo Wolf", "Wolf", 1860, 1903),
+        KnownComposer("Isaac Albéniz", "Albéniz", 1860, 1909), KnownComposer("Claude Debussy", "Debussy", 1862, 1918),
+        KnownComposer("Richard Strauss", "Richard Strauss", 1864, 1949), KnownComposer("Carl Nielsen", "Nielsen", 1865, 1931),
+        KnownComposer("Jean Sibelius", "Sibelius", 1865, 1957), KnownComposer("Erik Satie", "Satie", 1866, 1925),
+        KnownComposer("Enrique Granados", "Granados", 1867, 1916), KnownComposer("Alexander Skrjabin", "Skrjabin", 1872, 1915),
+        KnownComposer("Ralph Vaughan Williams", "Vaughan Williams", 1872, 1958), KnownComposer("Sergei Rachmaninow", "Rachmaninow", 1873, 1943),
+        KnownComposer("Max Reger", "Reger", 1873, 1916), KnownComposer("Arnold Schönberg", "Schönberg", 1874, 1951),
+        KnownComposer("Gustav Holst", "Holst", 1874, 1934), KnownComposer("Charles Ives", "Ives", 1874, 1954),
+        KnownComposer("Maurice Ravel", "Ravel", 1875, 1937), KnownComposer("Manuel de Falla", "de Falla", 1876, 1946),
+        KnownComposer("Ottorino Respighi", "Respighi", 1879, 1936), KnownComposer("Béla Bartók", "Bartók", 1881, 1945),
+        KnownComposer("Igor Strawinsky", "Strawinsky", 1882, 1971), KnownComposer("Zoltán Kodály", "Kodály", 1882, 1967),
+        KnownComposer("Karol Szymanowski", "Szymanowski", 1882, 1937), KnownComposer("Anton Webern", "Webern", 1883, 1945),
+        KnownComposer("Alban Berg", "Berg", 1885, 1935), KnownComposer("Heitor Villa-Lobos", "Villa-Lobos", 1887, 1959),
+        KnownComposer("Sergei Prokofjew", "Prokofjew", 1891, 1953), KnownComposer("Arthur Honegger", "Honegger", 1892, 1955),
+        KnownComposer("Darius Milhaud", "Milhaud", 1892, 1974), KnownComposer("Paul Hindemith", "Hindemith", 1895, 1963),
+        KnownComposer("Carl Orff", "Orff", 1895, 1982), KnownComposer("George Gershwin", "Gershwin", 1898, 1937),
+        KnownComposer("Francis Poulenc", "Poulenc", 1899, 1963), KnownComposer("Aaron Copland", "Copland", 1900, 1990),
+        KnownComposer("Kurt Weill", "Weill", 1900, 1950), KnownComposer("Aram Chatschaturjan", "Chatschaturjan", 1903, 1978),
+        KnownComposer("Dmitri Schostakowitsch", "Schostakowitsch", 1906, 1975), KnownComposer("Olivier Messiaen", "Messiaen", 1908, 1992),
+        KnownComposer("Samuel Barber", "Barber", 1910, 1981), KnownComposer("Benjamin Britten", "Britten", 1913, 1976),
+        KnownComposer("Leonard Bernstein", "Bernstein", 1918, 1990), KnownComposer("Astor Piazzolla", "Piazzolla", 1921, 1992),
+        KnownComposer("György Ligeti", "Ligeti", 1923, 2006), KnownComposer("Pierre Boulez", "Boulez", 1925, 2016),
+        KnownComposer("Karlheinz Stockhausen", "Stockhausen", 1928, 2007), KnownComposer("Sofia Gubaidulina", "Gubaidulina", 1931, 2025),
+        KnownComposer("Henryk Górecki", "Górecki", 1933, 2010), KnownComposer("Alfred Schnittke", "Schnittke", 1934, 1998),
+        KnownComposer("Arvo Pärt", "Pärt", 1935, null), KnownComposer("Steve Reich", "Reich", 1936, null),
+        KnownComposer("Philip Glass", "Glass", 1937, null), KnownComposer("John Adams", "John Adams", 1947, null),
+        KnownComposer("John Rutter", "Rutter", 1945, null), KnownComposer("Michael Nyman", "Nyman", 1944, null),
+        KnownComposer("Karl Jenkins", "Jenkins", 1944, null), KnownComposer("Ludovico Einaudi", "Einaudi", 1955, null),
+        KnownComposer("Max Richter", "Richter", 1966, null), KnownComposer("Jóhann Jóhannsson", "Jóhannsson", 1969, 2018),
+        KnownComposer("Ólafur Arnalds", "Arnalds", 1986, null), KnownComposer("Nils Frahm", "Frahm", 1982, null),
+        KnownComposer("Hans Zimmer", "Zimmer", 1957, null), KnownComposer("Ennio Morricone", "Morricone", 1928, 2020),
+    )
+
+    private fun key(s: String) = TextNormalizer.matchKey(s)
+    private val bySurname: Map<String, List<KnownComposer>> = composers.groupBy { key(it.short.substringAfterLast(' ')) }
+    private val aliases = mapOf(
+        "tchaikovsky" to "Tschaikowsky", "tchaikowsky" to "Tschaikowsky", "rachmaninoff" to "Rachmaninow", "rachmaninov" to "Rachmaninow",
+        "prokofiev" to "Prokofjew", "shostakovich" to "Schostakowitsch", "stravinsky" to "Strawinsky", "scriabin" to "Skrjabin",
+        "handel" to "Händel", "haendel" to "Händel", "rimskykorsakov" to "Rimski-Korsakow", "khachaturian" to "Chatschaturjan",
+        "mendelssohnbartholdy" to "Mendelssohn", "schoenberg" to "Schönberg", "dvorak" to "Dvořák", "bartok" to "Bartók", "faure" to "Fauré",
+        "saintsaens" to "Saint-Saëns", "janacek" to "Janáček", "part" to "Pärt", "gorecki" to "Górecki", "schutz" to "Schütz",
+    )
+
+    /** "J. S. Bach", "Bach, Johann Sebastian", "Tchaikovsky" → the known composer (or null). Ambiguous surnames need a first name. */
+    fun composer(name: String?): KnownComposer? {
+        if (name.isNullOrBlank()) return null
+        val n = if (name.contains(',')) name.substringAfter(',').trim() + " " + name.substringBefore(',').trim() else name
+        val full = key(n)
+        composers.firstOrNull { key(it.name) == full || key(it.short) == full }?.let { return it }
+        aliases[full]?.let { a -> return composers.first { it.short == a } }
+        val words = n.split(Regex("[\\s.]+")).filter { it.isNotBlank() }
+        val last = key(words.lastOrNull() ?: return null)
+        val cands = (bySurname[last] ?: aliases[last]?.let { a -> composers.filter { it.short == a } }).orEmpty()
+        if (cands.size == 1) {
+            val c = cands.single()
+            // "Strauss", "Bach", "Schumann": several of that name — the first name (or initial) decides.
+            val same = composers.count { key(it.short.substringAfterLast(' ')) == key(c.short.substringAfterLast(' ')) }
+            if (same == 1 || words.size == 1) return c
+        }
+        if (cands.isNotEmpty() && words.size > 1) {
+            val first = key(words.first()).take(1)
+            return cands.firstOrNull { key(it.name).startsWith(first) } ?: cands.first()
+        }
+        // "Bach" alone means Johann Sebastian; "Strauss" alone the waltz king's family is ambiguous — the first is good enough.
+        return composers.filter { key(it.short.substringAfterLast(' ')) == last }.firstOrNull()
+    }
+
+    // ------------------------------------------------------------------ titles
+
+    private val catalogueRx = Regex("(?i)\\b(op(?:us)?|bwv|kv|k|hob|rv|d|woo|hwv|s|l|sz|bb|trv|wq|h|fwv|m)\\.?\\s*((?:[ivx]+[:\\s]*)?\\d+[a-z]?)(?:\\s*(?:no|nr)\\.?\\s*(\\d+))?")
+    private val numberRx = Regex("(?i)\\b(?:no|nr|n°|num)\\.?\\s*(\\d+)")
+    private val romanRx = Regex("^\\s*([IVXL]{1,5})[.:)]\\s+")
+    private val arabicMovRx = Regex("^\\s*(\\d{1,2})[.)]\\s+(?=\\p{L})")
+
+    /** Splits "Symphony No. 5 in C minor, Op. 67: I. Allegro con brio" into work and movement. */
+    fun parseTitle(title: String): ClassicalTitle {
+        val t = title.trim()
+        var work = t; var movement: String? = null
+        // "Work: Movement" (the usual MusicBrainz/Apple form) or "Work - I. Movement".
+        val colon = Regex(":\\s+").findAll(t).lastOrNull()
+        val dashRoman = Regex("\\s[-–]\\s(?=[IVXL]{1,5}[.:)]\\s)").find(t)
+        val cut = dashRoman ?: colon
+        if (cut != null && cut.range.first > 2) {
+            work = t.substring(0, cut.range.first).trim().trimEnd('-', '–').trim()
+            movement = t.substring(cut.range.last + 1).trim().ifEmpty { null }
+        } else if (romanRx.containsMatchIn(t)) { movement = t; work = "" }
+        val movNo = movement?.let { m -> romanRx.find(m)?.groupValues?.get(1)?.let(::roman) ?: arabicMovRx.find(m)?.groupValues?.get(1)?.toIntOrNull() }
+        val catSource = if (work.isNotBlank()) work else t
+        val cat = catalogueRx.find(catSource)?.let { m ->
+            val kind = m.groupValues[1].lowercase().let { if (it == "opus") "op" else if (it == "kv") "k" else it }
+            kind + m.groupValues[2].lowercase().replace(Regex("[^a-z0-9]"), "") + (m.groupValues[3].takeIf { it.isNotEmpty() }?.let { "n$it" } ?: "")
+        }
+        val number = numberRx.find(catSource)?.groupValues?.get(1)?.toIntOrNull()
+        return ClassicalTitle(work.ifBlank { t }, movement, movNo, cat, number)
+    }
+
+    private fun roman(s: String): Int? {
+        val v = mapOf('I' to 1, 'V' to 5, 'X' to 10, 'L' to 50)
+        var total = 0; var prev = 0
+        for (c in s.reversed()) { val x = v[c] ?: return null; if (x < prev) total -= x else { total += x; prev = x } }
+        return total.takeIf { it in 1..60 }
+    }
+
+    private val tempoWords = setOf("allegro", "allegretto", "adagio", "adagietto", "andante", "andantino", "largo", "larghetto", "lento", "presto",
+        "prestissimo", "vivace", "vivo", "moderato", "grave", "maestoso", "scherzo", "menuetto", "menuett", "minuet", "minuetto", "rondo", "finale",
+        "trio", "aria", "variation", "variatio", "fuga", "fugue", "praeludium", "prelude", "gigue", "sarabande", "allemande", "courante", "gavotte",
+        "bourree", "romanze", "romance", "marcia", "tempo", "assai", "molto", "brio", "cantabile", "sostenuto", "agitato", "espressivo", "non", "troppo",
+        "ma", "con", "poco", "piu", "sehr", "langsam", "schnell", "lebhaft", "ruhig", "mässig", "massig", "bewegt")
+
+    /**
+     * Do two titles name the same piece? Understands languages and styles: "Sinfonie Nr. 5 c-Moll op. 67: I. Allegro con brio"
+     * ~ "Symphony No. 5 in C Minor, Op. 67: I. Allegro con brio" ~ "I. Allegro con brio". 0..1, or null when it can't tell.
+     */
+    fun titleSimilarity(a: String, b: String): Double? {
+        val x = parseTitle(a); val y = parseTitle(b)
+        val bothMov = x.movementNo != null && y.movementNo != null
+        if (x.catalogue != null && y.catalogue != null && x.catalogue != y.catalogue) return 0.1 // different works
+        val words = { s: String? -> s.orEmpty().lowercase().split(Regex("[^\\p{L}]+")).map { key(it) }.filter { it in tempoWords }.toSet() }
+        val wx = words(x.movement ?: a); val wy = words(y.movement ?: b)
+        val tempo = if (wx.isEmpty() || wy.isEmpty()) null else (wx intersect wy).size.toDouble() / maxOf(wx.size, wy.size)
+        val sameCat = x.catalogue != null && x.catalogue == y.catalogue
+        return when {
+            bothMov && x.movementNo != y.movementNo -> if (sameCat) 0.2 else null
+            bothMov && sameCat -> 0.9 + 0.1 * (tempo ?: 0.5)
+            bothMov && tempo != null && tempo >= 0.5 -> 0.8 + 0.15 * tempo
+            sameCat && !bothMov && x.movement == null && y.movement == null -> 0.9
+            else -> null
+        }
+    }
+
+    // ------------------------------------------------------------------ forms
+
+    private val formWords: List<Pair<Form, List<String>>> = listOf(
+        Form.OPERA to listOf("oper", "opera", "opéra", "aria", "arie", "akt", "act", "atto", "scene", "szene", "recitativ", "recitative", "libretto", "singspiel", "operette", "zarzuela", "lied", "lieder", "song", "chanson", "mélodie", "winterreise", "dichterliebe"),
+        Form.SACRED to listOf("messe", "mass", "missa", "requiem", "kantate", "cantata", "oratorium", "oratorio", "passion", "magnificat", "stabat", "motette", "motet", "psalm", "te deum", "gloria", "vesper", "choral", "chor", "choir", "ave maria", "agnus", "kyrie", "credo"),
+        Form.SYMPHONY to listOf("sinfonie", "symphonie", "symphony", "sinfonia", "symphonic"),
+        Form.CONCERTO to listOf("konzert", "concerto", "concierto", "concert ", "concertante", "doppelkonzert"),
+        Form.CHAMBER to listOf("quartett", "quartet", "quatuor", "quintett", "quintet", "trio", "sextett", "sextet", "septett", "oktett", "octet", "duo", "violinsonate", "violin sonata", "cellosonate", "cello sonata", "sonata for violin", "sonate für violine", "cello suite", "cellosuite", "partita for violin", "flute sonata", "flötensonate"),
+        Form.PIANO to listOf("klaviersonate", "piano sonata", "sonate pour piano", "klavier", "piano", "nocturne", "prélude", "prelude", "präludium", "etude", "étude", "mazurka", "polonaise", "walzer", "waltz", "valse", "impromptu", "ballade", "bagatelle", "intermezzo", "goldberg", "wohltemperierte", "well-tempered", "kinderszenen", "gymnopédie", "gymnopedie", "gnossienne", "songs without words", "lieder ohne worte", "moments musicaux", "études"),
+        Form.ORCHESTRAL to listOf("ouvertüre", "ouverture", "overture", "suite", "serenade", "divertimento", "ballett", "ballet", "symphonische dichtung", "tone poem", "poème", "rhapsodie", "rhapsody", "marsch", "march", "tänze", "dances", "variations", "variationen", "concerto grosso", "orchester"),
+    )
+
+    /** The kind of work, from its title (and the performers: a pianist alone means piano music). */
+    fun formOf(work: String, performers: String? = null): Form {
+        val w = " " + work.lowercase() + " "
+        for ((f, list) in formWords) if (list.any { w.contains(it) }) return f
+        val p = performers.orEmpty().lowercase()
+        if (p.contains("quartet") || p.contains("quartett") || p.contains("trio")) return Form.CHAMBER
+        return Form.OTHER
+    }
+
+    // ------------------------------------------------------------------ is it classical?
+
+    /** One song as the classifier needs it. */
+    data class Song(val title: String, val album: String?, val artist: String?, val albumArtist: String?, val composer: String?, val genres: List<String>)
+
+    /**
+     * Is this album classical? Decided for the whole album (a symphony doesn't lose a movement to "the rest"):
+     * at least half its songs look classical, or its genre tag says so.
+     */
+    fun isClassicalAlbum(songs: List<Song>): Boolean {
+        if (songs.isEmpty()) return false
+        val genreHits = songs.count { MusicCharacter.hasClassicalGenre(it.genres.map(::key)) && !popGenre(it.genres) }
+        if (genreHits * 2 >= songs.size) return true
+        val looks = songs.count { s ->
+            MusicCharacter.isClassical(s.title, s.album, listOfNotNull(s.artist, s.albumArtist).joinToString(" "), s.composer, s.genres.map(::key)) ||
+                (composer(s.composer) != null && !popGenre(s.genres)) ||
+                (composer(s.albumArtist) != null && parseTitle(s.title).let { it.catalogue != null || it.movementNo != null })
+        }
+        return looks * 2 >= songs.size
+    }
+
+    private fun popGenre(genres: List<String>) = genres.map(::key).any { g ->
+        listOf("pop", "rock", "hiphop", "rap", "dance", "house", "techno", "electro", "metal", "schlager", "rnb", "reggae", "country", "soundtrack").any { g.contains(it) } &&
+            listOf("classical", "klassik", "orchestral").none { g.contains(it) }
+    }
+
+    /** Grouping key for "the same work" across albums: composer + catalogue number, else composer + work title. */
+    fun workKey(composer: String?, title: String): String {
+        val p = parseTitle(title)
+        val c = composer(composer)?.short ?: composer ?: ""
+        return key(c) + "|" + (p.catalogue ?: key(p.work.replace(Regex("(?i)\\b(in\\s)?[a-h](\\s?(sharp|flat|is|es))?[\\s-]?(major|minor|dur|moll)\\b"), "")))
+    }
+
+    /**
+     * Shuffle for classical: whole works in random order, movements in their order — a symphony is never torn apart.
+     * [key] groups tracks into works (album + work), [random] picks the order.
+     */
+    fun <T> shuffleWorks(tracks: List<T>, key: (T) -> String, random: kotlin.random.Random = kotlin.random.Random.Default): List<T> =
+        tracks.groupBy(key).values.shuffled(random).flatten()
+}

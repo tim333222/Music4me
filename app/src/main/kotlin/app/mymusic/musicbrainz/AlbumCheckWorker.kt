@@ -1,5 +1,6 @@
 package app.mymusic.musicbrainz
 
+import app.mymusic.data.db.composer
 import android.content.Context
 import androidx.work.Constraints
 import androidx.work.CoroutineWorker
@@ -111,13 +112,15 @@ class AlbumCheckWorker(context: Context, params: WorkerParameters) : CoroutineWo
         // Compilations too: the song-by-song comparison recognises them safely (the artist list below still skips "Various").
         val albums = container.db.library().presentAlbums()
         // Albums the old, stricter matcher didn't recognise get one more chance with the generous one.
+        container.world.awaitReady()
         if (container.settings.currentPrefs().mbMatcherVersion < MATCHER_VERSION) {
             checks.clearUnmatched()
             checks.recheckAll() // every album is compared song by song once (cover choices stay)
             // Found but not sure, and not decided by you: the new engine (song vote) gets another go.
             checks.allOnce().forEach { c ->
                 val p = CollectionFixer.decode(c.proposalJson)
-                if (p != null && !p.applied && !p.ignored && c.score < 1.0) checks.upsert(c.copy(checkedAtMs = 0))
+                val classicalWithoutComposer = p?.applied == true && container.world.isClassical(c.albumId)
+                if (p != null && ((!p.applied && !p.ignored && c.score < 1.0) || classicalWithoutComposer)) checks.upsert(c.copy(checkedAtMs = 0))
             }
             container.settings.updatePrefs { it.copy(mbMatcherVersion = MATCHER_VERSION) }
         }
@@ -158,14 +161,21 @@ class AlbumCheckWorker(context: Context, params: WorkerParameters) : CoroutineWo
                         async {
                             val old = checks.get(a.id)
                             // Applied or ignored by you: never touched again.
-                            val decided = CollectionFixer.decode(old?.proposalJson)?.let { it.applied || it.ignored } == true
-                            if (decided) { doneCount.incrementAndGet(); return@async }
+                            val prior = CollectionFixer.decode(old?.proposalJson)
                             val tracks = container.db.library().albumTracksOnce(a.id).filter { !it.missing }
+                            // Classical albums corrected before the app knew composers get one more look (composer, performers).
+                            val needsComposer = prior?.applied == true && container.world.isClassical(a.id) && tracks.none { it.composer != null }
+                            val decided = prior != null && (prior.applied || prior.ignored) && !needsComposer
+                            if (decided) { doneCount.incrementAndGet(); return@async }
                             val out = try { fixer.identify(a, tracks) }
                                 catch (e: kotlinx.coroutines.CancellationException) { throw e }
                                 catch (e: Exception) { null }
                             val found = out?.best
                             if (out == null || (found == null && out.incomplete)) { deferred.incrementAndGet(); doneCount.incrementAndGet(); return@async } // a service was down: next round
+                            // The second look at a corrected classical album only counts if it brings composers.
+                            if (needsComposer && (found == null || found.fix.tracks.none { it.composer != null })) {
+                                old?.let { checks.upsert(it.copy(checkedAtMs = System.currentTimeMillis())) }; doneCount.incrementAndGet(); return@async
+                            }
                             // "Nothing found" never replaces an earlier find.
                             if (found == null && old?.mbReleaseId != null) { checks.upsert(old.copy(checkedAtMs = System.currentTimeMillis())); doneCount.incrementAndGet(); return@async }
                             val cover = found?.let { f -> kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) { fixer.coverFor(f) } }
@@ -299,7 +309,7 @@ class AlbumCheckWorker(context: Context, params: WorkerParameters) : CoroutineWo
         private const val NOTIFICATION_ID = 4711
         private const val DAY = 86_400_000L
         private const val BUDGET = 8 * 60_000L // Android stops background work after 10 minutes
-        private const val MATCHER_VERSION = 4
+        private const val MATCHER_VERSION = 5
 
         /** Started by you: runs now (any connection), replacing a paused attempt. Turns on the weekly check. */
         suspend fun startNow(context: Context) {

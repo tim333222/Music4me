@@ -87,6 +87,8 @@ enum class Section(val label: String, val icon: ImageVector) {
     HOME("Start", AppIcons.Home),
     SEARCH("Suche", AppIcons.Search),
     LIBRARY("Bibliothek", AppIcons.Library),
+    /** Classical music: its own world, never mixed with the rest. */
+    CLASSICAL("Klassik", AppIcons.Classical),
 }
 
 /** Filter chips of the library (one place for everything you own, like Spotify's "Your Library"). */
@@ -112,6 +114,7 @@ fun SectionScreen(section: Section, vm: LibraryViewModel, smart: SmartViewModel,
         Section.HOME -> HomeScreen(smart, currentTrackId, open, onPlay)
         Section.SEARCH -> SearchScreen(smart, onBack = {}, open = open, onPlay = onPlay, asTab = true)
         Section.LIBRARY -> PullToSync(vm) { LibraryHome(vm, open, onPlay) }
+        Section.CLASSICAL -> app.mymusic.ui.classical.ClassicalHome(smart, open, onPlay)
     }
 }
 
@@ -174,7 +177,7 @@ internal fun LibraryOverview(counts: LibraryCounts, recent: List<AlbumEntity>, o
         item { app.mymusic.ui.design.NavRow(AppIcons.Album, "Alben", value = counts.albums?.toString()) { onCategory(LibraryFilter.ALBUMS) } }
         item { app.mymusic.ui.design.NavRow(AppIcons.Note, "Titel", value = counts.songs?.toString()) { onCategory(LibraryFilter.SONGS) } }
         item { app.mymusic.ui.design.NavRow(AppIcons.Favorite, "Lieblingssongs", value = counts.liked?.toString(), onClick = onLiked) }
-        onComposers?.let { go -> item { app.mymusic.ui.design.NavRow(AppIcons.Note, "Komponisten", "Klassik nach Werken") { go() } } }
+        onComposers?.let { go -> item { app.mymusic.ui.design.NavRow(AppIcons.Classical, "Klassik", "Eigener Bereich: Komponisten, Werke, Epochen") { go() } } }
         item { app.mymusic.ui.design.NavRow(AppIcons.Podcast, "Podcasts") { onCategory(LibraryFilter.PODCASTS) } }
         item { app.mymusic.ui.design.NavRow(AppIcons.DownloadDone, "Heruntergeladen", divider = false) { onCategory(LibraryFilter.DOWNLOADED) } }
         if (recent.isNotEmpty()) {
@@ -615,6 +618,8 @@ private fun AlbumDetail(vm: LibraryViewModel, smart: SmartViewModel, albumId: St
     val offline = rules.any { it.key == OfflineManager.key(OfflineManager.ALBUM, albumId) || it.kind == OfflineManager.LIBRARY }
     val albumMeta = album?.let { a -> listOfNotNull(a.year?.toString(), "${tracks.size} Titel", minutes(a.durationSec)).joinToString(" · ") }
     val multiDisc = tracks.mapNotNull { it.discNumber }.toSet().size > 1
+    val classicalSet by vm.classicalAlbums.collectAsStateWithLifecycle()
+    val isClassical = albumId in classicalSet
 
     LazyColumn(Modifier.fillMaxSize()) {
         item { Hero(app.mymusic.ui.components.albumCover(albumId, album?.coverArt), album?.name ?: "", album?.artistCredit, onBack, meta = albumMeta) }
@@ -629,6 +634,12 @@ private fun AlbumDetail(vm: LibraryViewModel, smart: SmartViewModel, albumId: St
                     items(albumArtists, key = { "aa-${it.id}" }) { a ->
                         AssistChip(onClick = { open("artist:${a.id}") }, label = { Text(a.displayName) },
                             leadingIcon = { Cover(a.coverArt, Modifier.size(22.dp), size = 128, shape = CircleShape) })
+                    }
+                    // Classical or the rest: sorted automatically — one tap if the app got it wrong (synced to every device).
+                    item {
+                        AssistChip(onClick = { vm.sortAlbum(albumId, !isClassical) },
+                            label = { Text(if (isClassical) "Gehört nicht zu Klassik" else "Zu Klassik") },
+                            leadingIcon = { Icon(AppIcons.Classical, null, Modifier.size(18.dp)) })
                     }
                 }
             }

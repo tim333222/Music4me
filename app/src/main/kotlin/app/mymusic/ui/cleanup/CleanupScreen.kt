@@ -148,6 +148,15 @@ class CleanupViewModel(app: Application) : AndroidViewModel(app) {
                 ops.put(JSONObject().put("op", "tags").put("path", t.path).put("title", t.title).put("artist", t.artistCredit ?: JSONObject.NULL)
                     .put("album", t.albumTitle ?: JSONObject.NULL).put("albumArtist", t.albumArtistCredit ?: JSONObject.NULL).put("track", t.trackNumber ?: 0)
                     .put("disc", t.discNumber ?: 0).put("year", t.year ?: 0).put("genre", genre ?: JSONObject.NULL).put("mbid", mbid ?: ""))
+                // Classical: composer, work and movement in their own tags (hub 4).
+                val composer = app.mymusic.data.db.composerOf(t.contributorsJson)
+                if (composer != null) {
+                    val ct = app.mymusic.core.classical.Classical.parseTitle(t.title)
+                    ops.getJSONObject(ops.length() - 1).put("composer", composer).apply {
+                        ct.movement?.let { mv -> put("work", ct.work).put("movement", mv.replace(Regex("^\\s*[IVXL]{1,5}[.:)]\\s+|^\\s*\\d{1,2}[.)]\\s+"), ""))
+                            .put("movementNo", ct.movementNo ?: 0) }
+                    }
+                }
             }
             c.hubSync.organize(ops).forEachIndexed { j, err -> if (err == null) { ok++; done += key(chunk[j]) } else failed++ }
             progress.value = (i + 1) * 40f / todo.size.coerceAtLeast(1)

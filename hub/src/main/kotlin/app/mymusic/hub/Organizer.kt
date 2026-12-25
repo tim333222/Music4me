@@ -76,6 +76,11 @@ class Organizer(private val files: MusicFiles, private val trash: File, private 
         set(FieldKey.TITLE, "title"); set(FieldKey.ARTIST, "artist"); set(FieldKey.ALBUM, "album")
         set(FieldKey.ALBUM_ARTIST, "albumArtist"); set(FieldKey.TRACK, "track"); set(FieldKey.DISC_NO, "disc")
         set(FieldKey.YEAR, "year"); set(FieldKey.GENRE, "genre")
+        // Classical (hub 4): composer, plus work and movement — what Apple Music and good players show for classical.
+        runCatching { set(FieldKey.COMPOSER, "composer") }
+        runCatching { set(FieldKey.WORK, "work") }
+        runCatching { set(FieldKey.MOVEMENT, "movement") }
+        runCatching { set(FieldKey.MOVEMENT_NO, "movementNo") }
         if (op.optString("mbid").isNotBlank()) runCatching { tag.setField(FieldKey.MUSICBRAINZ_TRACK_ID, op.getString("mbid")) }
         audio.commit()
     }

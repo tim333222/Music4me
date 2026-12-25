@@ -77,7 +77,8 @@ class HubLibrary(private val container: AppContainer) {
         // Your corrections first (e.g. an accepted album title) — the albums are built from the corrected songs.
         container.db.trackMeta().matched().forEach { m ->
             lib.applyMeta(m.trackId, m.title, m.artist, m.album, m.year)
-            if (m.trackNo != null || m.discNo != null || m.albumArtist != null || m.genre != null) lib.applyMetaExtra(m.trackId, m.trackNo, m.discNo, m.albumArtist, m.genre)
+            if (m.trackNo != null || m.discNo != null || m.albumArtist != null || m.genre != null || m.composer != null)
+                lib.applyMetaExtra(m.trackId, m.trackNo, m.discNo, m.albumArtist, m.genre, m.composer?.let { app.mymusic.data.db.composerJson(it) })
         }
         val present = lib.presentTracks()
         val moves = HashMap<String, String>()
@@ -108,6 +109,7 @@ class HubLibrary(private val container: AppContainer) {
             offline.delete(r.key)
             offline.upsert(r.copy(key = app.mymusic.download.OfflineManager.key("ALBUM", n), refId = n))
         }
+        for ((old, n) in moves) container.world.moveAlbum(old, n)
         val checks = container.db.checks()
         for ((old, n) in moves) {
             val c = checks.get(old) ?: continue

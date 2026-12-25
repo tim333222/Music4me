@@ -15,7 +15,7 @@ import java.security.SecureRandom
 import java.util.Base64
 import java.util.concurrent.Executors
 
-const val VERSION = "3"
+const val VERSION = "4"
 private const val MAX_BODY = 32 * 1024 * 1024
 
 /** JSON of the sync protocol (shared format for the Android app and the future Mac app). */

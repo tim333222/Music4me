@@ -72,7 +72,10 @@ class LibraryViewModel(private val app: Application) : AndroidViewModel(app) {
             }
         },
         query,
-    ) { list, q ->
+        container.world.onlyClassicalArtists,
+    ) { all, q, classical ->
+        // Composers and orchestras live in the "Klassik" tab.
+        val list = all.filter { it.id !in classical }
         val key = TextNormalizer.matchKey(q)
         if (q.isBlank()) list else list.filter { TextNormalizer.matchKey(it.displayName).contains(key) }
     }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
@@ -239,11 +242,17 @@ class LibraryViewModel(private val app: Application) : AndroidViewModel(app) {
             }
         },
         albumQuery,
-    ) { list, q ->
+        container.world.classicalAlbums,
+    ) { all, q, classical ->
+        val list = all.filter { it.id !in classical }
         val key = TextNormalizer.matchKey(q)
         if (q.isBlank()) list else list.filter { TextNormalizer.matchKey(it.name + " " + (it.artistCredit ?: "")).contains(key) }
     }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
     fun album(id: String): Flow<AlbumEntity?> = container.db.albums().album(id)
+    /** Albums in the classical world (the "Klassik" tab). */
+    val classicalAlbums: StateFlow<Set<String>> = container.world.classicalAlbums
+    /** "Zu Klassik" / "Gehört nicht zu Klassik". */
+    fun sortAlbum(id: String, classical: Boolean) = viewModelScope.launch { container.world.sort(id, classical) }
     fun albumTracks(id: String): Flow<List<TrackEntity>> = container.db.albums().albumTracks(id)
     fun albumsForArtist(id: String): Flow<List<AlbumEntity>> = container.db.albums().albumsForArtist(id)
     fun artistsForAlbum(id: String): Flow<List<ArtistEntity>> = container.db.derived().artistsForAlbum(id)
@@ -255,13 +264,15 @@ class LibraryViewModel(private val app: Application) : AndroidViewModel(app) {
     val songs: StateFlow<List<TrackEntity>> = songSort.flatMapLatest { s ->
         val l = container.db.library()
         when (s) { SongSort.ADDED -> l.songsByAdded(); SongSort.TITLE -> l.songsByTitle(); SongSort.ARTIST -> l.songsByArtist(); SongSort.ALBUM -> l.songsByAlbum(); SongSort.PLAYS -> l.songsByPlays() }
-    }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
+    }.combine(container.world.classicalAlbums) { list, classical -> list.filter { it.albumId !in classical } }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
 
     /** The newest albums, for "Zuletzt hinzugefügt" on the library overview. */
-    val recentAlbums: StateFlow<List<AlbumEntity>> = container.db.albums().albumsByAdded().map { it.take(8) }
+    val recentAlbums: StateFlow<List<AlbumEntity>> = container.db.albums().albumsByAdded()
+        .combine(container.world.classicalAlbums) { list, classical -> list.filter { it.id !in classical }.take(8) }
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
 
     val liked: StateFlow<List<TrackEntity>> = container.db.library().starredTracks()
+        .combine(container.world.classicalAlbums) { list, classical -> list.filter { it.albumId !in classical } }
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
 
     val playlists: StateFlow<List<PlaylistEntity>> = container.db.library().playlists()

@@ -16,6 +16,8 @@ import app.mymusic.data.db.AlbumCheckEntity
 import app.mymusic.data.db.AlbumEntity
 import app.mymusic.data.db.TrackEntity
 import app.mymusic.data.db.TrackMetaEntity
+import app.mymusic.data.db.composer
+import app.mymusic.data.db.composerJson
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import org.json.JSONArray
@@ -39,7 +41,7 @@ class CollectionFixer(private val container: AppContainer) {
     // ------------------------------------------------------------------ checking
 
     /** Your songs as the shared engine (core module) compares them. */
-    private fun local(tracks: List<TrackEntity>) = tracks.map { LocalTrack(it.id, it.title, it.artistCredit, it.durationSec, it.trackNumber, it.discNumber) }
+    private fun local(tracks: List<TrackEntity>) = tracks.map { LocalTrack(it.id, it.title, it.artistCredit, it.durationSec, it.trackNumber, it.discNumber, it.composer) }
 
     /**
      * Finds the release that IS this album ([AlbumIdentifier]): album search in Deezer and Apple with a cleaned
@@ -49,7 +51,7 @@ class CollectionFixer(private val container: AppContainer) {
     suspend fun identify(album: AlbumEntity, tracks: List<TrackEntity>, onlyRelease: String? = null, query: String? = null): AlbumIdentifier.Outcome =
         withContext(Dispatchers.IO) {
             AlbumIdentifier.identify(album.name, album.artistCredit, album.year, local(tracks.filter { !it.missing }), catalogs,
-                keepArtists = isClassical(tracks), query = query, onlyRelease = onlyRelease)
+                keepArtists = container.world.isClassical(album.id) || isClassical(tracks), query = query, onlyRelease = onlyRelease)
         }
 
     /** The best cover for a found album: the catalogue's own, else the Cover Art Archive (this edition or any). */
@@ -73,7 +75,8 @@ class CollectionFixer(private val container: AppContainer) {
             mbYear = c?.details?.year, mbTrackCount = c?.details?.tracks?.size, coverUrl = cover ?: old?.coverUrl,
             score = c?.let { it.combined + if (sure) 1.0 else 0.0 } ?: 0.0, checkedAtMs = System.currentTimeMillis(),
             useMbCover = old?.useMbCover ?: (cover != null && album.id in container.missingCovers.value),
-            proposalJson = c?.let { encode(Proposal(it.fix, applied = false, ignored = false, undo = null)) },
+            // A re-check of an already corrected album (classical: composer and performers) keeps the way back to your original files.
+            proposalJson = c?.let { encode(Proposal(it.fix, applied = false, ignored = false, undo = decode(old?.proposalJson)?.takeIf { p -> p.applied }?.undo)) },
         )
         container.db.checks().upsert(row)
         container.hubSync.recordAlbumCheck(row)
@@ -108,11 +111,12 @@ class CollectionFixer(private val container: AppContainer) {
         val fix = p.fix
         val now = System.currentTimeMillis()
         val songs = lib.tracksByIds(fix.tracks.map { it.trackId }).associateBy { it.id }
-        // What to restore on undo: the songs exactly as they are now.
-        val undo = JSONArray()
-        songs.values.forEach { t ->
+        // What to restore on undo: the songs exactly as they are now (or, on a second correction, as they were before the first).
+        val undo = p.undo ?: JSONArray()
+        if (p.undo == null) songs.values.forEach { t ->
             undo.put(JSONObject().put("id", t.id).put("title", t.title).put("artist", t.artistCredit ?: JSONObject.NULL).put("no", t.trackNumber ?: JSONObject.NULL)
-                .put("disc", t.discNumber ?: JSONObject.NULL).put("album", t.albumTitle ?: JSONObject.NULL).put("aa", t.albumArtistCredit ?: JSONObject.NULL).put("year", t.year ?: JSONObject.NULL))
+                .put("disc", t.discNumber ?: JSONObject.NULL).put("album", t.albumTitle ?: JSONObject.NULL).put("aa", t.albumArtistCredit ?: JSONObject.NULL).put("year", t.year ?: JSONObject.NULL)
+                .put("contrib", t.contributorsJson ?: JSONObject.NULL))
         }
         val genres = fix.genres.takeIf { it.isNotEmpty() }?.let { JSONArray(it.map { g -> g.replaceFirstChar(Char::uppercaseChar) }).toString() }
         var changed = 0
@@ -121,10 +125,11 @@ class CollectionFixer(private val container: AppContainer) {
             val old = container.db.trackMeta().get(t.id)
             val m = TrackMetaEntity(t.id, tf.title ?: old?.title, tf.artist ?: old?.artist, fix.album, fix.year ?: old?.year,
                 tf.recordingId, fix.groupId, old?.origTitle ?: t.title, old?.origArtist ?: t.artistCredit, fix.confidence, now,
-                trackNo = tf.trackNo ?: t.trackNumber, discNo = tf.disc ?: t.discNumber, albumArtist = fix.albumArtist, genre = genres)
+                trackNo = tf.trackNo ?: t.trackNumber, discNo = tf.disc ?: t.discNumber, albumArtist = fix.albumArtist, genre = genres,
+                composer = tf.composer ?: old?.composer)
             container.db.trackMeta().upsert(m)
             lib.applyMeta(t.id, m.title, m.artist, m.album, m.year)
-            lib.applyMetaExtra(t.id, m.trackNo, m.discNo, m.albumArtist, genres)
+            lib.applyMetaExtra(t.id, m.trackNo, m.discNo, m.albumArtist, genres, m.composer?.let(::composerJson))
             container.hubSync.recordMeta(m)
             if (tf.changes || fix.albumChanged || fix.yearChanged || fix.artistChanged) changed++
         }
@@ -146,7 +151,8 @@ class CollectionFixer(private val container: AppContainer) {
             fun str(k: String) = if (o.isNull(k)) null else o.optString(k)
             fun int(k: String) = if (o.isNull(k)) null else o.optInt(k)
             val id = o.getString("id"); ids += id
-            lib.restoreMeta(id, o.getString("title"), str("artist"), int("no"), int("disc"), str("album"), str("aa"), int("year"))
+            lib.restoreMeta(id, o.getString("title"), str("artist"), int("no"), int("disc"), str("album"), str("aa"), int("year"),
+                restoreContributors = o.has("contrib"), contributors = str("contrib"))
             container.hubSync.record("meta", container.hubIdOf(id), null)
         }
         container.db.trackMeta().delete(ids)
@@ -204,7 +210,8 @@ class CollectionFixer(private val container: AppContainer) {
                 .put("tracks", JSONArray().apply {
                     f.tracks.forEach { t ->
                         put(JSONObject().put("id", t.trackId).put("rec", t.recordingId).put("t", t.title ?: "").put("a", t.artist ?: "").put("n", t.trackNo ?: 0).put("d", t.disc ?: 0)
-                            .put("ot", t.oldTitle).put("oa", t.oldArtist ?: "").put("on", t.oldTrackNo ?: 0).put("od", t.oldDisc ?: 0))
+                            .put("ot", t.oldTitle).put("oa", t.oldArtist ?: "").put("on", t.oldTrackNo ?: 0).put("od", t.oldDisc ?: 0)
+                            .put("c", t.composer ?: "").put("oc", t.oldComposer ?: ""))
                     }
                 })
                 .put("missing", JSONArray().apply { f.missing.forEach { m -> put(JSONObject().put("t", m.title).put("n", m.position).put("d", m.disc).put("l", m.lengthSec ?: 0)) } })
@@ -218,7 +225,8 @@ class CollectionFixer(private val container: AppContainer) {
                 fun JSONObject.s(k: String) = optString(k).ifBlank { null }
                 fun JSONObject.i(k: String) = optInt(k).takeIf { it > 0 }
                 val tracks = o.optJSONArray("tracks")?.let { a -> (0 until a.length()).map { a.getJSONObject(it) } }.orEmpty().map { t ->
-                    TrackFix(t.getString("id"), t.optString("rec"), t.s("t"), t.s("a"), t.i("n"), t.i("d"), t.optString("ot"), t.s("oa"), t.i("on"), t.i("od"))
+                    TrackFix(t.getString("id"), t.optString("rec"), t.s("t"), t.s("a"), t.i("n"), t.i("d"), t.optString("ot"), t.s("oa"), t.i("on"), t.i("od"),
+                        composer = t.s("c"), oldComposer = t.s("oc"))
                 }
                 val missing = o.optJSONArray("missing")?.let { a -> (0 until a.length()).map { a.getJSONObject(it) } }.orEmpty().map { m ->
                     ReleaseTrack("", m.optString("t"), "", m.i("l"), m.optInt("n"), m.optInt("d", 1))

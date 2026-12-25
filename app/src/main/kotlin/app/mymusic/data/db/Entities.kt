@@ -295,6 +295,19 @@ data class TrackMetaEntity(
     val albumArtist: String? = null,
     /** Genres as a JSON array (only used where the song has none). */
     val genre: String? = null,
+    /** v12: classical — the composer (from MusicBrainz work relations). */
+    val composer: String? = null,
+)
+
+/**
+ * v12: your own choice which world an album belongs to ("Klassik" or the rest). Without a row the app decides
+ * from the songs. Synced to the hub (collection "world"), so every device sorts the same way.
+ */
+@Entity(tableName = "album_world")
+data class AlbumWorldEntity(
+    @PrimaryKey val albumId: String,
+    val classical: Boolean,
+    val atMs: Long,
 )
 
 // ---------------------------------------------------------------- v10: home sync with the MyMusic Hub

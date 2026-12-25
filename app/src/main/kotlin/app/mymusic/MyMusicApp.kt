@@ -50,6 +50,10 @@ class AppContainer(private val context: Context) {
     val downloads: app.mymusic.download.Downloads by lazy { app.mymusic.download.Downloads(context, this) }
     val offline: app.mymusic.download.OfflineManager by lazy { app.mymusic.download.OfflineManager(context, this) }
     val brain: app.mymusic.brain.Brain by lazy { app.mymusic.brain.Brain(this) }
+    /** Classical and the rest: two worlds that never mix. */
+    val world: app.mymusic.world.World by lazy { app.mymusic.world.World(this, appScope) }
+    /** The world the last DJ mix was made in (the endless DJ keeps adding from there). */
+    @Volatile var lastMixWorld = app.mymusic.world.WorldKind.MUSIC
     val lyrics: app.mymusic.lyrics.LyricsRepository by lazy { app.mymusic.lyrics.LyricsRepository(context, this) }
     val backup: app.mymusic.backup.BackupManager by lazy { app.mymusic.backup.BackupManager(context, this) }
     val sleep = app.mymusic.playback.SleepTimer(appScope)

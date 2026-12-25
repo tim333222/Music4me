@@ -34,8 +34,11 @@ interface MusicCatalog {
     fun owns(id: String): Boolean
     fun searchAlbums(artist: String?, title: String): List<ReleaseCandidate>
     fun album(id: String): ReleaseDetails?
+    /** Classical albums: with composer and performers per track where the catalogue knows them (MusicBrainz work relations). */
+    fun album(id: String, classical: Boolean): ReleaseDetails? = album(id)
     fun searchSongs(title: String, artist: String?): List<SongHit> = emptyList()
     fun byBarcode(upc: String): List<ReleaseDetails> = emptyList()
+    fun byBarcode(upc: String, classical: Boolean): List<ReleaseDetails> = byBarcode(upc)
 }
 
 /** At most one request every [gapMs] for one service, shared by all threads. */
@@ -239,8 +242,11 @@ class MusicBrainzCatalog(
         return found.values.toList()
     }
 
-    override fun album(id: String): ReleaseDetails? {
-        val o = try { call("https://musicbrainz.org/ws/2/release/$id?inc=recordings+artist-credits+release-groups+genres&fmt=json") } catch (e: Rejected) { null } ?: return null
+    override fun album(id: String): ReleaseDetails? = album(id, classical = false)
+
+    override fun album(id: String, classical: Boolean): ReleaseDetails? {
+        val inc = "recordings+artist-credits+release-groups+genres" + if (classical) "+recording-level-rels+work-rels+work-level-rels+artist-rels" else ""
+        val o = try { call("https://musicbrainz.org/ws/2/release/$id?inc=$inc&fmt=json") } catch (e: Rejected) { null } ?: return null
         val main = credit(o.arr("artist-credit"))
         val rg = o.obj("release-group")
         val year = rg?.str("first-release-date")?.take(4)?.toIntOrNull() ?: o.str("date").take(4).toIntOrNull()
@@ -251,8 +257,10 @@ class MusicBrainzCatalog(
             medium.arr("tracks").forEachIndexed { i, t ->
                 val rec = t.obj("recording")
                 val len = t.long("length").takeIf { it > 0 } ?: rec?.long("length")?.takeIf { it > 0 }
+                val rels = rec?.arr("relations").orEmpty()
                 tracks += ReleaseTrack(rec?.str("id")?.ifEmpty { null } ?: t.str("id"), t.str("title").ifBlank { rec?.str("title").orEmpty() },
-                    credit(t.arr("artist-credit")).ifBlank { main }, len?.let { (it / 1000).toInt() }, t.int("position").takeIf { it > 0 } ?: (i + 1), disc)
+                    credit(t.arr("artist-credit")).ifBlank { main }, len?.let { (it / 1000).toInt() }, t.int("position").takeIf { it > 0 } ?: (i + 1), disc,
+                    composer = composerOf(rels), performers = performersOf(rels))
             }
         }
         if (tracks.isEmpty()) return null
@@ -260,8 +268,21 @@ class MusicBrainzCatalog(
             barcode = o.str("barcode").ifBlank { null })
     }
 
-    override fun byBarcode(upc: String): List<ReleaseDetails> =
-        search("barcode:${upc.filter { it.isDigit() }}").take(2).mapNotNull { album(it.id) }
+    override fun byBarcode(upc: String): List<ReleaseDetails> = byBarcode(upc, false)
+    override fun byBarcode(upc: String, classical: Boolean): List<ReleaseDetails> =
+        search("barcode:${upc.filter { it.isDigit() }}").take(2).mapNotNull { album(it.id, classical) }
+
+    /** The composer of the work this recording performs (work → composer relation). */
+    private fun composerOf(rels: List<Map<String, Any?>>): String? = rels.filter { it.str("type") == "performance" }
+        .firstNotNullOfOrNull { r -> r.obj("work")?.arr("relations").orEmpty().firstOrNull { it.str("type") == "composer" }?.obj("artist")?.str("name")?.ifBlank { null } }
+
+    /** Orchestra and choir first, then conductor, then soloists — how a classical album names its performers. */
+    private fun performersOf(rels: List<Map<String, Any?>>): String? {
+        fun names(vararg types: String) = rels.filter { it.str("type") in types }.mapNotNull { it.obj("artist")?.str("name")?.ifBlank { null } }
+        val ensembles = names("performing orchestra")
+        val all = (ensembles + names("conductor") + names("performer", "instrument", "vocal")).distinct()
+        return all.takeIf { it.isNotEmpty() }?.take(5)?.joinToString(", ")
+    }
 
     /** Front cover from the Cover Art Archive (this edition, else any edition of the album), or null. */
     fun frontCover(releaseId: String, groupId: String?): String? {

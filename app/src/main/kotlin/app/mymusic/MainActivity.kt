@@ -177,6 +177,11 @@ private fun MainUi() {
         return
     }
     val play: PlayAction = { tracks, index, shuffle -> player.play(tracks, index, shuffle) }
+    // The "Klassik" tab is its own world: its DJ, search and mixes only know classical music — and the other tabs never show it.
+    val worldContainer = (LocalContext.current.applicationContext as MyMusicApp).container
+    LaunchedEffect(section) {
+        worldContainer.world.current.value = if (section == Section.CLASSICAL) app.mymusic.world.WorldKind.CLASSICAL else app.mymusic.world.WorldKind.MUSIC
+    }
     val select: (Section) -> Unit = { sectionName = it.name; stackRaw = ""; if (it == Section.HOME) smart.refreshHome() }
     val currentTrackId: () -> String? = { player.state.value.mediaId }
 
@@ -230,8 +235,8 @@ private fun MainUi() {
                             app.mymusic.ui.discover.DiscoverScreen(onBack = back, open = open, onPlayPreview = { tracks, i -> player.playPreviews(tracks, i) })
                         } else if (top == "review") {
                             app.mymusic.ui.review.ReviewScreen(onBack = back, open = open, onPlay = play)
-                        } else if (top == "composers") {
-                            app.mymusic.ui.classical.ComposersScreen(onBack = back, onPlay = play)
+                        } else if (top == "composers" || top?.startsWith("classical:") == true) {
+                            app.mymusic.ui.classical.ClassicalDetail(if (top == "composers") "composers" else top.orEmpty().removePrefix("classical:"), onBack = back, open = open, onPlay = play)
                         } else if (top == "cleanup") {
                             app.mymusic.ui.cleanup.CleanupScreen(onBack = back, open = open)
                         } else if (top == "sources") {

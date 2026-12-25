@@ -495,7 +495,14 @@ fun SearchScreen(smart: SmartViewModel, onBack: () -> Unit, open: (String) -> Un
                 }
             }
             if (!r.busy && r.error == null && r.artists.isEmpty() && r.albums.isEmpty() && r.tracks.isEmpty() && r.playlists.isEmpty() && r.didYouMean == null) {
-                item { Text("In deiner Bibliothek nichts gefunden für „$query“.", modifier = Modifier.padding(16.dp)) }
+                item { Text("In deiner Bibliothek nichts gefunden für „$query“." + if (r.classical.isNotEmpty()) " Aber in deiner Klassik:" else "", modifier = Modifier.padding(16.dp)) }
+            }
+            // Classical lives in its own world — found here too, clearly apart.
+            if (r.classical.isNotEmpty() && filter in setOf("Alles", "Titel")) {
+                item { Title("In deiner Klassik") }
+                itemsIndexed(r.classical, key = { _, t -> "c-${t.id}" }) { i, t ->
+                    SmartTrackRow(t, reason = app.mymusic.data.db.composerOf(t.contributorsJson)) { onPlay(r.classical, i, false) }
+                }
             }
             if (filter == "Alles") externalResults(external, webDav != null, sourcesVm, playerVm)
             item { Spacer(Modifier.height(24.dp)) }

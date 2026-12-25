@@ -12,6 +12,8 @@ data class LocalTrack(
     val durationSec: Int?,
     val trackNumber: Int?,
     val discNumber: Int?,
+    /** Composer credit (classical). */
+    val composer: String? = null,
 )
 
 /** One track of a MusicBrainz release (one edition of an album). */
@@ -24,6 +26,10 @@ data class ReleaseTrack(
     val position: Int,
     /** Disc ("medium") number, 1-based. */
     val disc: Int,
+    /** Classical (MusicBrainz work relations): who wrote it … */
+    val composer: String? = null,
+    /** … and who plays it ("Berliner Philharmoniker, Herbert von Karajan"). */
+    val performers: String? = null,
 )
 
 /** A MusicBrainz release with its full track list — what an album really contains. */
@@ -93,6 +99,8 @@ object TracklistMatcher {
         // Classical: one side has "Work: Movement", the other only the movement (or the other way round).
         val la = a.substringAfterLast(':', a).trim(); val lb = b.substringAfterLast(':', b).trim()
         if (la != a || lb != b) best = maxOf(best, ReleaseMatcher.similarity(la, lb) * 0.95)
+        // Classical in other languages and styles: catalogue number + movement number + tempo words decide.
+        app.mymusic.core.classical.Classical.titleSimilarity(local, release)?.let { c -> best = if (c <= 0.2) minOf(best, c) else maxOf(best, c) }
         return best
     }
 

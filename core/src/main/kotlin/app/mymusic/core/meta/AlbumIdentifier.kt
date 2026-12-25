@@ -65,7 +65,7 @@ object AlbumIdentifier {
         }
         fun consider(cat: MusicCatalog, id: String, conf: Double, via: String): Checked? {
             if (!opened.add(id)) return null
-            val details = ask(cat) { cat.album(id) } ?: return null
+            val details = ask(cat) { cat.album(id, keepArtists) } ?: return null
             return checkFn(details, conf, via)
         }
         fun keep(c: Checked?) { if (c != null && (best == null || c.combined > best!!.combined)) best = c }
@@ -114,17 +114,19 @@ object AlbumIdentifier {
         }
 
         // 3) Sure? Then the exact MusicBrainz release through the barcode (MusicBrainz IDs for the tags).
+        // Classical: also when not yet sure — MusicBrainz knows composer, work and performers, and its titles often fit better.
         val upc = best?.details?.barcode
-        if (good() && upc != null) {
+        if (upc != null && catalogs.firstOrNull { it.owns(best!!.details.id) }?.key != "mb" && (good() || (keepArtists && best!!.combined >= 0.6))) {
             for (mb in catalogs.filter { it.key == "mb" }) {
                 tried += "mb-barcode"
                 val cover = best!!.details.coverUrl
-                for (d in ask(mb) { mb.byBarcode(upc) }.orEmpty()) {
+                for (d in ask(mb) { mb.byBarcode(upc, keepArtists) }.orEmpty()) {
                     val c = checkFn(d.copy(coverUrl = d.coverUrl ?: cover), 0.95, "barcode")
                     if (c.sure) return Outcome(c, incomplete, tried)
+                    if (keepArtists && c.combined > best!!.combined) best = c
                 }
             }
-            return Outcome(best, incomplete, tried)
+            if (good()) return Outcome(best, incomplete, tried)
         }
         if (good()) return Outcome(best, incomplete, tried)
 

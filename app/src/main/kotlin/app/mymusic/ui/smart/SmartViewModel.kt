@@ -25,6 +25,8 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.debounce
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.stateIn
+import kotlinx.coroutines.flow.combine
+import app.mymusic.world.WorldKind
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.withContext
@@ -46,6 +48,8 @@ data class SearchUi(
     val trackWhy: Map<String, String> = emptyMap(),
     val playlists: List<Pair<String, String>> = emptyList(),
     val didYouMean: String? = null,
+    /** Hits in the classical world (shown separately). */
+    val classical: List<TrackEntity> = emptyList(),
     val busy: Boolean = false,
     val error: String? = null,
 )
@@ -62,8 +66,10 @@ class SmartViewModel(app: Application) : AndroidViewModel(app) {
     private val container = (app as MyMusicApp).container
     private val brain get() = container.brain
 
-    val recent: StateFlow<List<TrackEntity>> = container.db.user().recentlyPlayed(20).stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
-    val newAlbums: StateFlow<List<AlbumEntity>> = container.db.albums().newestAlbums(16).stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
+    val recent: StateFlow<List<TrackEntity>> = container.db.user().recentlyPlayed(40)
+        .combine(container.world.classicalAlbums) { list, classical -> list.filter { it.albumId !in classical }.take(20) }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
+    val newAlbums: StateFlow<List<AlbumEntity>> = container.db.albums().newestAlbums(40)
+        .combine(container.world.classicalAlbums) { list, classical -> list.filter { it.id !in classical }.take(16) }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
 
     val topArtists = MutableStateFlow<List<ArtistEntity>>(emptyList())
     val discoveries = MutableStateFlow<List<ArtistPick>>(emptyList())
@@ -132,6 +138,7 @@ class SmartViewModel(app: Application) : AndroidViewModel(app) {
                 if (m != null) {
                     container.lastMix.value = PlaylistEngine.contextKey(m.playlist.spec) to m.playlist.trackIds.toSet()
                     container.lastMixSpec.value = m.playlist.spec
+                    container.lastMixWorld = container.world.current.value
                     container.lastMixTitle.value = (m.playlist.spec.context ?: m.playlist.spec.title).replace(Regex("^\\d+\\s*Min\\.?\\s*·\\s*"), "")
                 }
             }
@@ -176,7 +183,7 @@ class SmartViewModel(app: Application) : AndroidViewModel(app) {
         try {
             val b = brain.get()
             val result = withContext(Dispatchers.Default) { b.engine.albumJourney(albumId, continueMinutes = 60) }
-            mix.value = MixUi(result, tracksInOrder(result.trackIds))
+            mix.value = MixUi(result, mixTracks(result.trackIds))
             then()
         } catch (e: kotlinx.coroutines.CancellationException) { throw e } catch (e: Throwable) {
             djMessage.value = describeFailure(e)
@@ -209,7 +216,7 @@ class SmartViewModel(app: Application) : AndroidViewModel(app) {
         try {
             val b = brain.get()
             val result = withContext(Dispatchers.Default) { b.engine.generate(specOf(b.mixes)) }
-            mix.value = MixUi(result, tracksInOrder(result.trackIds), understood)
+            mix.value = MixUi(result, mixTracks(result.trackIds), understood)
             then()
         } catch (e: kotlinx.coroutines.CancellationException) { throw e } catch (e: Throwable) {
             djMessage.value = describeFailure(e)
@@ -239,7 +246,7 @@ class SmartViewModel(app: Application) : AndroidViewModel(app) {
                 val qs = quick.spec // local copy: smart casts don't work across modules
                 if (quick.kind == IntentKind.PLAYLIST && qs != null) {
                     val result = withContext(Dispatchers.Default) { b.engine.generate(qs) }
-                    mix.value = MixUi(result, tracksInOrder(result.trackIds), quick.interpretation + "KI verfeinert den Mix im Hintergrund …" + sleepNote(text))
+                    mix.value = MixUi(result, mixTracks(result.trackIds), quick.interpretation + "KI verfeinert den Mix im Hintergrund …" + sleepNote(text))
                     if (wantsSaving(text) && result.trackIds.isNotEmpty()) saveMix(qs.title.ifBlank { "Mein Mix" })
                     openMix()
                     busy.value = false
@@ -258,7 +265,7 @@ class SmartViewModel(app: Application) : AndroidViewModel(app) {
             when (r.kind) {
                 IntentKind.PLAYLIST -> {
                     val result = withContext(Dispatchers.Default) { b.engine.generate(r.spec!!) }
-                    mix.value = MixUi(result, tracksInOrder(result.trackIds), r.interpretation + sleepNote(text))
+                    mix.value = MixUi(result, mixTracks(result.trackIds), r.interpretation + sleepNote(text))
                     // "Erstell mir eine Playlist …", "… und speicher sie": saved right away (also offline).
                     if (wantsSaving(text) && result.trackIds.isNotEmpty()) saveMix(r.spec?.title?.ifBlank { null } ?: "Mein Mix")
                     openMix()
@@ -306,7 +313,7 @@ class SmartViewModel(app: Application) : AndroidViewModel(app) {
                 }
                 val result = withContext(Dispatchers.Default) { b.engine.generate(rs) }
                 if (result.trackIds.isNotEmpty() && mix.value?.playlist?.spec?.title == quickTitle) {
-                    mix.value = MixUi(result, tracksInOrder(result.trackIds), r.interpretation + "Von der KI verfeinert ✓")
+                    mix.value = MixUi(result, mixTracks(result.trackIds), r.interpretation + "Von der KI verfeinert ✓")
                 }
             } catch (e: kotlinx.coroutines.CancellationException) { throw e } catch (e: Throwable) { /* the quick mix stays */ }
         }
@@ -345,7 +352,7 @@ class SmartViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     private suspend fun searchNow(q: String) {
-        val b = brain.get()
+        val b = brain.get(WorldKind.MUSIC)
         val r = withContext(Dispatchers.Default) { b.library.search.search(q, limitPerGroup = 12) }
         val tracks = tracksInOrder(r.tracks.take(60).map { it.id })
         val albums = container.db.albums().albumsByIds(r.albums.map { it.id }).associateBy { it.id }
@@ -359,6 +366,13 @@ class SmartViewModel(app: Application) : AndroidViewModel(app) {
             didYouMean = r.didYouMean,
             busy = false,
         )
+        // The other world: a hint that it's in your classical collection (shown at the end, one tap away).
+        val classical = runCatching {
+            val c = brain.get(WorldKind.CLASSICAL)
+            val cr = withContext(Dispatchers.Default) { c.library.search.search(q, limitPerGroup = 6) }
+            tracksInOrder(cr.tracks.take(6).map { it.id })
+        }.getOrDefault(emptyList())
+        if (search.value.query == q) search.value = search.value.copy(classical = classical)
     }
 
     private fun whyGerman(why: String): String = when {
@@ -378,6 +392,28 @@ class SmartViewModel(app: Application) : AndroidViewModel(app) {
     suspend fun hasCollaborations(artistId: String): Boolean = try {
         brain.get().catalog.byArtist[artistId].orEmpty().any { (it.artistIds + it.remixerArtistIds).size > 1 }
     } catch (e: kotlinx.coroutines.CancellationException) { throw e } catch (e: Throwable) { false }
+
+    /**
+     * The songs of a mix. In the classical world a movement never plays alone: the DJ picks the work,
+     * and the whole work plays, movement by movement.
+     */
+    private suspend fun mixTracks(ids: List<String>): List<TrackEntity> {
+        val picked = tracksInOrder(ids)
+        if (container.world.current.value != WorldKind.CLASSICAL) return picked
+        val out = LinkedHashMap<String, TrackEntity>()
+        val albumCache = HashMap<String, List<TrackEntity>>()
+        for (t in picked) {
+            if (t.id in out) continue
+            val work = app.mymusic.core.classical.Classical.parseTitle(t.title)
+            val aid = t.albumId
+            val siblings = if (work.movement == null || aid == null) listOf(t) else
+                albumCache.getOrPut(aid) { container.db.library().albumTracksOnce(aid).filter { !it.missing } }
+                    .filter { app.mymusic.core.classical.Classical.parseTitle(it.title).let { p -> p.movement != null && p.work == work.work } }
+                    .sortedWith(compareBy({ it.discNumber ?: 1 }, { it.trackNumber ?: 0 })).ifEmpty { listOf(t) }
+            siblings.forEach { out.putIfAbsent(it.id, it) }
+        }
+        return out.values.toList()
+    }
 
     private suspend fun tracksInOrder(ids: List<String>): List<TrackEntity> {
         if (ids.isEmpty()) return emptyList()

@@ -173,6 +173,30 @@ class ScreenshotTest {
         ), header = { app.mymusic.ui.design.SongSheetHeader(null, "Hells Bells", "AC/DC · Back in Black", favorite = true) }) {}
     }
 
+    private fun ctrack(id: String, album: String, title: String, composer: String, artist: String, no: Int) = track(no, title, artist, album).copy(
+        id = id, albumId = album, contributorsJson = app.mymusic.data.db.composerJson(composer))
+    private val classical: app.mymusic.ui.classical.ClassicalLibrary get() {
+        val ts = listOf(
+            ctrack("c1", "k1", "Symphony No. 5 in C minor, Op. 67: I. Allegro con brio", "Ludwig van Beethoven", "Berliner Philharmoniker, Herbert von Karajan", 1),
+            ctrack("c2", "k1", "Symphony No. 5 in C minor, Op. 67: II. Andante con moto", "Ludwig van Beethoven", "Berliner Philharmoniker, Herbert von Karajan", 2),
+            ctrack("c3", "k2", "Goldberg Variations, BWV 988: Aria", "Johann Sebastian Bach", "Glenn Gould", 1),
+            ctrack("c4", "k2", "Goldberg Variations, BWV 988: Variatio 1", "Johann Sebastian Bach", "Glenn Gould", 2),
+            ctrack("c5", "k3", "Nocturne in E-flat major, Op. 9 No. 2", "Frédéric Chopin", "Maurizio Pollini", 1),
+            ctrack("c6", "k4", "Requiem in D minor, K. 626: I. Introitus", "Wolfgang Amadeus Mozart", "Wiener Philharmoniker", 1),
+            ctrack("c7", "k5", "Spiegel im Spiegel", "Arvo Pärt", "Tasmin Little", 1),
+        )
+        return app.mymusic.ui.classical.ClassicalLibrary.build(ts, listOf(album("k1", "Beethoven: Sinfonien 5 & 7", "Herbert von Karajan", 1963),
+            album("k2", "Goldberg-Variationen", "Glenn Gould", 1981), album("k3", "Nocturnes", "Maurizio Pollini", 2005),
+            album("k4", "Requiem", "Wiener Philharmoniker", 1987), album("k5", "Alina", "Arvo Pärt", 1999)))
+    }
+    @Test @Config(qualifiers = TITAN) fun titanClassical() = shot("titan-12-classical") {
+        val l = classical
+        app.mymusic.ui.classical.ClassicalHomeContent(l, l.works.take(3), {}, {}, { _, _, _ -> })
+    }
+    @Test @Config(qualifiers = PHONE) fun phoneClassical() = shot("phone-5-classical") {
+        val l = classical
+        app.mymusic.ui.classical.ClassicalHomeContent(l, l.works.take(3), {}, {}, { _, _, _ -> })
+    }
     @Test @Config(qualifiers = TITAN) fun titanSheet() = shot("titan-9-sheet") { sheet() }
     @Test @Config(qualifiers = TITAN) fun titanSearch() = shot("titan-7-search") { search() }
     @Test @Config(qualifiers = TITAN) fun titanMix() = shot("titan-8-mix") { mixHeader() }

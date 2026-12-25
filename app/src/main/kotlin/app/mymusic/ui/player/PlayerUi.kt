@@ -394,8 +394,10 @@ private fun HeartButton(vm: PlayerViewModel) {
 @Composable
 private fun TitleBlock(s: NowPlaying, vm: PlayerViewModel, menu: TrackMenu, stacked: Boolean) {
     val isEpisode = s.mediaId?.startsWith("ep:") == true
+    val (work, title) = classicalSplit(s.title)
     Column(Modifier.fillMaxWidth()) {
-        Text(s.title ?: "Nichts wird abgespielt", style = MaterialTheme.typography.titleLarge.copy(fontWeight = FontWeight.Bold, letterSpacing = (-0.3).sp),
+        work?.let { WorkLine(it) }
+        Text(title ?: "Nichts wird abgespielt", style = MaterialTheme.typography.titleLarge.copy(fontWeight = FontWeight.Bold, letterSpacing = (-0.3).sp),
             maxLines = if (stacked) 2 else 1, overflow = TextOverflow.Ellipsis, modifier = if (stacked) Modifier else Modifier.basicMarquee(initialDelayMillis = 2500))
         Text(s.artist ?: "", style = MaterialTheme.typography.titleMedium, color = White.copy(alpha = 0.66f), maxLines = 1, overflow = TextOverflow.Ellipsis)
         if (stacked) s.album?.let { Text(it, style = MaterialTheme.typography.bodySmall, color = White.copy(alpha = 0.45f), maxLines = 1, overflow = TextOverflow.Ellipsis) }
@@ -407,14 +409,29 @@ private fun TitleBlock(s: NowPlaying, vm: PlayerViewModel, menu: TrackMenu, stac
     }
 }
 
+/** Classical: "Symphony No. 5, Op. 67: I. Allegro con brio" → work above, the movement as the title (like Apple Music Classical). */
+private fun classicalSplit(title: String?): Pair<String?, String?> {
+    if (title == null) return null to null
+    val p = app.mymusic.core.classical.Classical.parseTitle(title)
+    val mov = p.movement
+    return if (mov != null && p.work != title && p.work.length >= 4) p.work to mov else null to title
+}
+
+@Composable
+private fun WorkLine(work: String) {
+    Text(work, style = MaterialTheme.typography.labelLarge, color = White.copy(alpha = 0.55f), maxLines = 1, overflow = TextOverflow.Ellipsis)
+}
+
 /** Title and artist on the left, ★ and ··· on the right — as under the cover in Apple Music. */
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
 private fun TitleRow(s: NowPlaying, vm: PlayerViewModel, menu: TrackMenu) {
     val isEpisode = s.mediaId?.startsWith("ep:") == true
+    val (work, title) = classicalSplit(s.title)
     Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
         Column(Modifier.weight(1f)) {
-            Text(s.title ?: "Nichts wird abgespielt", style = MaterialTheme.typography.titleLarge.copy(fontWeight = FontWeight.Bold, letterSpacing = (-0.3).sp),
+            work?.let { WorkLine(it) }
+            Text(title ?: "Nichts wird abgespielt", style = MaterialTheme.typography.titleLarge.copy(fontWeight = FontWeight.Bold, letterSpacing = (-0.3).sp),
                 maxLines = 1, modifier = Modifier.basicMarquee(initialDelayMillis = 2500))
             Text(s.artist ?: "", style = MaterialTheme.typography.titleMedium, color = White.copy(alpha = 0.66f), maxLines = 1, overflow = TextOverflow.Ellipsis)
             s.error?.let { Text(it, color = Color(0xFFFF453A), style = MaterialTheme.typography.bodySmall) }

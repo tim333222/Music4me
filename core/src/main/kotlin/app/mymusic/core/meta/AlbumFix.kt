@@ -14,8 +14,11 @@ data class TrackFix(
     val oldArtist: String?,
     val oldTrackNo: Int?,
     val oldDisc: Int?,
+    /** Classical: the composer (null = stays). */
+    val composer: String? = null,
+    val oldComposer: String? = null,
 ) {
-    val changes: Boolean get() = title != null || artist != null || trackNo != null || disc != null
+    val changes: Boolean get() = title != null || artist != null || trackNo != null || disc != null || composer != null
 }
 
 /** A complete, checked correction for one album — shown to you before anything changes. */
@@ -52,8 +55,9 @@ object AlbumFixer {
     private val variousNames = setOf("variousartists", "various", "va", "verschiedeneinterpreten", "diverse")
 
     /**
-     * Builds the correction from a track-list match. [keepArtists]: for classical albums the song artist stays
-     * as you have it (MusicBrainz names the composer there; your files usually name the performers).
+     * Builds the correction from a track-list match. [keepArtists] (classical): the song artist stays as you have it —
+     * unless it is empty, a placeholder or just the composer; then the performers from MusicBrainz go there, and the
+     * composer gets its own field.
      */
     fun propose(r: TracklistMatcher.Result, oldAlbum: String, oldAlbumArtist: String?, oldYear: Int?, keepArtists: Boolean): AlbumFix {
         val rel = r.release
@@ -62,13 +66,20 @@ object AlbumFixer {
             val l = p.local; val t = p.track
             val artistDiffers = l.artist == null || ReleaseMatcher.isPlaceholderArtist(l.artist) ||
                 TextNormalizer.matchKey(l.artist) != TextNormalizer.matchKey(t.artistCredit)
+            val composer = t.composer?.takeIf { c -> l.composer == null || TextNormalizer.matchKey(l.composer) != TextNormalizer.matchKey(c) }
+            // Classical rips often say "Ludwig van Beethoven" where the performers belong.
+            val artistIsComposer = l.artist != null && (t.composer ?: l.composer)?.let { c ->
+                TextNormalizer.matchKey(c) == TextNormalizer.matchKey(l.artist) || app.mymusic.core.classical.Classical.composer(l.artist)?.name == app.mymusic.core.classical.Classical.composer(c)?.name
+            } == true
+            val classicalArtist = t.performers?.takeIf { keepArtists && it.isNotBlank() && (l.artist == null || ReleaseMatcher.isPlaceholderArtist(l.artist) || artistIsComposer) }
             TrackFix(
                 trackId = l.id, recordingId = t.recordingId,
                 title = t.title.takeIf { AlbumFix.differs(l.title, it) },
-                artist = t.artistCredit.takeIf { !keepArtists && artistDiffers && it.isNotBlank() },
+                artist = classicalArtist ?: t.artistCredit.takeIf { !keepArtists && artistDiffers && it.isNotBlank() },
                 trackNo = t.position.takeIf { it != l.trackNumber },
                 disc = t.disc.takeIf { (l.discNumber ?: 1) != it || (rel.discCount > 1 && l.discNumber == null) },
                 oldTitle = l.title, oldArtist = l.artist, oldTrackNo = l.trackNumber, oldDisc = l.discNumber,
+                composer = composer, oldComposer = l.composer,
             )
         }
         return AlbumFix(rel.id, rel.groupId, rel.title, albumArtist, rel.year, rel.genres, tracks, r.missing, r.extra.map { it.id },

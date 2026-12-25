@@ -88,13 +88,15 @@ interface LibraryDao {
     /** The rest of a checked correction: track/disc number, album artist, genres (only where the song has none). */
     @Query("""UPDATE track SET trackNumber = COALESCE(:trackNo, trackNumber), discNumber = COALESCE(:disc, discNumber),
               albumArtistCredit = COALESCE(:albumArtist, albumArtistCredit), albumArtistsJson = CASE WHEN :albumArtist IS NULL THEN albumArtistsJson ELSE NULL END,
-              genresJson = COALESCE(genresJson, :genres) WHERE id = :id""")
-    suspend fun applyMetaExtra(id: String, trackNo: Int?, disc: Int?, albumArtist: String?, genres: String?)
+              genresJson = COALESCE(genresJson, :genres), contributorsJson = COALESCE(:contributors, contributorsJson) WHERE id = :id""")
+    suspend fun applyMetaExtra(id: String, trackNo: Int?, disc: Int?, albumArtist: String?, genres: String?, contributors: String? = null)
 
     /** Undo: the song's own values again. */
     @Query("""UPDATE track SET title = :title, artistCredit = :artist, artistsJson = NULL, trackNumber = :trackNo, discNumber = :disc,
-              albumTitle = COALESCE(:album, albumTitle), albumArtistCredit = :albumArtist, year = :year WHERE id = :id""")
-    suspend fun restoreMeta(id: String, title: String, artist: String?, trackNo: Int?, disc: Int?, album: String?, albumArtist: String?, year: Int?)
+              albumTitle = COALESCE(:album, albumTitle), albumArtistCredit = :albumArtist, year = :year,
+              contributorsJson = CASE WHEN :restoreContributors THEN :contributors ELSE contributorsJson END WHERE id = :id""")
+    suspend fun restoreMeta(id: String, title: String, artist: String?, trackNo: Int?, disc: Int?, album: String?, albumArtist: String?, year: Int?,
+                            restoreContributors: Boolean = false, contributors: String? = null)
 
     @Query("SELECT * FROM track WHERE starred = 1 AND missing = 0 ORDER BY artistCredit COLLATE NOCASE, albumTitle COLLATE NOCASE, trackNumber")
     suspend fun starredTracksOnce(): List<TrackEntity>
@@ -610,6 +612,21 @@ interface FeedbackDao {
 }
 
 data class TrackBasic(val id: String, val title: String, val artistCredit: String?, val albumTitle: String?, val durationSec: Int?)
+
+@Dao
+interface WorldDao {
+    @Query("SELECT * FROM album_world")
+    fun all(): Flow<List<AlbumWorldEntity>>
+
+    @Query("SELECT * FROM album_world")
+    suspend fun allOnce(): List<AlbumWorldEntity>
+
+    @Upsert
+    suspend fun upsert(w: AlbumWorldEntity)
+
+    @Query("DELETE FROM album_world WHERE albumId = :albumId")
+    suspend fun delete(albumId: String)
+}
 
 @Dao
 interface TrackMetaDao {

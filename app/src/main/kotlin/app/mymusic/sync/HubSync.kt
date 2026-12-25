@@ -65,7 +65,7 @@ class HubSync(private val context: Context, private val container: AppContainer)
         .put("tags", a.tags ?: "").put("at", a.checkedAtMs).toString())
 
     suspend fun recordMeta(m: TrackMetaEntity) = record("meta", m.trackId, JSONObject(metaJson(m.title, m.artist, m.album, m.year, m.mbRecordingId))
-        .put("no", m.trackNo ?: 0).put("disc", m.discNo ?: 0).put("aa", m.albumArtist ?: "").put("genre", m.genre ?: "").toString())
+        .put("no", m.trackNo ?: 0).put("disc", m.discNo ?: 0).put("aa", m.albumArtist ?: "").put("genre", m.genre ?: "").put("comp", m.composer ?: "").toString())
 
     /** Notes a change for the hub and starts a sync soon (in the home network). */
     suspend fun record(collection: String, id: String, data: String?) {
@@ -162,7 +162,7 @@ class HubSync(private val context: Context, private val container: AppContainer)
             o?.optString("trackId")?.takeIf { it.isNotEmpty() }?.let { o.put("trackId", map(it)) }
             (map(id.substringBefore('@')) + "@" + id.substringAfter('@', "")) to o?.toString()
         }
-        "albumcheck" -> (if (toHub) container.hubAlbumIdOf(id) else container.appAlbumIdOf(id)) to data
+        "albumcheck", "world" -> (if (toHub) container.hubAlbumIdOf(id) else container.appAlbumIdOf(id)) to data
         "playlist" -> id to data?.let { JSONObject(it) }?.let { o ->
             o.optJSONArray("tracks")?.let { a -> o.put("tracks", JSONArray((0 until a.length()).map { map(a.getString(it)) })) }; o.toString()
         }
@@ -181,9 +181,11 @@ class HubSync(private val context: Context, private val container: AppContainer)
                 o.optString("mbid").ifBlank { if (o.optString("title").isBlank()) null else "manual" }, null, // no title = "checked, nothing found"
                 t?.title ?: o.optString("title"), t?.artistCredit, 1.0, System.currentTimeMillis(),
                 trackNo = o.optInt("no").takeIf { it > 0 }, discNo = o.optInt("disc").takeIf { it > 0 },
-                albumArtist = o.optString("aa").ifBlank { null }, genre = o.optString("genre").ifBlank { null }))
+                albumArtist = o.optString("aa").ifBlank { null }, genre = o.optString("genre").ifBlank { null },
+                composer = o.optString("comp").ifBlank { null }))
             o.optInt("no").takeIf { it > 0 }.let { no ->
-                container.db.library().applyMetaExtra(id, no, o.optInt("disc").takeIf { it > 0 }, o.optString("aa").ifBlank { null }, o.optString("genre").ifBlank { null })
+                container.db.library().applyMetaExtra(id, no, o.optInt("disc").takeIf { it > 0 }, o.optString("aa").ifBlank { null }, o.optString("genre").ifBlank { null },
+                    o.optString("comp").ifBlank { null }?.let { app.mymusic.data.db.composerJson(it) })
             }
             true
         } ?: run { container.db.trackMeta().delete(listOf(id)); true } // undone on another device
@@ -205,6 +207,7 @@ class HubSync(private val context: Context, private val container: AppContainer)
             }
             false
         }
+        "world" -> { container.world.applyRemote(id, data); false }
         "albumcheck" -> {
             data?.let { JSONObject(it) }?.let { o ->
                 container.db.checks().upsert(app.mymusic.data.db.AlbumCheckEntity(id, o.optString("mb").ifBlank { null }, o.optString("title").ifBlank { null },

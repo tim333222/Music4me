@@ -38,7 +38,7 @@ class EndlessDj(private val container: AppContainer, private val scope: Coroutin
         busy = true
         scope.launch {
             try {
-                val brain = container.brain.get()
+                val brain = container.brain.get(container.lastMixWorld)
                 round++
                 val next = withContext(Dispatchers.Default) {
                     brain.engine.generate(spec.copy(excludeTrackIds = spec.excludeTrackIds + queued + mix.second, pinnedTrackIds = emptyList(),

@@ -18,6 +18,7 @@ import app.mymusic.core.search.SearchIndex
 import app.mymusic.core.text.TextNormalizer
 import app.mymusic.data.db.ArtistEntity
 import app.mymusic.data.sync.SubsonicMapping
+import app.mymusic.world.WorldKind
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
@@ -48,11 +49,12 @@ class Brain(private val container: AppContainer) {
     }
 
     private val mutex = Mutex()
-    @Volatile private var library: Library? = null
-    @Volatile private var snapshot: Snapshot? = null
-    @Volatile private var tasteBuiltAtMs = 0L
+    // One brain per world: the classical DJ never sees pop, the rest never sees a symphony.
+    private val libraries = java.util.concurrent.ConcurrentHashMap<WorldKind, Library>()
+    private val snapshots = java.util.concurrent.ConcurrentHashMap<WorldKind, Snapshot>()
+    private val tasteBuiltAt = java.util.concurrent.ConcurrentHashMap<WorldKind, Long>()
 
-    fun catalogChanged() { library = null; snapshot = null }
+    fun catalogChanged() { libraries.clear(); snapshots.clear() }
 
     /** Database rows for track IDs, in the given order (chunked for SQLite's parameter limit). */
     suspend fun tracksInOrder(ids: List<String>): List<app.mymusic.data.db.TrackEntity> {
@@ -61,25 +63,26 @@ class Brain(private val container: AppContainer) {
         ids.distinct().chunked(500).forEach { chunk -> container.db.library().tracksByIds(chunk).forEach { byId[it.id] = it } }
         return ids.mapNotNull { byId[it] }
     }
-    fun tasteChanged() { snapshot = null }
+    fun tasteChanged() { snapshots.clear() }
 
-    suspend fun get(): Snapshot = mutex.withLock {
+    /** The brain of the world you're in (or [world]). */
+    suspend fun get(world: WorldKind = container.world.current.value): Snapshot = mutex.withLock {
         val now = System.currentTimeMillis()
         // Also refresh the taste every 30 minutes so time-based ideas ("not heard for 60 days") stay right.
-        snapshot?.takeIf { now - tasteBuiltAtMs < 30 * 60_000 }?.let { return it }
+        snapshots[world]?.takeIf { now - (tasteBuiltAt[world] ?: 0L) < 30 * 60_000 }?.let { return it }
         withContext(Dispatchers.Default) {
-            val lib = library ?: buildLibrary().also { library = it }
+            val lib = libraries[world] ?: buildLibrary(world).also { libraries[world] = it }
             val events = if (!container.prefs.useHistory) emptyList() else container.db.user().allListeningEvents().map {
                 ListeningEvent(it.trackId, it.startedAtMs, it.listenedMs, it.durationMs, it.skippedByUser)
             }
             val feedback = runCatching { container.db.feedback().all().map { Feedback(it.trackId, it.value, it.context, it.atMs) } }.getOrDefault(emptyList())
             val taste = TasteProfile(lib.catalog, events, now, feedback = feedback, zone = java.time.ZoneId.systemDefault())
             val engine = PlaylistEngine(lib.catalog, taste) { id -> lib.artists[id]?.displayName ?: id }
-            Snapshot(lib, taste, engine, SmartMixes(taste, lib.catalog)).also { snapshot = it; tasteBuiltAtMs = now }
+            Snapshot(lib, taste, engine, SmartMixes(taste, lib.catalog)).also { snapshots[world] = it; tasteBuiltAt[world] = now }
         }
     }
 
-    private suspend fun buildLibrary(): Library {
+    private suspend fun buildLibrary(world: WorldKind): Library {
         val db = container.db
         val artistRows = db.derived().allArtists()
         val names = db.derived().allNames().groupBy { it.artistId }
@@ -99,17 +102,20 @@ class Brain(private val container: AppContainer) {
         canonical.values.forEach { a -> a.names.forEach { n -> keyToId.putIfAbsent(TextNormalizer.matchKey(n), a.id) } }
         val resolution = Resolution(canonical, links, emptyList(), emptySet(), emptyMap(), emptyList(), keyToId)
 
-        val tracks = db.library().presentTracks()
+        container.world.awaitReady()
+        val tracks = db.library().presentTracks().filter { container.world.inWorld(it, world) }
         // Artist knowledge (country of origin from MusicBrainz) helps estimate the language of songs, offline.
         val knowledge = runCatching { container.db.artistInfo().knowledge() }.getOrDefault(emptyList())
         val countries = knowledge.mapNotNull { k -> k.country?.let { k.nameKey to it } }.toMap()
         val tags = knowledge.mapNotNull { k -> k.tags?.split(",")?.map { it.trim() }?.filter { it.isNotEmpty() }?.takeIf { it.isNotEmpty() }?.let { k.nameKey to it } }.toMap()
         val catalog = Catalog.from(tracks.map { SubsonicMapping.toRaw(it, null) }, resolution, artistCountries = countries, artistTags = tags)
-        val albums = db.library().presentAlbums().associate { it.id to it.name }
+        val albums = db.library().presentAlbums().filter { container.world.isClassical(it.id) == (world == WorldKind.CLASSICAL) }.associate { it.id to it.name }
         val playlists = db.library().allPlaylists().associate { it.id to it.name }
         // Only artists that something points at take part in parsing and search.
         val rowsById = artistRows.associateBy { it.id }
-        val visible = canonical.values.filter { a -> rowsById[a.id]?.let { it.primaryCount + it.featuredCount + it.remixCount + it.albumCount > 0 } == true }
+        val inWorld = tracks.map { it.id }.toHashSet()
+        val worldArtists = links.filter { it.trackId in inWorld }.map { it.artistId }.toHashSet()
+        val visible = canonical.values.filter { a -> a.id in worldArtists && rowsById[a.id]?.let { it.primaryCount + it.featuredCount + it.remixCount + it.albumCount > 0 } == true }
         return Library(
             catalog = catalog,
             resolution = resolution,
