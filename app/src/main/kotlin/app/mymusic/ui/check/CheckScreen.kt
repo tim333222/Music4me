@@ -129,6 +129,17 @@ class CheckViewModel(private val application: Application) : AndroidViewModel(ap
 
     fun start() { viewModelScope.launch { AlbumCheckWorker.startNow(application) } }
 
+    /** "Alles neu prüfen": albums rebuilt (joined across folders), then every album that you didn't ignore is checked again. */
+    fun recheckEverything() {
+        viewModelScope.launch(kotlinx.coroutines.Dispatchers.IO) {
+            app.mymusic.sync.HubLibrary(container).rebuildAlbums()
+            container.brain.catalogChanged()
+            val checks = container.db.checks()
+            checks.allOnce().forEach { c -> if (app.mymusic.musicbrainz.CollectionFixer.decode(c.proposalJson)?.ignored != true) checks.upsert(c.copy(checkedAtMs = 0)) }
+            AlbumCheckWorker.startNow(application)
+        }
+    }
+
     private val fixer = app.mymusic.musicbrainz.CollectionFixer(container)
     val busy = kotlinx.coroutines.flow.MutableStateFlow<String?>(null)
     val note = kotlinx.coroutines.flow.MutableStateFlow<String?>(null)
@@ -298,8 +309,11 @@ private fun CheckHome(ui: CheckUi, vm: CheckViewModel, onBack: () -> Unit, go: (
                         Text("Läuft: ${work.phase} ${work.done} / ${work.total} – auch mit gesperrtem Bildschirm", style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.primary, modifier = Modifier.padding(top = 10.dp))
                     } else {
-                        androidx.compose.material3.FilledTonalButton(onClick = vm::start, modifier = Modifier.padding(top = 12.dp)) {
-                            Text(if (ui.checked == 0) "Prüfung starten" else if (ui.checked < ui.totalAlbums) "Prüfung fortsetzen" else "Neue Alben prüfen")
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            androidx.compose.material3.FilledTonalButton(onClick = vm::start, modifier = Modifier.padding(top = 12.dp)) {
+                                Text(if (ui.checked == 0) "Prüfung starten" else if (ui.checked < ui.totalAlbums) "Prüfung fortsetzen" else "Neue Alben prüfen")
+                            }
+                            if (ui.checked > 0) TextButton(onClick = vm::recheckEverything, modifier = Modifier.padding(top = 12.dp, start = 4.dp)) { Text("Alles neu prüfen") }
                         }
                         if (work.waiting) Text(if (NetPolicy.mobileData) "Wartet auf eine Verbindung (nicht im Roaming) oder den nächsten Versuch." else "Wartet auf WLAN oder den nächsten Versuch.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                     }

@@ -83,10 +83,14 @@ class HubLibrary(private val container: AppContainer) {
         val present = lib.presentTracks()
         val moves = HashMap<String, String>()
         val changes = ArrayList<Pair<String, String>>()
+        // Folder + title first; parts of one album in different folders (or "Sido" / "Sido feat. …") are then joined.
+        val assigned = app.mymusic.core.meta.AlbumKeys.assign(present.mapNotNull { t ->
+            t.path?.let { p -> app.mymusic.core.meta.AlbumKeys.Placed(t.id, p, t.title, t.albumTitle ?: "Unbekanntes Album", t.albumArtistCredit, t.artistCredit,
+                t.discNumber, t.trackNumber, t.durationSec) }
+        })
         for (t in present) {
-            val p = t.path ?: continue
-            val n = albumIdFor(p, t.albumTitle ?: "Unbekanntes Album", t.albumArtistCredit ?: t.artistCredit)
-            if (t.albumId != n) { t.albumId?.let { moves[it] = n }; changes += t.id to n }
+            val n = assigned[t.id] ?: continue
+            if (t.albumId != n) { t.albumId?.let { moves.putIfAbsent(it, n) }; changes += t.id to n }
         }
         if (changes.isNotEmpty()) container.db.withTransaction { changes.forEach { (id, a) -> lib.setAlbumId(id, a) } }
         if (moves.isNotEmpty()) moveAlbumData(moves)

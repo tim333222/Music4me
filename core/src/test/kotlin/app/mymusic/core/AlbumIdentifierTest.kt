@@ -216,4 +216,46 @@ class AlbumIdentifierTest {
         assertEquals("Simon & Garfunkel", AlbumKeys.mainArtist("Simon & Garfunkel feat. Someone"))
         assertEquals("Drake", AlbumKeys.mainArtist("Drake (feat. Rihanna)"))
     }
+
+    // ---- albums split over folders are joined
+
+    private fun placed(id: String, path: String, title: String, album: String, artist: String, no: Int?, len: Int?, aa: String? = null) =
+        AlbumKeys.Placed(id, path, title, album, aa, artist, 1, no, len)
+
+    @Test fun oneAlbumInTwoFoldersBecomesOne() {
+        val a = AlbumKeys.assign(listOf(
+            placed("1", "Sido/Beste Drauf/01 Carmen.mp3", "Carmen", "Beste Drauf", "Sido", 1, 200),
+            placed("2", "Sido/Beste Drauf/02 x.mp3", "Lied Zwei", "Beste Drauf", "Sido feat. Haftbefehl", 2, 210),
+            placed("3", "Importiert/bilder.mp3", "Bilder im Kopf", "Beste Drauf (Deluxe Edition)", "Sido", 5, 230),
+            placed("4", "Downloads/Sido - Beste Drauf/06.mp3", "Noch eins", "Beste Drauf", "Sido & Andreas Bourani", 6, 220),
+        ))
+        assertEquals(1, a.values.toSet().size, a.toString())
+    }
+
+    @Test fun differentRecordingsAndEditionsStayApart() {
+        // Two Goldberg recordings by "Bach": same title, same positions, other lengths.
+        val g = AlbumKeys.assign(listOf(
+            placed("g1", "Bach/Goldberg 1955/01.flac", "Aria", "Goldberg Variations", "Johann Sebastian Bach", 1, 113),
+            placed("g2", "Bach/Goldberg 1981/01.flac", "Aria", "Goldberg Variations", "Johann Sebastian Bach", 1, 185),
+        ))
+        assertEquals(2, g.values.toSet().size)
+        // Weezer's self-titled albums: same title, same artist, different songs on the same positions.
+        val w = AlbumKeys.assign(listOf(
+            placed("w1", "Weezer/Blue/01.mp3", "My Name Is Jonas", "Weezer", "Weezer", 1, 203),
+            placed("w2", "Weezer/Green/01.mp3", "Don't Let Go", "Weezer", "Weezer", 1, 179),
+        ))
+        assertEquals(2, w.values.toSet().size)
+        // A copy of the same file in another folder joins (the duplicate is then shown under "Aufräumen").
+        val d = AlbumKeys.assign(listOf(
+            placed("d1", "A/Album/01.mp3", "Song", "Album X", "Band", 1, 200),
+            placed("d2", "Kopie/Album/01.mp3", "Song", "Album X", "Band", 1, 201),
+        ))
+        assertEquals(1, d.values.toSet().size)
+        // "Unbekanntes Album" is never joined across folders.
+        val u = AlbumKeys.assign(listOf(
+            placed("u1", "A/x.mp3", "Eins", "Unbekanntes Album", "Band", null, 200),
+            placed("u2", "B/y.mp3", "Zwei", "Unbekanntes Album", "Band", null, 200),
+        ))
+        assertEquals(2, u.values.toSet().size)
+    }
 }

@@ -1,6 +1,5 @@
 package app.mymusic.musicbrainz
 
-import app.mymusic.data.db.composer
 import android.content.Context
 import androidx.work.Constraints
 import androidx.work.CoroutineWorker
@@ -117,10 +116,10 @@ class AlbumCheckWorker(context: Context, params: WorkerParameters) : CoroutineWo
             checks.clearUnmatched()
             checks.recheckAll() // every album is compared song by song once (cover choices stay)
             // Found but not sure, and not decided by you: the new engine (song vote) gets another go.
+            // The whole collection once more with today's rules (joined albums, song vote, classical): everything but what you ignored.
             checks.allOnce().forEach { c ->
                 val p = CollectionFixer.decode(c.proposalJson)
-                val classicalWithoutComposer = p?.applied == true && container.world.isClassical(c.albumId)
-                if (p != null && ((!p.applied && !p.ignored && c.score < 1.0) || classicalWithoutComposer)) checks.upsert(c.copy(checkedAtMs = 0))
+                if (p?.ignored != true) checks.upsert(c.copy(checkedAtMs = 0))
             }
             container.settings.updatePrefs { it.copy(mbMatcherVersion = MATCHER_VERSION) }
         }
@@ -160,27 +159,29 @@ class AlbumCheckWorker(context: Context, params: WorkerParameters) : CoroutineWo
                     batch.map { a ->
                         async {
                             val old = checks.get(a.id)
-                            // Applied or ignored by you: never touched again.
                             val prior = CollectionFixer.decode(old?.proposalJson)
+                            // Ignored by you: never touched again.
+                            if (prior?.ignored == true) { doneCount.incrementAndGet(); return@async }
                             val tracks = container.db.library().albumTracksOnce(a.id).filter { !it.missing }
-                            // Classical albums corrected before the app knew composers get one more look (composer, performers).
-                            val needsComposer = prior?.applied == true && container.world.isClassical(a.id) && tracks.none { it.composer != null }
-                            val decided = prior != null && (prior.applied || prior.ignored) && !needsComposer
-                            if (decided) { doneCount.incrementAndGet(); return@async }
+                            // Joined into another album meanwhile (a correction made two parts one): nothing to do here.
+                            if (tracks.isEmpty()) { doneCount.incrementAndGet(); return@async }
                             val out = try { fixer.identify(a, tracks) }
                                 catch (e: kotlinx.coroutines.CancellationException) { throw e }
                                 catch (e: Exception) { null }
                             val found = out?.best
                             if (out == null || (found == null && out.incomplete)) { deferred.incrementAndGet(); doneCount.incrementAndGet(); return@async } // a service was down: next round
-                            // The second look at a corrected classical album only counts if it brings composers.
-                            if (needsComposer && (found == null || found.fix.tracks.none { it.composer != null })) {
-                                old?.let { checks.upsert(it.copy(checkedAtMs = System.currentTimeMillis())) }; doneCount.incrementAndGet(); return@async
+                            fun keepOld() { old?.let { checks.upsert(it.copy(checkedAtMs = System.currentTimeMillis())) } }
+                            when {
+                                // "Nothing found" never replaces an earlier find.
+                                found == null && old?.mbReleaseId != null -> keepOld()
+                                // Already corrected: only a sure find with something left to fix replaces it (keeping the way back to your files).
+                                prior?.applied == true && (found == null || !found.sure || found.fix.changeCount == 0) -> keepOld()
+                                else -> {
+                                    val cover = found?.let { f -> kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) { fixer.coverFor(f) } }
+                                    fixer.store(a, found, cover, old)
+                                    if (autoApply && found != null && found.sure && found.fix.changeCount > 0 && fixer.apply(a.id) > 0) synchronized(this@AlbumCheckWorker) { applied++ }
+                                }
                             }
-                            // "Nothing found" never replaces an earlier find.
-                            if (found == null && old?.mbReleaseId != null) { checks.upsert(old.copy(checkedAtMs = System.currentTimeMillis())); doneCount.incrementAndGet(); return@async }
-                            val cover = found?.let { f -> kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) { fixer.coverFor(f) } }
-                            fixer.store(a, found, cover, old)
-                            if (autoApply && found != null && found.sure && found.fix.changeCount > 0 && fixer.apply(a.id) > 0) synchronized(this@AlbumCheckWorker) { applied++ }
                             val n = doneCount.incrementAndGet()
                             setProgress(workDataOf(KEY_PHASE to "Alben", KEY_DONE to n, KEY_TOTAL to albums.size))
                             notify(n, albums.size, a.name)
@@ -309,7 +310,7 @@ class AlbumCheckWorker(context: Context, params: WorkerParameters) : CoroutineWo
         private const val NOTIFICATION_ID = 4711
         private const val DAY = 86_400_000L
         private const val BUDGET = 8 * 60_000L // Android stops background work after 10 minutes
-        private const val MATCHER_VERSION = 5
+        const val MATCHER_VERSION = 6
 
         /** Started by you: runs now (any connection), replacing a paused attempt. Turns on the weekly check. */
         suspend fun startNow(context: Context) {

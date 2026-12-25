@@ -1,5 +1,6 @@
 package app.mymusic
 
+import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.flow.first
 import android.app.Application
 import coil3.ImageLoader
@@ -43,7 +44,29 @@ class MyMusicApp : Application(), SingletonImageLoader.Factory {
 }
 
 /** Simple manual dependency container: one database, one settings store, clients built from settings. */
+/** Version of the album rules (3: parts of one album in different folders are joined). */
+const val ALBUM_LOGIC = 3
+
 class AppContainer(private val context: Context) {
+    private val upgradeLock = kotlinx.coroutines.sync.Mutex()
+
+    /**
+     * Once per album-logic version, on the phone (no NAS needed): albums are rebuilt with the current rules
+     * (parts of one album in different folders are joined) and the whole collection is checked again.
+     */
+    suspend fun upgradeLibraryOnce() = upgradeLock.withLock {
+        val p = context.getSharedPreferences("albums", Context.MODE_PRIVATE)
+        if (p.getInt("logic", 0) >= ALBUM_LOGIC) return@withLock
+        runCatching {
+            app.mymusic.sync.HubLibrary(this).rebuildAlbums()
+            app.mymusic.data.sync.LibrarySync(db, null).resolveArtists()
+            brain.catalogChanged()
+        }
+        p.edit().putInt("logic", ALBUM_LOGIC).apply()
+        // The whole collection, song by song, once more — in the foreground with a notification.
+        runCatching { app.mymusic.musicbrainz.AlbumCheckWorker.startNow(context) }
+    }
+
     val db: MusicDatabase = MusicDatabase.create(context)
     val settings = ServerSettings(context)
     val appScope = CoroutineScope(SupervisorJob() + Dispatchers.Default)

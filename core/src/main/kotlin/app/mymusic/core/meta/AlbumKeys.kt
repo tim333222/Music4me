@@ -27,6 +27,65 @@ object AlbumKeys {
         return "alb-" + idOf(folder + "\u0000" + title + if (loose) "\u0000" + mainArtist(artist ?: "").lowercase() else "").take(16)
     }
 
+    /** One song as the album assignment needs it. */
+    data class Placed(val id: String, val path: String, val title: String, val album: String, val albumArtistTag: String?, val artist: String?,
+                      val disc: Int?, val no: Int?, val durationSec: Int?)
+
+    /**
+     * Which album each song belongs to. First by folder and album title (CD sub-folders count as one album); then parts
+     * of the same album that ended up in different folders — or under "Sido" in one and "Sido feat. …" in another —
+     * are joined: same album title (editions like "Deluxe" ignored) and the same main artist. Two parts are never joined
+     * when they both claim a track position with a different song (two recordings or editions of the same title stay apart;
+     * an identical copy of a song counts as the same song). Returns song ID → album ID; a joined album keeps the ID
+     * of its biggest part, so most album data stays where it is.
+     */
+    fun assign(songs: List<Placed>): Map<String, String> {
+        val base = songs.groupBy { albumIdFor(it.path, it.album, it.albumArtistTag ?: it.artist) }
+        data class Part(val id: String, val songs: List<Placed>, val key: String?)
+        val parts = base.map { (id, ss) ->
+            val title = ss.groupingBy { it.album }.eachCount().maxBy { it.value }.key
+            val tKey = app.mymusic.core.text.TextNormalizer.matchKey(ReleaseMatcher.cleanTitle(title))
+            val key = if (AlbumIdentifier.isJunkAlbum(title) || tKey.isEmpty()) null else tKey + "\u0000" + mergeArtist(ss)
+            Part(id, ss, key)
+        }
+        val out = HashMap<String, String>()
+        parts.filter { it.key == null }.forEach { p -> p.songs.forEach { out[it.id] = p.id } }
+        parts.filter { it.key != null }.groupBy { it.key }.values.forEach { bucket ->
+            val ordered = bucket.sortedWith(compareByDescending<Part> { it.songs.size }.thenBy { it.id })
+            val albums = ArrayList<Pair<String, MutableList<Placed>>>()
+            for (p in ordered) {
+                val target = albums.firstOrNull { (_, have) -> !conflicts(have, p.songs) }
+                if (target != null) target.second += p.songs else albums += p.id to p.songs.toMutableList()
+            }
+            albums.forEach { (id, ss) -> ss.forEach { out[it.id] = id } }
+        }
+        return out
+    }
+
+    /** The artist that makes an album "the same album": album-artist tag, else the main artist of most songs, else "various". */
+    private fun mergeArtist(ss: List<Placed>): String {
+        fun k(a: String) = app.mymusic.core.text.TextNormalizer.matchKey(ReleaseMatcher.mainArtist(a))
+        ss.mapNotNull { it.albumArtistTag?.takeIf { a -> a.isNotBlank() } }.groupingBy { k(it) }.eachCount().maxByOrNull { it.value }?.let { return it.key }
+        val main = ss.mapNotNull { it.artist?.takeIf { a -> !ReleaseMatcher.isPlaceholderArtist(a) } }.groupingBy { k(it) }.eachCount().maxByOrNull { it.value }
+        return if (main != null && main.value * 2 >= ss.size) main.key else "various"
+    }
+
+    /** Do two parts claim the same place (disc + number) — or the same title — with different songs? */
+    private fun conflicts(a: List<Placed>, b: List<Placed>): Boolean {
+        fun same(x: Placed, y: Placed) = TracklistMatcher.titleSimilarity(x.title, y.title) >= 0.85 &&
+            (x.durationSec == null || y.durationSec == null || kotlin.math.abs(x.durationSec - y.durationSec) <= 4)
+        val byPos = a.filter { it.no != null }.groupBy { (it.disc ?: 1) to it.no }
+        for (y in b) {
+            val n = y.no
+            if (n != null) byPos[(y.disc ?: 1) to n]?.let { xs -> if (xs.none { same(it, y) }) return true }
+            // Same song title in both parts but clearly another recording (length differs): another edition.
+            a.firstOrNull { TracklistMatcher.titleSimilarity(it.title, y.title) >= 0.95 }?.let { x ->
+                if (x.durationSec != null && y.durationSec != null && kotlin.math.abs(x.durationSec - y.durationSec) > 8) return true
+            }
+        }
+        return false
+    }
+
     /** The album's ID in the sync (artist + title): what "albumcheck" records are keyed by. */
     fun syncId(artist: String?, album: String) = "hub-" + idOf((artist ?: "").lowercase() + "\u0000" + album.lowercase()).take(16)
 

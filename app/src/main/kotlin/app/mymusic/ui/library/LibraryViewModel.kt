@@ -207,6 +207,8 @@ class LibraryViewModel(private val app: Application) : AndroidViewModel(app) {
                 } finally { rebuilding.value = false }
             }
         }
+        // New album rules: rebuilt once on the phone and the whole collection checked again.
+        viewModelScope.launch(Dispatchers.IO) { container.upgradeLibraryOnce() }
         // Keep background jobs in line with the settings (idempotent).
         viewModelScope.launch {
             val p = container.settings.currentPrefs()
