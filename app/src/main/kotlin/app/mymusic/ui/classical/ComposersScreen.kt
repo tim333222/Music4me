@@ -259,7 +259,7 @@ fun ClassicalHomeContent(lib: ClassicalLibrary?, recent: List<Work>, ask: (Strin
                             .clickable { open("classical:epoch:${e.name}") }.padding(12.dp)) {
                             Column(Modifier.align(Alignment.BottomStart)) {
                                 Text(e.label, color = Color.White, style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold))
-                                Text("${cs.size} Komponisten", color = Color.White.copy(alpha = 0.8f), style = MaterialTheme.typography.bodySmall)
+                                Text("${cs.size} ${if (cs.size == 1) "Komponist" else "Komponisten"}", color = Color.White.copy(alpha = 0.8f), style = MaterialTheme.typography.bodySmall)
                             }
                         }
                     }

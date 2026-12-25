@@ -7,7 +7,7 @@ import app.mymusic.core.text.TextNormalizer
 enum class Epoch(val label: String, val from: Int, val to: Int) {
     EARLY("Mittelalter & Renaissance", 0, 1599),
     BAROQUE("Barock", 1600, 1749),
-    CLASSICAL("Klassik", 1750, 1819),
+    CLASSICAL("Wiener Klassik", 1750, 1819),
     ROMANTIC("Romantik", 1820, 1909),
     MODERN("Moderne", 1910, 1974),
     CONTEMPORARY("Gegenwart", 1975, 3000);
