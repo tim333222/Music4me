@@ -170,7 +170,7 @@ class AlbumCheckWorker(context: Context, params: WorkerParameters) : CoroutineWo
                                 catch (e: Exception) { null }
                             val found = out?.best
                             if (out == null || (found == null && out.incomplete)) { deferred.incrementAndGet(); doneCount.incrementAndGet(); return@async } // a service was down: next round
-                            fun keepOld() { old?.let { checks.upsert(it.copy(checkedAtMs = System.currentTimeMillis())) } }
+                            suspend fun keepOld() { old?.let { checks.upsert(it.copy(checkedAtMs = System.currentTimeMillis())) } }
                             when {
                                 // "Nothing found" never replaces an earlier find.
                                 found == null && old?.mbReleaseId != null -> keepOld()
