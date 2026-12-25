@@ -45,7 +45,7 @@ object MusicCharacter {
     }
 
     /** Composer names that are also common words or pop names — only trusted as a composer credit, not as an artist. */
-    private val ambiguous = setOf("glass", "part", "weber", "richter", "barber", "strauss", "zimmer", "byrd", "gluck", "holst", "berg", "weber")
+    private val ambiguous = setOf("glass", "part", "weber", "richter", "barber", "strauss", "zimmer", "byrd", "gluck", "holst", "berg", "bach", "wagner", "bellini", "morricone", "nyman")
 
     private fun words(s: String?) = s?.lowercase()?.split(Regex("[^\\p{L}\\p{N}]+"))?.filter { it.isNotBlank() }?.map { TextNormalizer.matchKey(it) } ?: emptyList()
 

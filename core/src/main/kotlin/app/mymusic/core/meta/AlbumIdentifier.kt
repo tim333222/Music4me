@@ -66,6 +66,8 @@ object AlbumIdentifier {
         fun consider(cat: MusicCatalog, id: String, conf: Double, via: String): Checked? {
             if (!opened.add(id)) return null
             val details = ask(cat) { cat.album(id, keepArtists) } ?: return null
+            // Never your album: pan-flute/karaoke/tribute versions, or an album by somebody else.
+            if (query == null && onlyRelease == null && !acceptable(details, album, albumArtist, keepArtists)) return null
             return checkFn(details, conf, via)
         }
         fun keep(c: Checked?) { if (c != null && (best == null || c.combined > best!!.combined)) best = c }
@@ -104,7 +106,8 @@ object AlbumIdentifier {
             for (s in songs) {
                 val searchArtist = s.artist?.takeIf { !ReleaseMatcher.isPlaceholderArtist(it) } ?: albumArtist
                 val hits = ask(cat) { cat.searchSongs(s.title, searchArtist) } ?: if (cat.key in down) break else continue
-                hits.filter { h -> fits(s, searchArtist, h) }.map { it.albumId }.distinct().forEach { votes[it] = (votes[it] ?: 0) + 1 }
+                hits.filter { h -> fits(s, searchArtist, h) && (!isImitation(h.albumTitle + " " + h.title + " " + h.artist) || isImitation(album)) }
+                    .map { it.albumId }.distinct().forEach { votes[it] = (votes[it] ?: 0) + 1 }
             }
             val need = if (songs.size <= 2) 1 else maxOf(2, ceil(songs.size * 0.34).toInt())
             for ((id, n) in votes.entries.filter { it.value >= need }.sortedByDescending { it.value }.take(3)) {
@@ -142,6 +145,34 @@ object AlbumIdentifier {
             for ((c, conf) in scored) { keep(consider(cat, c.id, conf, "album")); if (good()) break }
         }
         return Outcome(best?.takeIf { it.combined >= 0.55 && it.result.pairs.isNotEmpty() }, incomplete, tried)
+    }
+
+    private val imitationRx = Regex(
+        "(?i)pan\\s?fl(u|ö|oe)te|panpipe|karaoke|tribute|\\bcovers?\\b|cover version|in the style of|made famous|originally performed|as performed by|" +
+            "instrumental versions?|piano versions?|lullaby|lullabies|rockabye baby|music box|spieluhr|8[- ]?bit|vitamin string quartet|string quartet tribute|" +
+            "\\bsped up\\b|\\bslowed\\b|nightcore|kinderlieder version|relaxing (piano|guitar)|for babies|für babys|\\bremake\\b|soundalike|sound-alike|" +
+            "\\bplays\\b.*\\bhits\\b|\\bperforms\\b|\\bsings\\b.*\\bhits\\b|ultimate .* tribute|workout|fitness|gym mix|lounge versions?|bossa nova versions?|" +
+            "reggae versions?|acoustic versions?|orchestral versions?|symphonic versions?|plays the music of|plays the songs of|celebrates|salute to|homage"
+    )
+
+    /** Covers and imitations ("Panflute plays Elton John", "Karaoke Hits", "Tribute to …"): never taken for the original. */
+    fun isImitation(text: String?): Boolean = text != null && imitationRx.containsMatchIn(text)
+
+    /**
+     * Can this release be your album at all? Not an imitation (unless your album is one), and — outside classical,
+     * where catalogues credit composers — by the same artist as your album (or a compilation when yours is one).
+     */
+    fun acceptable(d: ReleaseDetails, album: String, albumArtist: String?, classical: Boolean): Boolean {
+        if (!isImitation(album) && (isImitation(d.title) || isImitation(d.artistCredit) ||
+                d.tracks.count { isImitation(it.title) || isImitation(it.artistCredit) } * 2 > d.tracks.size)) return false
+        if (classical) return true
+        val mine = albumArtist?.takeIf { !ReleaseMatcher.isPlaceholderArtist(it) && !it.startsWith("Verschiedene") && !it.startsWith("Various") } ?: return true
+        val theirs = d.artistCredit
+        if (ReleaseMatcher.isPlaceholderArtist(theirs) || theirs.startsWith("Various") || theirs.startsWith("Verschiedene")) {
+            // A compilation can't be one artist's album — unless most of its tracks are by that artist (a best-of).
+            return d.tracks.count { t -> ReleaseMatcher.similarity(ReleaseMatcher.mainArtist(mine), ReleaseMatcher.mainArtist(t.artistCredit)) >= 0.6 } * 2 > d.tracks.size
+        }
+        return maxOf(ReleaseMatcher.similarity(mine, theirs), ReleaseMatcher.similarity(ReleaseMatcher.mainArtist(mine), ReleaseMatcher.mainArtist(theirs))) >= 0.5
     }
 
     /** Songs worth looking up: real titles, spread over the album (first, last and in between). */

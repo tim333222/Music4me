@@ -10,6 +10,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.foundation.combinedClickable
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
+import androidx.compose.ui.draw.clip
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -19,6 +20,7 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
@@ -67,6 +69,7 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.media3.exoplayer.offline.Download
 import app.mymusic.data.db.AlbumEntity
+import app.mymusic.data.db.ArtistEntity
 import app.mymusic.data.db.TrackEntity
 import app.mymusic.download.OfflineManager
 import app.mymusic.ui.components.AppIcons
@@ -329,38 +332,61 @@ private fun ArtistsList(vm: LibraryViewModel, open: (String) -> Unit) {
         item { FilterChip(selected = sort == LibraryViewModel.ArtistSort.AZ, onClick = { vm.artistSort.value = LibraryViewModel.ArtistSort.AZ }, label = { Text("A–Z") }) }
         item { FilterChip(selected = sort == LibraryViewModel.ArtistSort.POPULAR, onClick = { vm.artistSort.value = LibraryViewModel.ArtistSort.POPULAR }, label = { Text("Meistgehört") }) }
         item { FilterChip(selected = sort == LibraryViewModel.ArtistSort.TRACKS, onClick = { vm.artistSort.value = LibraryViewModel.ArtistSort.TRACKS }, label = { Text("Meiste Titel") }) }
-        item { FilterChip(selected = mainOnly, onClick = { vm.mainArtistsOnly.value = !mainOnly }, label = { Text("Nur Hauptkünstler") }) }
+        item { FilterChip(selected = mainOnly, onClick = { vm.mainArtistsOnly.value = !mainOnly }, label = { Text("Nur Albumkünstler") }) }
     }
     SearchField(query, { vm.query.value = it }, "Künstler suchen")
     if (rebuilding) Text("Künstler werden neu sortiert …", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.primary, modifier = Modifier.padding(horizontal = 16.dp))
-    LazyColumn(Modifier.fillMaxSize()) {
-        var lastLetter: Char? = null
-        var headers = 0 // header keys must be unique even if a letter group appears twice
-        for (a in artists) {
-            if (sort == LibraryViewModel.ArtistSort.AZ && query.isBlank()) {
-                val letter = a.sortKey.firstOrNull()?.takeIf { it in 'a'..'z' }?.uppercaseChar() ?: '#'
-                if (letter != lastLetter) {
-                    lastLetter = letter
-                    item(key = "letter-$letter-${headers++}") {
-                        Text(letter.toString(), style = MaterialTheme.typography.titleLarge, color = MaterialTheme.colorScheme.primary,
-                            modifier = Modifier.padding(start = 16.dp, top = 14.dp, bottom = 2.dp))
+    // Apple Music style: letters as headers, round pictures, names — and an A–Z strip on the right to jump.
+    val listState = androidx.compose.foundation.lazy.rememberLazyListState()
+    val scope = rememberCoroutineScope()
+    val byLetter = sort == LibraryViewModel.ArtistSort.AZ && query.isBlank()
+    fun letterOf(a: ArtistEntity) = a.sortKey.firstOrNull()?.takeIf { it in 'a'..'z' }?.uppercaseChar() ?: '#'
+    val letterIndex = remember(artists, byLetter) {
+        val m = LinkedHashMap<Char, Int>()
+        if (byLetter) { var i = 0; var last: Char? = null
+            for (a in artists) { val l = letterOf(a); if (l != last) { m[l] = i; i++; last = l }; i++ } }
+        m
+    }
+    Box(Modifier.fillMaxSize()) {
+        LazyColumn(Modifier.fillMaxSize().padding(end = if (letterIndex.size > 4) 18.dp else 0.dp), state = listState) {
+            var lastLetter: Char? = null
+            var headers = 0 // header keys must be unique even if a letter group appears twice
+            for (a in artists) {
+                if (byLetter) {
+                    val letter = letterOf(a)
+                    if (letter != lastLetter) {
+                        lastLetter = letter
+                        item(key = "letter-$letter-${headers++}") {
+                            Text(letter.toString(), style = MaterialTheme.typography.titleMedium, color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                modifier = Modifier.padding(start = 20.dp, top = 12.dp, bottom = 2.dp))
+                        }
+                    }
+                }
+                item(key = a.id) {
+                    Row(Modifier.fillMaxWidth().clickable { open("artist:${a.id}") }.padding(horizontal = 16.dp, vertical = 5.dp), verticalAlignment = Alignment.CenterVertically) {
+                        Cover(a.coverArt, Modifier.size(46.dp), size = 128, shape = CircleShape, title = a.displayName)
+                        Column(Modifier.weight(1f).padding(start = 12.dp)) {
+                            Text(a.displayName, style = MaterialTheme.typography.titleMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                            if (sort != LibraryViewModel.ArtistSort.AZ || !mainOnly) {
+                                val parts = buildList {
+                                    if (a.albumCount > 0) add("${a.albumCount} ${if (a.albumCount == 1) "Album" else "Alben"}")
+                                    if (a.primaryCount > 0) add("${a.primaryCount} Titel")
+                                    if (a.featuredCount > 0 && a.primaryCount == 0) add("${a.featuredCount}× als Gast")
+                                }
+                                Text(parts.joinToString(" · "), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1)
+                            }
+                        }
                     }
                 }
             }
-            item(key = a.id) {
-            val parts = buildList {
-                if (a.primaryCount > 0) add("${a.primaryCount} Titel")
-                if (a.featuredCount > 0) add("${a.featuredCount}× als Gast")
-                if (a.remixCount > 0) add("${a.remixCount} Remixe")
-                if (a.primaryCount == 0 && a.albumCount > 0) add("${a.albumCount} Alben")
-            }
-            ListItem(
-                leadingContent = { Cover(a.coverArt, Modifier.size(52.dp), size = 128, shape = CircleShape) },
-                headlineContent = { Text(a.displayName, style = MaterialTheme.typography.titleMedium, maxLines = 1, overflow = TextOverflow.Ellipsis) },
-                supportingContent = { Text(parts.joinToString(" · "), maxLines = 1) },
-                colors = ListItemDefaults.colors(containerColor = Color.Transparent),
-                modifier = Modifier.clickable { open("artist:${a.id}") },
-            )
+        }
+        if (letterIndex.size > 4) {
+            Column(Modifier.align(Alignment.CenterEnd).fillMaxHeight().width(18.dp), verticalArrangement = Arrangement.SpaceEvenly,
+                horizontalAlignment = Alignment.CenterHorizontally) {
+                letterIndex.forEach { (l, idx) ->
+                    Text(l.toString(), style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.primary,
+                        modifier = Modifier.clickable { scope.launch { listState.scrollToItem(idx) } })
+                }
             }
         }
     }
@@ -485,6 +511,7 @@ fun DetailScreen(route: String, vm: LibraryViewModel, smart: SmartViewModel, onB
         "liked" -> LikedScreen(vm, onBack, onPlay)
         "discover" -> DiscoverScreen(smart, onBack, open)
         "artist" -> ArtistDetail(vm, smart, id, onBack, open, onPlay)
+        "artist-songs" -> ArtistSongs(vm, id, onBack, onPlay)
         "album" -> AlbumDetail(vm, smart, id, onBack, open, onPlay)
         "playlist" -> PlaylistDetail(vm, id, onBack, onPlay)
         "offline" -> Column(Modifier.fillMaxSize().statusBarsPadding()) {
@@ -524,6 +551,10 @@ internal fun ActionRow(tracks: List<TrackEntity>, states: Map<String, Int>, offl
     }
 }
 
+/** A single (or EP) rather than an album: few songs and short — the way Apple Music sorts an artist's releases. */
+private fun isSingleOrEp(a: AlbumEntity): Boolean = (a.songCount ?: 99) <= 6 && (a.durationSec ?: 0) < 30 * 60
+
+/** The artist page, like Apple Music: big picture, top songs, albums, singles & EPs, "Erscheint auf", similar artists. */
 @Composable
 private fun ArtistDetail(vm: LibraryViewModel, smart: SmartViewModel, artistId: String, onBack: () -> Unit, open: (String) -> Unit, onPlay: PlayAction) {
     val related by produceState(emptyList<ArtistPick>(), artistId) { value = smart.related(artistId) }
@@ -531,25 +562,21 @@ private fun ArtistDetail(vm: LibraryViewModel, smart: SmartViewModel, artistId: 
     val artist by remember(artistId) { vm.artist(artistId) }.collectAsStateWithLifecycle(initialValue = null)
     val rows by remember(artistId) { vm.tracks(artistId) }.collectAsStateWithLifecycle(initialValue = emptyList())
     val albums by remember(artistId) { vm.albumsForArtist(artistId) }.collectAsStateWithLifecycle(initialValue = emptyList())
+    val appears by remember(artistId) { vm.appearsOn(artistId) }.collectAsStateWithLifecycle(initialValue = emptyList())
     val top by remember(artistId) { vm.topTracks(artistId) }.collectAsStateWithLifecycle(initialValue = emptyList())
     val rules by vm.rules.collectAsStateWithLifecycle()
     val snap by vm.downloads.collectAsStateWithLifecycle()
     val offline = rules.any { it.key == OfflineManager.key(OfflineManager.ARTIST, artistId) || it.kind == OfflineManager.LIBRARY }
-    val all = rows.map { it.track }.distinctBy { it.id }
-    val sections = listOf("PRIMARY" to "Titel", "FEATURED" to "Als Gast", "REMIXER" to "Remixe")
-    val subtitle = artist?.let { a ->
-        listOfNotNull(
-            a.primaryCount.takeIf { it > 0 }?.let { "$it Titel" },
-            a.featuredCount.takeIf { it > 0 }?.let { "$it× als Gast" },
-            a.remixCount.takeIf { it > 0 }?.let { "$it Remixe" },
-        ).joinToString(" · ")
-    }
+    val all = rows.filter { it.role == "PRIMARY" }.map { it.track }.distinctBy { it.id }.ifEmpty { rows.map { it.track }.distinctBy { it.id } }
+    val newestFirst = albums.sortedWith(compareByDescending<AlbumEntity> { it.year ?: 0 }.thenBy { it.name })
+    val fullAlbums = newestFirst.filter { !isSingleOrEp(it) }
+    val singles = newestFirst.filter { isSingleOrEp(it) }
 
     LazyColumn(Modifier.fillMaxSize()) {
-        item { Hero(artist?.coverArt, artist?.displayName ?: "", null, onBack, meta = subtitle, round = true) }
+        item { ArtistHeader(artist?.coverArt, artist?.displayName ?: "", onBack) }
         if (all.isNotEmpty()) item {
             Column {
-                ActionRow(all, snap.states, offline, onPlay) { vm.setOffline(OfflineManager.ARTIST, artistId, artist?.displayName ?: "Künstler", !offline) }
+                app.mymusic.ui.design.PlayButtons(onPlay = { onPlay(all, 0, false) }, onShuffle = { onPlay(all, 0, true) })
                 LazyRow(contentPadding = PaddingValues(horizontal = 16.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     item {
                         AssistChip(onClick = { smart.artistRadio(artistId) { open("mix") } }, label = { Text("Radio") },
@@ -559,30 +586,27 @@ private fun ArtistDetail(vm: LibraryViewModel, smart: SmartViewModel, artistId: 
                         AssistChip(onClick = { smart.collaborations(artistId) { open("mix") } }, label = { Text("Kollaborationen") },
                             leadingIcon = { Icon(AppIcons.Person, null, Modifier.size(18.dp)) })
                     }
+                    item {
+                        AssistChip(onClick = { vm.setOffline(OfflineManager.ARTIST, artistId, artist?.displayName ?: "Künstler", !offline) },
+                            label = { Text(if (offline) "Offline gespeichert" else "Offline") },
+                            leadingIcon = { Icon(if (offline) AppIcons.DownloadDone else AppIcons.Download, null, Modifier.size(18.dp)) })
+                    }
                 }
             }
         }
-        if (top.size >= 3 && all.size > 5) {
-            item(key = "h-top") { SectionTitle("Beliebt") }
-            itemsIndexed(top, key = { _, t -> "top-${t.id}" }) { i, t ->
-                TrackRow(t, cover = true, number = null, showCredit = false, offlineState = snap.states[t.id]) { onPlay(top, i, false) }
+        val topList = top.ifEmpty { all.take(5) }
+        if (topList.isNotEmpty()) {
+            item(key = "h-top") { app.mymusic.ui.design.SectionHeader("Top-Titel", if (rows.size > topList.size) "Alle" else null) { open("artist-songs:$artistId") } }
+            itemsIndexed(topList.take(5), key = { _, t -> "top-${t.id}" }) { i, t ->
+                TrackRow(t, cover = true, number = null, showCredit = false, offlineState = snap.states[t.id]) { onPlay(topList, i, false) }
             }
         }
-        if (albums.isNotEmpty()) item {
-            Column {
-                SectionTitle("Alben (${albums.size})")
-                LazyRow(contentPadding = PaddingValues(horizontal = 16.dp), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                    items(albums, key = { it.id }) { a -> AlbumCard(a, Modifier.width(140.dp)) { open("album:${a.id}") } }
-                }
-            }
-        }
-        for ((role, label) in sections) {
-            val list = rows.filter { it.role == role }
-            if (list.isEmpty()) continue
-            item(key = "h-$role") { SectionTitle("$label (${list.size})") }
-            val tracks = list.map { it.track }
-            itemsIndexed(list, key = { _, r -> "$role-${r.track.id}" }) { i, row ->
-                TrackRow(row.track, cover = true, number = null, showCredit = role != "PRIMARY", offlineState = snap.states[row.track.id]) { onPlay(tracks, i, false) }
+        if (fullAlbums.isNotEmpty()) item(key = "albums") { AlbumShelf("Alben", fullAlbums, open) }
+        if (singles.isNotEmpty()) item(key = "singles") { AlbumShelf("Singles & EPs", singles, open) }
+        if (appears.isNotEmpty()) item(key = "appears") { AlbumShelf("Erscheint auf", appears, open) }
+        if (rows.isNotEmpty()) item(key = "allsongs") {
+            app.mymusic.ui.design.InsetGroup {
+                app.mymusic.ui.design.NavRow(AppIcons.Note, "Alle Titel", value = "${rows.distinctBy { it.track.id }.size}") { open("artist-songs:$artistId") }
             }
         }
         if (related.isNotEmpty()) item {
@@ -591,17 +615,85 @@ private fun ArtistDetail(vm: LibraryViewModel, smart: SmartViewModel, artistId: 
                 LazyRow(contentPadding = PaddingValues(horizontal = 16.dp), horizontalArrangement = Arrangement.spacedBy(14.dp)) {
                     items(related, key = { it.artist.id }) { p ->
                         Column(Modifier.width(110.dp).clickable { open("artist:${p.artist.id}") }, horizontalAlignment = Alignment.CenterHorizontally) {
-                            Cover(p.artist.coverArt, Modifier.size(96.dp), size = 300, shape = CircleShape)
+                            Cover(p.artist.coverArt, Modifier.size(96.dp), size = 300, shape = CircleShape, title = p.artist.displayName)
                             Text(p.artist.displayName, style = MaterialTheme.typography.titleSmall, maxLines = 2, overflow = TextOverflow.Ellipsis,
                                 textAlign = TextAlign.Center, modifier = Modifier.padding(top = 6.dp))
-                            Text(p.reason, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                maxLines = 2, overflow = TextOverflow.Ellipsis, textAlign = TextAlign.Center)
                         }
                     }
                 }
             }
         }
+        item {
+            artist?.let { a ->
+                val parts = listOfNotNull(
+                    a.primaryCount.takeIf { it > 0 }?.let { "$it Titel" },
+                    albums.size.takeIf { it > 0 }?.let { "$it ${if (it == 1) "Album" else "Alben"}" },
+                    a.featuredCount.takeIf { it > 0 }?.let { "$it× als Gast" },
+                )
+                Text(parts.joinToString(" · "), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.padding(horizontal = 20.dp, vertical = 16.dp))
+            }
+        }
         item { Spacer(Modifier.height(24.dp)) }
+    }
+}
+
+/** Big artist picture with the name on it (Apple Music style); sized for small screens too. */
+@Composable
+private fun ArtistHeader(coverArt: String?, name: String, onBack: () -> Unit) {
+    androidx.compose.foundation.layout.BoxWithConstraints(Modifier.fillMaxWidth()) {
+        val screenH = androidx.compose.ui.platform.LocalConfiguration.current.screenHeightDp.dp
+        val h = minOf(maxWidth * 0.8f, screenH * 0.5f, 360.dp)
+        Box(Modifier.fillMaxWidth().height(h)) {
+            Cover(coverArt, Modifier.fillMaxSize(), size = 900, shape = androidx.compose.ui.graphics.RectangleShape, title = name)
+            Box(Modifier.fillMaxSize().background(androidx.compose.ui.graphics.Brush.verticalGradient(
+                0.45f to Color.Transparent, 1f to Color.Black.copy(alpha = 0.72f))))
+            Text(name, color = Color.White, style = MaterialTheme.typography.headlineMedium.copy(fontWeight = androidx.compose.ui.text.font.FontWeight.Bold),
+                maxLines = 2, overflow = TextOverflow.Ellipsis, modifier = Modifier.align(Alignment.BottomStart).padding(start = 20.dp, end = 20.dp, bottom = 14.dp))
+            Box(Modifier.statusBarsPadding().padding(8.dp).size(40.dp).clip(CircleShape).background(Color.Black.copy(alpha = 0.35f)).clickable(onClick = onBack),
+                contentAlignment = Alignment.Center) {
+                Icon(AppIcons.Back, "Zurück", tint = Color.White, modifier = Modifier.size(22.dp))
+            }
+        }
+    }
+}
+
+@Composable
+private fun AlbumShelf(title: String, albums: List<AlbumEntity>, open: (String) -> Unit) {
+    Column {
+        SectionTitle(title)
+        LazyRow(contentPadding = PaddingValues(horizontal = 16.dp), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+            items(albums, key = { it.id }) { a ->
+                app.mymusic.ui.design.MediaTile(app.mymusic.ui.components.albumCover(a.id, a.coverArt), a.name,
+                    listOfNotNull(a.year?.toString(), a.artistCredit.takeIf { title == "Erscheint auf" }).joinToString(" · ").ifEmpty { null },
+                    Modifier.width(140.dp)) { open("album:${a.id}") }
+            }
+        }
+    }
+}
+
+/** All songs of an artist: their own, as a guest, as remixer. */
+@Composable
+private fun ArtistSongs(vm: LibraryViewModel, artistId: String, onBack: () -> Unit, onPlay: PlayAction) {
+    val artist by remember(artistId) { vm.artist(artistId) }.collectAsStateWithLifecycle(initialValue = null)
+    val rows by remember(artistId) { vm.tracks(artistId) }.collectAsStateWithLifecycle(initialValue = emptyList())
+    val snap by vm.downloads.collectAsStateWithLifecycle()
+    val sections = listOf("PRIMARY" to "Titel", "FEATURED" to "Als Gast", "REMIXER" to "Remixe")
+    LazyColumn(Modifier.fillMaxSize().statusBarsPadding()) {
+        item { app.mymusic.ui.design.BackBar(null, onBack) }
+        item { app.mymusic.ui.design.LargeTitle(artist?.displayName ?: "Titel") }
+        val all = rows.map { it.track }.distinctBy { it.id }
+        if (all.isNotEmpty()) item { app.mymusic.ui.design.PlayButtons(onPlay = { onPlay(all, 0, false) }, onShuffle = { onPlay(all, 0, true) }) }
+        for ((role, label) in sections) {
+            val list = rows.filter { it.role == role }.distinctBy { it.track.id }.sortedBy { it.track.title.lowercase() }
+            if (list.isEmpty()) continue
+            item(key = "h-$role") { SectionTitle("$label (${list.size})") }
+            val tracks = list.map { it.track }
+            itemsIndexed(list, key = { _, r -> "$role-${r.track.id}" }) { i, row ->
+                TrackRow(row.track, cover = true, number = null, showCredit = role != "PRIMARY", offlineState = snap.states[row.track.id]) { onPlay(tracks, i, false) }
+            }
+        }
+        item { Spacer(Modifier.height(32.dp)) }
     }
 }
 

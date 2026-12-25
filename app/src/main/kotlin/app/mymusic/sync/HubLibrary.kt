@@ -123,14 +123,9 @@ class HubLibrary(private val container: AppContainer) {
     }
 
     /** Who an album is by: its album-artist tag, else the one artist of all songs, else their composer, else "Verschiedene". */
-    private fun albumArtist(ts: List<TrackEntity>): String? {
-        ts.mapNotNull { it.albumArtistCredit }.distinct().singleOrNull()?.let { return it }
-        // The main artist (without "feat. …") of most songs: a pop album with guests stays the artist's album.
-        ts.mapNotNull { it.artistCredit?.let(::mainArtist) }.groupingBy { it }.eachCount().maxByOrNull { it.value }
-            ?.takeIf { it.value >= ts.size * 0.7 }?.let { return it.key }
-        ts.mapNotNull { composerOf(it.contributorsJson) }.distinct().singleOrNull()?.let { return it }
-        return if (ts.any { it.artistCredit != null }) "Verschiedene Interpreten" else null
-    }
+    /** Who an album is by — same rule everywhere (core [app.mymusic.core.meta.AlbumKeys.albumArtistOf]). */
+    private fun albumArtist(ts: List<TrackEntity>): String? = app.mymusic.core.meta.AlbumKeys.albumArtistOf(
+        ts.map { it.albumArtistCredit }, ts.map { it.artistCredit }, ts.map { composerOf(it.contributorsJson) })
 
     private fun composerOf(json: String?): String? = json?.let { runCatching { JSONArray(it) }.getOrNull() }?.let { a ->
         (0 until a.length()).map { a.getJSONObject(it) }.firstOrNull { it.optString("role") == "composer" }?.optJSONObject("artist")?.optString("name")?.ifBlank { null }

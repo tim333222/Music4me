@@ -1,5 +1,6 @@
 package app.mymusic.musicbrainz
 
+import app.mymusic.core.meta.AlbumIdentifier
 import app.mymusic.data.db.allFull
 import app.mymusic.data.db.withProposals
 import android.content.Context
@@ -118,7 +119,21 @@ class AlbumCheckWorker(context: Context, params: WorkerParameters) : CoroutineWo
             checks.clearUnmatched()
             checks.recheckAll() // every album is compared song by song once (cover choices stay)
             // Found but not sure, and not decided by you: the new engine (song vote) gets another go.
-            // The whole collection once more with today's rules (joined albums, song vote, classical): everything but what you ignored.
+            // Automatic corrections that were wrong (a pan-flute or karaoke version, an album by somebody else) are undone first.
+            var repaired = 0
+            for (c in checks.allFull()) {
+                val p = CollectionFixer.decode(c.proposalJson) ?: continue
+                if (!p.applied) continue
+                val f = p.fix
+                val imitation = (AlbumIdentifier.isImitation(f.album) || AlbumIdentifier.isImitation(c.mbTitle) || AlbumIdentifier.isImitation(c.mbArtist) ||
+                    f.tracks.count { AlbumIdentifier.isImitation(it.title) } * 2 > f.tracks.size) && !AlbumIdentifier.isImitation(f.oldAlbum)
+                val oldArtist = f.oldAlbumArtist?.takeIf { !ReleaseMatcher.isPlaceholderArtist(it) && !it.startsWith("Verschiedene") && !it.startsWith("Various") }
+                val otherArtist = oldArtist != null && !container.world.isClassical(c.albumId) &&
+                    maxOf(ReleaseMatcher.similarity(oldArtist, f.albumArtist), ReleaseMatcher.similarity(ReleaseMatcher.mainArtist(oldArtist), ReleaseMatcher.mainArtist(f.albumArtist))) < 0.5
+                if (imitation || otherArtist) { runCatching { fixer.undo(c.albumId, ignore = false) }; repaired++ }
+            }
+            if (repaired > 0) android.util.Log.i("AlbumCheck", "$repaired falsche Korrekturen rückgängig gemacht")
+            // The whole collection once more with today's rules (joined albums, song vote, classical, no covers): everything but what you ignored.
             checks.allFull().forEach { c ->
                 val p = CollectionFixer.decode(c.proposalJson)
                 if (p?.ignored != true) checks.upsert(c.copy(checkedAtMs = 0))
@@ -183,7 +198,10 @@ class AlbumCheckWorker(context: Context, params: WorkerParameters) : CoroutineWo
                                 else -> {
                                     val cover = found?.let { f -> kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) { fixer.coverFor(f) } }
                                     fixer.store(a, found, cover, old)
-                                    if (autoApply && found != null && found.sure && found.fix.changeCount > 0 && fixer.apply(a.id) > 0) synchronized(this@AlbumCheckWorker) { applied++ }
+                                    // Classical is applied by itself only when every movement found its place for sure.
+                                    val safe = found != null && found.sure && found.fix.changeCount > 0 &&
+                                        (!container.world.isClassical(a.id) || (found.result.pairs.size == tracks.size && found.combined >= 0.9))
+                                    if (autoApply && safe && fixer.apply(a.id) > 0) synchronized(this@AlbumCheckWorker) { applied++ }
                                 }
                             }
                             val n = doneCount.incrementAndGet()
@@ -314,7 +332,7 @@ class AlbumCheckWorker(context: Context, params: WorkerParameters) : CoroutineWo
         private const val NOTIFICATION_ID = 4711
         private const val DAY = 86_400_000L
         private const val BUDGET = 8 * 60_000L // Android stops background work after 10 minutes
-        const val MATCHER_VERSION = 6
+        const val MATCHER_VERSION = 7
 
         /** Started by you: runs now (any connection), replacing a paused attempt. Turns on the weekly check. */
         suspend fun startNow(context: Context) {

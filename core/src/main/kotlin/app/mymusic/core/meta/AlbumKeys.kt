@@ -113,12 +113,31 @@ object AlbumKeys {
             Album(id, ts.groupingBy { it.album ?: "Unbekanntes Album" }.eachCount().maxBy { it.value }.key, albumArtist(ts), ts.mapNotNull { it.year }.minOrNull(), ordered)
         }
 
-    /** Who an album is by: its album-artist tag, else the one main artist of most songs, else their composer, else "Verschiedene". */
-    fun albumArtist(ts: List<Song>): String? {
-        ts.mapNotNull { it.albumArtist }.distinct().singleOrNull()?.let { return it }
-        ts.mapNotNull { it.artist?.let(::mainArtist) }.groupingBy { it }.eachCount().maxByOrNull { it.value }
-            ?.takeIf { it.value >= ts.size * 0.7 }?.let { return it.key }
-        ts.mapNotNull { it.composer }.distinct().singleOrNull()?.let { return it }
-        return if (ts.any { it.artist != null }) "Verschiedene Interpreten" else null
+    /** Who an album is by (see [albumArtistOf]). */
+    fun albumArtist(ts: List<Song>): String? = albumArtistOf(ts.map { it.albumArtist }, ts.map { it.artist }, ts.map { it.composer })
+
+    /**
+     * Who an album is by — the way Apple Music shows it:
+     *  1. the album-artist tag (when the songs disagree, the one most of them carry);
+     *  2. the artist of most songs without guests ("Sido feat. X" → "Sido"; "Simon & Garfunkel" stays whole);
+     *  3. the lead artist of most songs ("Sido & Haftbefehl", "Sido x Bushido" → "Sido"): an album full of collaborations is still Sido's;
+     *  4. the composer (classical), else "Verschiedene Interpreten".
+     */
+    fun albumArtistOf(tags: List<String?>, artists: List<String?>, composers: List<String?>): String? {
+        val n = maxOf(tags.size, artists.size)
+        val t = tags.filterNotNull().filter { it.isNotBlank() }
+        if (t.isNotEmpty()) {
+            t.distinct().singleOrNull()?.let { return it }
+            t.groupingBy { it }.eachCount().maxBy { it.value }.takeIf { it.value * 2 > t.size }?.let { return it.key }
+        }
+        val real = artists.filterNotNull().filter { it.isNotBlank() && !ReleaseMatcher.isPlaceholderArtist(it) }
+        real.map(::mainArtist).groupingBy { it }.eachCount().maxByOrNull { it.value }?.takeIf { it.value >= n * 0.7 }?.let { return it.key }
+        // Lead artist: first name of each credit, but shown as written ("Sido", not "sido").
+        val leads = real.map { ReleaseMatcher.mainArtist(it).trim() }.filter { it.isNotBlank() }
+        leads.groupingBy { app.mymusic.core.text.TextNormalizer.matchKey(it) }.eachCount().maxByOrNull { it.value }?.takeIf { it.value >= n * 0.6 }?.let { best ->
+            return leads.filter { app.mymusic.core.text.TextNormalizer.matchKey(it) == best.key }.groupingBy { it }.eachCount().maxBy { it.value }.key
+        }
+        composers.filterNotNull().filter { it.isNotBlank() }.distinct().singleOrNull()?.let { return it }
+        return if (real.isNotEmpty()) "Verschiedene Interpreten" else null
     }
 }

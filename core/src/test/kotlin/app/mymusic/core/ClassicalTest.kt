@@ -107,4 +107,20 @@ class ClassicalTest {
         assertEquals("Ludwig van Beethoven", t.composer)
         assertEquals("Berliner Philharmoniker, Herbert von Karajan", t.performers)
     }
+
+    @Test fun popWithComposerNamesStaysPop() {
+        assertNull(Classical.composer("Bryan Adams", strict = true))
+        assertNull(Classical.composer("Andrea Berg", strict = true))
+        assertNull(Classical.composer("Sebastian Bach", strict = true))
+        assertNull(Classical.composer("Adams, Bryan; Lange, Mutt"))
+        assertEquals("Johann Sebastian Bach", Classical.composer("Bach")?.name, "a composer credit may be the surname")
+        assertEquals("Joseph Haydn", Classical.composer("Franz Joseph Haydn", strict = true)?.name)
+        val s = { title: String, artist: String, composer: String? -> Classical.Song(title, "Album", artist, null, composer, emptyList()) }
+        assertFalse(Classical.isClassicalAlbum(listOf(s("Summer of '69", "Bryan Adams", "Adams, Bryan; Vallance, Jim"), s("Heaven", "Bryan Adams", "Bryan Adams"))))
+        assertFalse(Classical.isClassicalAlbum(listOf(s("Du hast mich tausendmal belogen", "Andrea Berg", null), s("Symphonie", "Andrea Berg", null))))
+        assertFalse(Classical.isClassicalAlbum(listOf(s("Symphony", "Clean Bandit", null), s("Rockabye", "Clean Bandit", null))))
+        assertTrue(Classical.isClassicalAlbum(listOf(s("Clair de lune", "Lang Lang", null), s("Träumerei", "Lang Lang", null))))
+        assertTrue(Classical.isClassicalAlbum(listOf(s("I. Allegro con brio", "Berliner Philharmoniker", null), s("II. Andante con moto", "Berliner Philharmoniker", null))))
+        assertTrue(Classical.isClassicalAlbum(listOf(Classical.Song("Aria", "Bach: Goldberg-Variationen", "Glenn Gould", null, null, emptyList()))))
+    }
 }

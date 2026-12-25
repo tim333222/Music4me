@@ -44,8 +44,8 @@ class MyMusicApp : Application(), SingletonImageLoader.Factory {
 }
 
 /** Simple manual dependency container: one database, one settings store, clients built from settings. */
-/** Version of the album rules (3: parts of one album in different folders are joined). */
-const val ALBUM_LOGIC = 3
+/** Version of the album rules (3: parts of one album in different folders are joined; 4: album artist like Apple Music). */
+const val ALBUM_LOGIC = 4
 
 class AppContainer(private val context: Context) {
     private val upgradeLock = kotlinx.coroutines.sync.Mutex()
@@ -63,8 +63,9 @@ class AppContainer(private val context: Context) {
             brain.catalogChanged()
         }
         p.edit().putInt("logic", ALBUM_LOGIC).apply()
-        // The whole collection, song by song, once more — in the foreground with a notification.
-        runCatching { app.mymusic.musicbrainz.AlbumCheckWorker.startNow(context) }
+        // New matching rules: the whole collection, song by song, once more — in the foreground with a notification.
+        if (settings.currentPrefs().mbMatcherVersion < app.mymusic.musicbrainz.AlbumCheckWorker.MATCHER_VERSION)
+            runCatching { app.mymusic.musicbrainz.AlbumCheckWorker.startNow(context) }
     }
 
     val db: MusicDatabase = MusicDatabase.create(context)

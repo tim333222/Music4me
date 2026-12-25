@@ -258,4 +258,28 @@ class AlbumIdentifierTest {
         ))
         assertEquals(2, u.values.toSet().size)
     }
+
+    @Test fun whoAnAlbumIsBy() {
+        val none = listOf<String?>(null, null, null, null)
+        assertEquals("Sido", AlbumKeys.albumArtistOf(none, listOf("Sido", "Sido & Haftbefehl", "Sido feat. B-Tight", "Sido x Bushido"), none))
+        assertEquals("Simon & Garfunkel", AlbumKeys.albumArtistOf(none, listOf("Simon & Garfunkel", "Simon & Garfunkel", "Simon & Garfunkel", "Simon & Garfunkel"), none))
+        assertEquals("Verschiedene Interpreten", AlbumKeys.albumArtistOf(none, listOf("Queen", "ABBA", "Toto", "Sido"), none))
+        assertEquals("Sido", AlbumKeys.albumArtistOf(listOf("Sido", "Sido", "Sido & Haftbefehl", null), listOf("a", "b", "c", "d"), none))
+    }
+
+    @Test fun panFluteCoversAreNeverYourAlbum() {
+        val songs = listOf("Your Song" to 241, "Rocket Man" to 281, "Tiny Dancer" to 377, "Candle in the Wind" to 230)
+        fun rel(id: String, title: String, artist: String, trackArtist: String, delta: Int) = ReleaseDetails(id, title, artist, 2010, null,
+            songs.mapIndexed { i, (t, l) -> ReleaseTrack("$id$i", t, trackArtist, l + delta, i + 1, 1) })
+        val cover = rel("dz:pan", "Panflute Plays Elton John", "Panflute Masters", "Elton John", 2)
+        val other = rel("dz:x", "Greatest Hits", "Some Cover Band", "Some Cover Band", 1)
+        val real = rel("dz:real", "Diamonds", "Elton John", "Elton John", 0)
+        val mine = songs.mapIndexed { i, (t, l) -> LocalTrack("m$i", t, "Elton John", l, i + 1, null) }
+        val o = AlbumIdentifier.identify("Greatest Hits", "Elton John", null, mine, listOf(Fake("dz", listOf(cover, other))))
+        assertNull(o.best, "neither the pan flute album nor another band's")
+        val o2 = AlbumIdentifier.identify("Greatest Hits", "Elton John", null, mine, listOf(Fake("dz", listOf(cover, other, real))))
+        assertEquals("dz:real", assertNotNull(o2.best).details.id)
+        assertTrue(AlbumIdentifier.isImitation("Elton John Greatest Hits (Pan Flute Version)"))
+        assertFalse(AlbumIdentifier.isImitation("Goodbye Yellow Brick Road"))
+    }
 }

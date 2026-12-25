@@ -257,6 +257,7 @@ class LibraryViewModel(private val app: Application) : AndroidViewModel(app) {
     fun sortAlbum(id: String, classical: Boolean) = viewModelScope.launch { container.world.sort(id, classical) }
     fun albumTracks(id: String): Flow<List<TrackEntity>> = container.db.albums().albumTracks(id)
     fun albumsForArtist(id: String): Flow<List<AlbumEntity>> = container.db.albums().albumsForArtist(id)
+    fun appearsOn(id: String): Flow<List<AlbumEntity>> = container.db.albums().appearsOn(id)
     fun artistsForAlbum(id: String): Flow<List<ArtistEntity>> = container.db.derived().artistsForAlbum(id)
 
     // ---- playlists

@@ -114,7 +114,6 @@ object Classical {
         KnownComposer("Karl Jenkins", "Jenkins", 1944, null), KnownComposer("Ludovico Einaudi", "Einaudi", 1955, null),
         KnownComposer("Max Richter", "Richter", 1966, null), KnownComposer("Jóhann Jóhannsson", "Jóhannsson", 1969, 2018),
         KnownComposer("Ólafur Arnalds", "Arnalds", 1986, null), KnownComposer("Nils Frahm", "Frahm", 1982, null),
-        KnownComposer("Hans Zimmer", "Zimmer", 1957, null), KnownComposer("Ennio Morricone", "Morricone", 1928, 2020),
     )
 
     private fun key(s: String) = TextNormalizer.matchKey(s)
@@ -127,28 +126,43 @@ object Classical {
         "saintsaens" to "Saint-Saëns", "janacek" to "Janáček", "part" to "Pärt", "gorecki" to "Górecki", "schutz" to "Schütz",
     )
 
-    /** "J. S. Bach", "Bach, Johann Sebastian", "Tchaikovsky" → the known composer (or null). Ambiguous surnames need a first name. */
-    fun composer(name: String?): KnownComposer? {
+    /**
+     * Surnames that pop, rock and schlager share with composers ("Bryan Adams", "Andrea Berg", "Sebastian Bach", "Glass Animals"):
+     * they only count with the composer's own first name (or as a composer credit when [strict] is false and they stand alone).
+     */
+    private val risky = setOf("bach", "adams", "berg", "wolf", "weber", "glass", "reich", "ives", "byrd", "barber", "jenkins", "richter",
+        "wagner", "strauss", "nielsen", "bernstein", "franck", "gluck", "holst", "victoria", "lasso", "weill", "frahm", "rutter", "hensel",
+        "bellini", "part", "berlioz", "schumann", "nyman", "arnalds", "johannsson", "reger", "orff", "wolf")
+
+    /**
+     * "J. S. Bach", "Bach, Johann Sebastian", "Tchaikovsky" → the known composer (or null).
+     * [strict] (artist fields): a shared surname needs the right first name; a composer credit ([strict] = false) may be the surname alone.
+     */
+    fun composer(name: String?, strict: Boolean = false): KnownComposer? {
         if (name.isNullOrBlank()) return null
-        val n = if (name.contains(',')) name.substringAfter(',').trim() + " " + name.substringBefore(',').trim() else name
+        // "Adams, Bryan; Lange, Mutt" / "Bach & Gounod": the first person counts.
+        val first = name.split(Regex("\\s*[;/&]\\s*|\\s+(?:und|and)\\s+")).first().trim()
+        val n = if (first.count { it == ',' } == 1) first.substringAfter(',').trim() + " " + first.substringBefore(',').trim() else first
         val full = key(n)
         composers.firstOrNull { key(it.name) == full || key(it.short) == full }?.let { return it }
         aliases[full]?.let { a -> return composers.first { it.short == a } }
         val words = n.split(Regex("[\\s.]+")).filter { it.isNotBlank() }
         val last = key(words.lastOrNull() ?: return null)
-        val cands = (bySurname[last] ?: aliases[last]?.let { a -> composers.filter { it.short == a } }).orEmpty()
-        if (cands.size == 1) {
-            val c = cands.single()
-            // "Strauss", "Bach", "Schumann": several of that name — the first name (or initial) decides.
-            val same = composers.count { key(it.short.substringAfterLast(' ')) == key(c.short.substringAfterLast(' ')) }
-            if (same == 1 || words.size == 1) return c
+        // Foreign spellings ("Pyotr Ilyich Tchaikovsky", "Sergei Rachmaninoff") are unmistakable.
+        aliases[last]?.let { a -> return composers.first { it.short == a } }
+        val cands = bySurname[last].orEmpty()
+        if (cands.isEmpty()) return null
+        if (words.size == 1) return if (strict && last in risky) null else cands.first()
+        // With a first name: it has to fit ("J. S." / "Johann Sebastian" fit Bach; "Sebastian" alone, "Bryan" or "Andrea" do not).
+        val given = key(words.first())
+        val fits = cands.firstOrNull { c ->
+            val g = c.name.split(' ').dropLast(1).map(::key).filter { it.isNotEmpty() && it != "van" && it != "von" && it != "de" && it != "da" && it != "di" }
+            val firstGiven = g.firstOrNull() ?: return@firstOrNull false
+            if (words.first().trimEnd('.').length <= 2) firstGiven.startsWith(given.take(1)) else given == firstGiven || (last !in risky && given in g)
         }
-        if (cands.isNotEmpty() && words.size > 1) {
-            val first = key(words.first()).take(1)
-            return cands.firstOrNull { key(it.name).startsWith(first) } ?: cands.first()
-        }
-        // "Bach" alone means Johann Sebastian; "Strauss" alone the waltz king's family is ambiguous — the first is good enough.
-        return composers.filter { key(it.short.substringAfterLast(' ')) == last }.firstOrNull()
+        if (fits != null) return fits
+        // A distinctive surname with another first name ("Franz Joseph Haydn") is still that composer.
+        return if (last !in risky && cands.size == 1) cands.single() else null
     }
 
     // ------------------------------------------------------------------ titles
@@ -201,6 +215,8 @@ object Classical {
         val x = parseTitle(a); val y = parseTitle(b)
         val bothMov = x.movementNo != null && y.movementNo != null
         if (x.catalogue != null && y.catalogue != null && x.catalogue != y.catalogue) return 0.1 // different works
+        if (x.catalogue == null && y.catalogue == null && x.number != null && y.number != null && x.number != y.number &&
+            x.movement != null && y.movement != null) return 0.1 // "Sonata No. 8: I." vs "Sonata No. 14: I."
         val words = { s: String? -> s.orEmpty().lowercase().split(Regex("[^\\p{L}]+")).map { key(it) }.filter { it in tempoWords }.toSet() }
         val wx = words(x.movement ?: a); val wy = words(y.movement ?: b)
         val tempo = if (wx.isEmpty() || wy.isEmpty()) null else (wx intersect wy).size.toDouble() / maxOf(wx.size, wy.size)
@@ -240,18 +256,62 @@ object Classical {
     /** One song as the classifier needs it. */
     data class Song(val title: String, val album: String?, val artist: String?, val albumArtist: String?, val composer: String?, val genres: List<String>)
 
+    /** Performers who (almost) only record classical music — their name alone says "classical". Crossover stars are left out. */
+    private val performers = setOf(
+        "langlang", "glenngould", "marthaargerich", "annesophiemutter", "yoyoma", "hilaryhahn", "danielbarenboim", "maurziopollini", "maurizopollini",
+        "mauriziopollini", "igorlevit", "khatiabuniatishvili", "yujawang", "itzhakperlman", "ceciliabartoli", "annanetrebko", "jonaskaufmann",
+        "rolandovillazon", "daniiltrifonov", "vikingurolafsson", "grigorysokolov", "arthurrubinstein", "vladimirhorowitz", "krystianzimerman",
+        "mischamaisky", "jacquelinedupre", "gidonkremer", "herbertvonkarajan", "leonardbernsteinconductor", "claudioabbado", "simonrattle",
+        "gustavodudamel", "kirillpetrenko", "riccardomuti", "sergiucelibidache", "carloskleiber", "nikolausharnoncourt", "johneliotgardiner",
+        "philippeherreweghe", "jordisavall", "teodorcurrentzis", "andrisnelsons", "yannicknezetseguin", "marissjansons", "danielhope",
+        "alfredbrendel", "wilhelmkempff", "emilgilels", "sviatoslavrichter", "andrasschiff", "muraymperahia", "murrayperahia", "evgenykissin",
+        "lucaslieberman", "janinejansen", "juliafischer", "maximvengerov", "joshuabell", "renaudcapucon", "gautiercapucon", "solgabetta",
+        "sheku", "shekukannehmason", "isatakannehmason", "albrechtmayer", "emmanuelpahud", "sabinemeyer", "christianthielemann",
+        "zubinmehta", "georgsolti", "otmarsuitner", "kurtmasur", "bernardhaitink", "valerygergiev", "lucianopavarotti", "placidodomingo",
+        "josecarreras", "mariacallas", "renefleming", "dianadamrau", "elinagaranca", "joycedidonato", "philippejaroussky", "andreasscholl",
+        "fritzwunderlich", "dietrichfischerdieskau", "thekingssingers", "kingssingers", "hilliardensemble", "talisscholars", "thetallisscholars",
+        "gergiev", "pollini", "argerich", "rachmaninoffplays", "alicesaraott", "beatriceana", "hélènegrimaud", "helenegrimaud", "lisitsa", "valentinalisitsa",
+    )
+
+    /** Is this a classical performer (by name, or an orchestra/ensemble/choir)? */
+    fun isClassicalPerformer(artist: String?): Boolean {
+        if (artist.isNullOrBlank()) return false
+        return artist.split(Regex("\\s*[,;/&]\\s*|\\s+feat\\.?\\s+")).any { p ->
+            val k = key(p)
+            k in performers || listOf("philharmoni", "symphonyorchestra", "sinfonieorchester", "kammerorchester", "chamberorchestra", "orchestre", "staatskapelle",
+                "gewandhaus", "concertgebouw", "rundfunkchor", "thomanerchor", "wienersangerknaben", "streichquartett", "stringquartet", "quatuor",
+                "barockorchester", "baroqueorchestra", "academyofstmartin", "musicaeterna", "lesartsflorissants", "concentusmusicus", "englishconcert",
+                "berlinerphilharmoniker", "wienerphilharmoniker", "londonsymphony", "orchestra", "orchester").any { k.contains(it) }
+        }
+    }
+
     /**
      * Is this album classical? Decided for the whole album (a symphony doesn't lose a movement to "the rest"):
-     * at least half its songs look classical, or its genre tag says so.
+     * at least half its songs look classical, or its genre tag says so. Pop that only borrows a word ("Symphony",
+     * "Rhapsody", "Adagio") or a surname ("Bryan Adams", "Andrea Berg") stays where it is.
      */
     fun isClassicalAlbum(songs: List<Song>): Boolean {
         if (songs.isEmpty()) return false
+        if (songs.all { popGenre(it.genres) }) return false
         val genreHits = songs.count { MusicCharacter.hasClassicalGenre(it.genres.map(::key)) && !popGenre(it.genres) }
         if (genreHits * 2 >= songs.size) return true
+        // "Beethoven: Symphonien 5 & 7", "Bach – Goldberg-Variationen": the album names its composer.
+        val albumComposer = songs.firstNotNullOfOrNull { it.album }?.let { a -> Regex("^([^:–-]{3,40}?)\\s*[:–-]\\s+").find(a)?.groupValues?.get(1)?.let { composer(it) } }
         val looks = songs.count { s ->
-            MusicCharacter.isClassical(s.title, s.album, listOfNotNull(s.artist, s.albumArtist).joinToString(" "), s.composer, s.genres.map(::key)) ||
-                (composer(s.composer) != null && !popGenre(s.genres)) ||
-                (composer(s.albumArtist) != null && parseTitle(s.title).let { it.catalogue != null || it.movementNo != null })
+            if (popGenre(s.genres)) return@count false
+            val t = parseTitle(s.title)
+            val tempo = s.title.lowercase().split(Regex("[^\\p{L}]+")).map(::key).count { it in tempoWords }
+            val movement = t.movementNo != null && tempo > 0                 // "I. Allegro con brio"
+            val credit = composer(s.composer) != null                          // composer tag of a known composer
+            val byComposer = composer(s.albumArtist, strict = true) != null || composer(s.artist, strict = true) != null
+            val titleComposer = Regex("^([^:]{3,40}?)\\s*:\\s+").find(s.title)?.groupValues?.get(1)?.let { composer(it) } != null
+            val performer = isClassicalPerformer(s.artist) || isClassicalPerformer(s.albumArtist)
+            val catalogue = t.catalogue != null && (s.title.contains(Regex("(?i)\\b(op|opus|bwv|kv|k|hob|rv|hwv|woo|d)\\.?\\s*\\d")))
+            val words = MusicCharacter.isClassical(s.title, s.album, listOfNotNull(s.artist, s.albumArtist).joinToString(" "), s.composer, s.genres.map(::key))
+            // Two independent signs, or one very strong one.
+            val score = (if (movement) 2 else 0) + (if (credit) 2 else 0) + (if (byComposer) 2 else 0) + (if (titleComposer) 2 else 0) +
+                (if (albumComposer != null) 2 else 0) + (if (performer) 2 else 0) + (if (catalogue) 2 else 0) + (if (words) 1 else 0)
+            score >= 2
         }
         return looks * 2 >= songs.size
     }

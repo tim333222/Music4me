@@ -277,6 +277,13 @@ interface AlbumDao {
     @Query("""SELECT a.* FROM album a JOIN album_artist aa ON aa.albumId = a.id
               WHERE aa.artistId = :artistId AND a.missing = 0 ORDER BY a.year, a.name""")
     fun albumsForArtist(artistId: String): Flow<List<AlbumEntity>>
+
+    /** "Erscheint auf": other artists' albums and compilations with songs by (or with) this artist. */
+    @Query("""SELECT DISTINCT a.* FROM album a JOIN track t ON t.albumId = a.id JOIN track_artist ta ON ta.trackId = t.id
+              WHERE ta.artistId = :artistId AND ta.status != 'SUGGESTED' AND a.missing = 0 AND t.missing = 0
+                AND a.id NOT IN (SELECT albumId FROM album_artist WHERE artistId = :artistId)
+              ORDER BY a.year DESC, a.name""")
+    fun appearsOn(artistId: String): Flow<List<AlbumEntity>>
 }
 
 @Dao

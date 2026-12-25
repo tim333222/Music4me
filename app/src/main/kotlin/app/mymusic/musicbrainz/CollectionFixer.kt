@@ -144,7 +144,8 @@ class CollectionFixer(private val container: AppContainer) {
     }
 
     /** Puts an album back exactly as it was before the correction. */
-    suspend fun undo(albumId: String) = withContext(Dispatchers.IO) {
+    /** Back to your files. [ignore]: and don't suggest it again (your choice); false: a wrong automatic correction — check afresh. */
+    suspend fun undo(albumId: String, ignore: Boolean = true) = withContext(Dispatchers.IO) {
         val check = container.db.checks().get(albumId) ?: return@withContext
         val p = decode(check.proposalJson) ?: return@withContext
         val undo = p.undo ?: return@withContext
@@ -159,7 +160,9 @@ class CollectionFixer(private val container: AppContainer) {
             container.hubSync.record("meta", container.hubIdOf(id), null)
         }
         container.db.trackMeta().delete(ids)
-        val back = check.copy(proposalJson = encode(p.copy(applied = false, ignored = true, undo = null)))
+        val back = if (ignore) check.copy(proposalJson = encode(p.copy(applied = false, ignored = true, undo = null)))
+            else check.copy(proposalJson = null, mbReleaseId = null, mbTitle = null, mbArtist = null, mbYear = null, mbTrackCount = null,
+                coverUrl = null, score = 0.0, useMbCover = false, checkedAtMs = 0)
         container.db.checks().upsert(back)
         container.hubSync.recordAlbumCheck(back)
         afterChange()
