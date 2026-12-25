@@ -165,6 +165,8 @@ class AlbumCheckWorker(context: Context, params: WorkerParameters) : CoroutineWo
                             val tracks = container.db.library().albumTracksOnce(a.id).filter { !it.missing }
                             // Joined into another album meanwhile (a correction made two parts one): nothing to do here.
                             if (tracks.isEmpty()) { doneCount.incrementAndGet(); return@async }
+                            // Hundreds of songs under one album name is a folder, not an album: nothing to look up.
+                            if (tracks.size > 300) { doneCount.incrementAndGet(); return@async }
                             val out = try { fixer.identify(a, tracks) }
                                 catch (e: kotlinx.coroutines.CancellationException) { throw e }
                                 catch (e: Exception) { null }

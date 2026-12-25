@@ -54,13 +54,16 @@ object AlbumKeys {
             val ordered = bucket.sortedWith(compareByDescending<Part> { it.songs.size }.thenBy { it.id })
             val albums = ArrayList<Pair<String, MutableList<Placed>>>()
             for (p in ordered) {
-                val target = albums.firstOrNull { (_, have) -> !conflicts(have, p.songs) }
+                // Real albums (even box sets) stay below a few hundred songs: nothing is joined beyond that.
+                val target = albums.firstOrNull { (_, have) -> have.size + p.songs.size <= MAX_JOINED && !conflicts(have, p.songs) }
                 if (target != null) target.second += p.songs else albums += p.id to p.songs.toMutableList()
             }
             albums.forEach { (id, ss) -> ss.forEach { out[it.id] = id } }
         }
         return out
     }
+
+    const val MAX_JOINED = 150
 
     /** The artist that makes an album "the same album": album-artist tag, else the main artist of most songs, else "various". */
     private fun mergeArtist(ss: List<Placed>): String {

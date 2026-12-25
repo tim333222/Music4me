@@ -76,7 +76,8 @@ class CollectionFixer(private val container: AppContainer) {
             score = c?.let { it.combined + if (sure) 1.0 else 0.0 } ?: 0.0, checkedAtMs = System.currentTimeMillis(),
             useMbCover = old?.useMbCover ?: (cover != null && album.id in container.missingCovers.value),
             // A re-check of an already corrected album (classical: composer and performers) keeps the way back to your original files.
-            proposalJson = c?.let { encode(Proposal(it.fix, applied = false, ignored = false, undo = decode(old?.proposalJson)?.takeIf { p -> p.applied }?.undo)) },
+            proposalJson = c?.let { encode(Proposal(it.fix, applied = false, ignored = false, undo = decode(old?.proposalJson)?.takeIf { p -> p.applied }?.undo)) }
+                ?.takeIf { it.length <= app.mymusic.data.db.MAX_JSON },
         )
         container.db.checks().upsert(row)
         container.hubSync.recordAlbumCheck(row)

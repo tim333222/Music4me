@@ -17,6 +17,13 @@ data class ArtistTrackRow(
     val role: String,
 )
 
+
+/** Largest JSON kept in one row (a cursor window holds 2 MB; one oversized row used to crash every list). */
+const val MAX_JSON = 400000
+/** Album check columns with oversized proposals left out, so reading the list can never fail. */
+const val CHECK_COLS = "albumId, mbReleaseId, mbTitle, mbArtist, mbYear, mbTrackCount, coverUrl, score, checkedAtMs, useMbCover, " +
+    "CASE WHEN length(proposalJson) > $MAX_JSON THEN NULL ELSE proposalJson END AS proposalJson"
+
 @Dao
 interface LibraryDao {
     @Query("SELECT id, contentHash FROM track")
@@ -439,13 +446,17 @@ interface AlbumCheckDao {
     @Upsert
     suspend fun upsert(c: AlbumCheckEntity)
 
-    @Query("SELECT * FROM album_check")
+    @Query("SELECT $CHECK_COLS FROM album_check")
     fun all(): Flow<List<AlbumCheckEntity>>
 
     @Query("UPDATE album_check SET useMbCover = 1 WHERE coverUrl IS NOT NULL AND albumId IN (:ids)")
     suspend fun useMbCoverFor(ids: List<String>)
 
     /** Everything is checked again with the track-list matcher (your cover choices stay). */
+    /** Proposals of absurd size (a "folder album" with thousands of songs) are dropped so no list can overflow. */
+    @Query("UPDATE album_check SET proposalJson = NULL WHERE length(proposalJson) > $MAX_JSON")
+    suspend fun dropHugeProposals()
+
     @Query("UPDATE album_check SET checkedAtMs = 0 WHERE proposalJson IS NULL")
     suspend fun recheckAll()
 
@@ -455,7 +466,7 @@ interface AlbumCheckDao {
     @Query("SELECT DISTINCT coverUrl FROM album_check WHERE useMbCover = 1 AND coverUrl IS NOT NULL")
     suspend fun chosenCoverUrls(): List<String>
 
-    @Query("SELECT * FROM album_check WHERE mbReleaseId IS NOT NULL AND coverUrl IS NULL")
+    @Query("SELECT $CHECK_COLS FROM album_check WHERE mbReleaseId IS NOT NULL AND coverUrl IS NULL")
     suspend fun matchedWithoutCover(): List<AlbumCheckEntity>
 
     @Query("UPDATE album_check SET coverUrl = :url WHERE albumId = :albumId")
@@ -464,13 +475,13 @@ interface AlbumCheckDao {
     @Query("DELETE FROM album_check WHERE mbReleaseId IS NULL")
     suspend fun clearUnmatched()
 
-    @Query("SELECT * FROM album_check WHERE albumId = :id")
+    @Query("SELECT $CHECK_COLS FROM album_check WHERE albumId = :id")
     suspend fun get(id: String): AlbumCheckEntity?
 
     @Query("DELETE FROM album_check WHERE albumId = :id")
     suspend fun deleteFor(id: String)
 
-    @Query("SELECT * FROM album_check")
+    @Query("SELECT $CHECK_COLS FROM album_check")
     suspend fun allOnce(): List<AlbumCheckEntity>
 
     @Query("SELECT albumId FROM album_check WHERE checkedAtMs > :since")
@@ -659,6 +670,9 @@ data class TrackFile(val id: String, val path: String?, val title: String, val a
 interface SyncDao {
     @Upsert
     suspend fun put(c: SyncChangeEntity)
+
+    @Query("DELETE FROM sync_change WHERE length(data) > $MAX_JSON")
+    suspend fun dropHuge()
 
     @Query("SELECT * FROM sync_change ORDER BY updatedAt LIMIT :limit")
     suspend fun pending(limit: Int): List<SyncChangeEntity>

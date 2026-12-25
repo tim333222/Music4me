@@ -144,6 +144,8 @@ class AppContainer(private val context: Context) {
             runCatching { missingCovers.value = missingFile.takeIf { it.exists() }?.readLines()?.filter { it.isNotBlank() }?.toSet() ?: emptySet() }
         }
         appScope.launch { settings.aiKey.collect { aiKey = it } }
+        // Oversized rows from an earlier version (could crash every list): removed once at start.
+        appScope.launch(kotlinx.coroutines.Dispatchers.IO) { runCatching { db.checks().dropHugeProposals(); db.sync().dropHuge() } }
         appScope.launch { settings.wifiOnlyDownloads.collect { app.mymusic.sync.NetPolicy.init(!it) } }
     }
 
