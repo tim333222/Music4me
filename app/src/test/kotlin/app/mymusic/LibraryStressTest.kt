@@ -19,6 +19,7 @@ import app.mymusic.ui.check.CheckViewModel
 import app.mymusic.ui.classical.ClassicalLibrary
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.withTimeout
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
@@ -151,7 +152,17 @@ class LibraryStressTest {
         timed("Alle Prüfergebnisse komplett") { db.checks().allFull() }
         // The screen itself.
         val vm = CheckViewModel(myApp)
-        timed("Bildschirm „Sammlung prüfen“") { withTimeout(60_000) { vm.ui.first { it.totalAlbums > 0 } } }
+        timed("Bildschirm „Sammlung prüfen“") {
+            // The screen's data runs on the main thread: let Robolectric's main looper work while we wait.
+            val sub = kotlinx.coroutines.CoroutineScope(kotlinx.coroutines.Dispatchers.Unconfined).launch { vm.ui.collect { } }
+            val until = System.currentTimeMillis() + 60_000
+            while (vm.ui.value.totalAlbums == 0 && System.currentTimeMillis() < until) {
+                org.robolectric.shadows.ShadowLooper.idleMainLooper(); Thread.sleep(20)
+            }
+            sub.cancel()
+            assertTrue("screen shows the albums", vm.ui.value.totalAlbums > 0)
+            report.appendLine("Bildschirm: ${vm.ui.value.totalAlbums} Alben, ${vm.ui.value.checked} geprüft")
+        }
 
         // Sync queue with changes of very different sizes.
         timed("Sync-Warteschlange (3000)") {
