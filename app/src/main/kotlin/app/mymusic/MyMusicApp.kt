@@ -45,7 +45,7 @@ class MyMusicApp : Application(), SingletonImageLoader.Factory {
 
 /** Simple manual dependency container: one database, one settings store, clients built from settings. */
 /** Version of the album rules (3: parts of one album in different folders are joined; 4: album artist like Apple Music). */
-const val ALBUM_LOGIC = 4
+const val ALBUM_LOGIC = 5
 
 class AppContainer(private val context: Context) {
     private val upgradeLock = kotlinx.coroutines.sync.Mutex()
@@ -56,16 +56,22 @@ class AppContainer(private val context: Context) {
      */
     suspend fun upgradeLibraryOnce() = upgradeLock.withLock {
         val p = context.getSharedPreferences("albums", Context.MODE_PRIVATE)
-        if (p.getInt("logic", 0) >= ALBUM_LOGIC) return@withLock
-        runCatching {
-            app.mymusic.sync.HubLibrary(this).rebuildAlbums()
-            app.mymusic.data.sync.LibrarySync(db, null).resolveArtists()
-            brain.catalogChanged()
+        if (p.getInt("logic", 0) < ALBUM_LOGIC) {
+            runCatching {
+                app.mymusic.sync.HubLibrary(this).rebuildAlbums()
+                app.mymusic.data.sync.LibrarySync(db, null).resolveArtists()
+                world.refresh()
+                brain.catalogChanged()
+            }
+            p.edit().putInt("logic", ALBUM_LOGIC).apply()
         }
-        p.edit().putInt("logic", ALBUM_LOGIC).apply()
-        // New matching rules: the whole collection, song by song, once more — in the foreground with a notification.
-        if (settings.currentPrefs().mbMatcherVersion < app.mymusic.musicbrainz.AlbumCheckWorker.MATCHER_VERSION)
+        // New matching rules: the whole collection, song by song, once more — in the foreground with a notification
+        // (it starts by going through the whole library on the phone).
+        val matcher = app.mymusic.musicbrainz.AlbumCheckWorker.MATCHER_VERSION
+        if (settings.currentPrefs().mbMatcherVersion < matcher && p.getInt("startedFor", 0) < matcher) {
             runCatching { app.mymusic.musicbrainz.AlbumCheckWorker.startNow(context) }
+            p.edit().putInt("startedFor", matcher).apply()
+        }
     }
 
     val db: MusicDatabase = MusicDatabase.create(context)
