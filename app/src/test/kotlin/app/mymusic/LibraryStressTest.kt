@@ -113,6 +113,8 @@ class LibraryStressTest {
     }
 
     private suspend fun scenario() {
+        // In the app AndroidX Startup sets up WorkManager; Robolectric doesn't run it.
+        runCatching { androidx.work.WorkManager.initialize(myApp, androidx.work.Configuration.Builder().setExecutor(java.util.concurrent.Executors.newSingleThreadExecutor()).build()) }
         val db = c.db
         val tracks = library()
         timed("Songs speichern (${tracks.size})") { tracks.chunked(500).forEach { db.library().upsertTracks(it) } }
