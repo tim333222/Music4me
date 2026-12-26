@@ -44,12 +44,13 @@ class World(private val container: AppContainer, scope: CoroutineScope) {
     val current = MutableStateFlow(WorldKind.MUSIC)
 
     @Volatile private var ready = false
+    private val cache = java.util.concurrent.ConcurrentHashMap<String, Pair<Int, Boolean>>()
 
     init {
         scope.launch {
             @OptIn(FlowPreview::class)
             combine(container.db.albums().albumsByName(), container.db.world().all()) { a, w -> a.size to w }
-                .debounce(1_500)
+                .debounce(3_000)
                 .collectLatest { (_, w) -> recompute(w) }
         }
     }
@@ -69,9 +70,13 @@ class World(private val container: AppContainer, scope: CoroutineScope) {
         val tracks = container.db.library().presentTracks()
         val ov = overrides.associate { it.albumId to it.classical }
         val set = tracks.filter { it.albumId != null }.groupBy { it.albumId!! }.filter { (id, ts) ->
-            ov[id] ?: Classical.isClassicalAlbum(ts.map { t ->
-                Classical.Song(t.title, t.albumTitle, t.artistCredit, t.albumArtistCredit, t.composer, genres(t.genresJson))
-            })
+            ov[id] ?: run {
+                // Only albums whose songs changed are judged again.
+                val fp = ts.fold(17) { h, t -> 31 * h + (t.id + t.title + t.artistCredit + t.albumArtistCredit + t.contributorsJson + t.genresJson).hashCode() }
+                cache[id]?.takeIf { it.first == fp }?.second ?: Classical.isClassicalAlbum(ts.map { t ->
+                    Classical.Song(t.title, t.albumTitle, t.artistCredit, t.albumArtistCredit, t.composer, genres(t.genresJson))
+                }).also { cache[id] = fp to it }
+            }
         }.keys
         _overrides.value = ov
         val albumOf = tracks.associate { it.id to it.albumId }

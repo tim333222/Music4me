@@ -40,6 +40,9 @@ class LibraryShapeTest {
         println("assign ms " + (System.currentTimeMillis() - t0) + " albums " + a.values.toSet().size)
         for (i in listOf(12, 24, 36)) println("Album $i ids: " + out.filter { it.album == "Album $i" }.map { a[it.id] }.toSet())
         val groups = out.groupBy { a[it.id] }
+        val tc = System.currentTimeMillis()
+        groups.values.forEach { g -> Classical.isClassicalAlbum(g.map { Classical.Song(it.title, it.album, it.artist, null, it.composer, emptyList()) }) }
+        println("classify ms " + (System.currentTimeMillis() - tc))
         var cl = 0; var popCl = 0
         groups.values.forEach { g ->
             val c = Classical.isClassicalAlbum(g.map { Classical.Song(it.title, it.album, it.artist, null, it.composer, emptyList()) })

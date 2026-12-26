@@ -117,6 +117,22 @@ object Classical {
     )
 
     private fun key(s: String) = TextNormalizer.matchKey(s)
+
+    // Compiled once (these run for every song of the library).
+    private val personSplitRx = Regex("\\s*[;/&]\\s*|\\s+(?:und|and)\\s+")
+    private val wordSplitRx = Regex("[\\s.]+")
+    private val colonRx = Regex(":\\s+")
+    private val dashRomanRx = Regex("\\s[-–]\\s(?=[IVXL]{1,5}[.:)]\\s)")
+    private val nonAlnumRx = Regex("[^a-z0-9]")
+    private val nonLetterRx = Regex("[^\\p{L}]+")
+    private val performerSplitRx = Regex("\\s*[,;/&]\\s*|\\s+feat\\.?\\s+")
+    private val albumComposerRx = Regex("^([^:–-]{3,40}?)\\s*[:–-]\\s+")
+    private val titleComposerRx = Regex("^([^:]{3,40}?)\\s*:\\s+")
+    private val catalogueWordRx = Regex("(?i)\\b(op|opus|bwv|kv|k|hob|rv|hwv|woo|d)\\.?\\s*\\d")
+    private val keyRx = Regex("(?i)\\b(in\\s)?[a-h](\\s?(sharp|flat|is|es))?[\\s-]?(major|minor|dur|moll)\\b")
+    private val byFullKey: Map<String, KnownComposer> by lazy { composers.flatMap { c -> listOf(key(c.name) to c, key(c.short) to c) }.toMap() }
+    private val composerMemo = java.util.concurrent.ConcurrentHashMap<String, Any>()
+    private val NONE = Any()
     private val bySurname: Map<String, List<KnownComposer>> = composers.groupBy { key(it.short.substringAfterLast(' ')) }
     private val aliases = mapOf(
         "tchaikovsky" to "Tschaikowsky", "tchaikowsky" to "Tschaikowsky", "rachmaninoff" to "Rachmaninow", "rachmaninov" to "Rachmaninow",
@@ -140,13 +156,21 @@ object Classical {
      */
     fun composer(name: String?, strict: Boolean = false): KnownComposer? {
         if (name.isNullOrBlank()) return null
+        val memoKey = (if (strict) "1" else "0") + name
+        composerMemo[memoKey]?.let { return it as? KnownComposer }
+        val r = findComposer(name, strict)
+        if (composerMemo.size < 50_000) composerMemo[memoKey] = r ?: NONE
+        return r
+    }
+
+    private fun findComposer(name: String, strict: Boolean): KnownComposer? {
         // "Adams, Bryan; Lange, Mutt" / "Bach & Gounod": the first person counts.
-        val first = name.split(Regex("\\s*[;/&]\\s*|\\s+(?:und|and)\\s+")).first().trim()
+        val first = name.split(personSplitRx).first().trim()
         val n = if (first.count { it == ',' } == 1) first.substringAfter(',').trim() + " " + first.substringBefore(',').trim() else first
         val full = key(n)
-        composers.firstOrNull { key(it.name) == full || key(it.short) == full }?.let { return it }
+        byFullKey[full]?.let { return it }
         aliases[full]?.let { a -> return composers.first { it.short == a } }
-        val words = n.split(Regex("[\\s.]+")).filter { it.isNotBlank() }
+        val words = n.split(wordSplitRx).filter { it.isNotBlank() }
         val last = key(words.lastOrNull() ?: return null)
         // Foreign spellings ("Pyotr Ilyich Tchaikovsky", "Sergei Rachmaninoff") are unmistakable.
         aliases[last]?.let { a -> return composers.first { it.short == a } }
@@ -177,8 +201,8 @@ object Classical {
         val t = title.trim()
         var work = t; var movement: String? = null
         // "Work: Movement" (the usual MusicBrainz/Apple form) or "Work - I. Movement".
-        val colon = Regex(":\\s+").findAll(t).lastOrNull()
-        val dashRoman = Regex("\\s[-–]\\s(?=[IVXL]{1,5}[.:)]\\s)").find(t)
+        val colon = colonRx.findAll(t).lastOrNull()
+        val dashRoman = dashRomanRx.find(t)
         val cut = dashRoman ?: colon
         if (cut != null && cut.range.first > 2) {
             work = t.substring(0, cut.range.first).trim().trimEnd('-', '–').trim()
@@ -188,7 +212,7 @@ object Classical {
         val catSource = if (work.isNotBlank()) work else t
         val cat = catalogueRx.find(catSource)?.let { m ->
             val kind = m.groupValues[1].lowercase().let { if (it == "opus") "op" else if (it == "kv") "k" else it }
-            kind + m.groupValues[2].lowercase().replace(Regex("[^a-z0-9]"), "") + (m.groupValues[3].takeIf { it.isNotEmpty() }?.let { "n$it" } ?: "")
+            kind + m.groupValues[2].lowercase().replace(nonAlnumRx, "") + (m.groupValues[3].takeIf { it.isNotEmpty() }?.let { "n$it" } ?: "")
         }
         val number = numberRx.find(catSource)?.groupValues?.get(1)?.toIntOrNull()
         return ClassicalTitle(work.ifBlank { t }, movement, movNo, cat, number)
@@ -217,7 +241,7 @@ object Classical {
         if (x.catalogue != null && y.catalogue != null && x.catalogue != y.catalogue) return 0.1 // different works
         if (x.catalogue == null && y.catalogue == null && x.number != null && y.number != null && x.number != y.number &&
             x.movement != null && y.movement != null) return 0.1 // "Sonata No. 8: I." vs "Sonata No. 14: I."
-        val words = { s: String? -> s.orEmpty().lowercase().split(Regex("[^\\p{L}]+")).map { key(it) }.filter { it in tempoWords }.toSet() }
+        val words = { s: String? -> s.orEmpty().lowercase().split(nonLetterRx).map { key(it) }.filter { it in tempoWords }.toSet() }
         val wx = words(x.movement ?: a); val wy = words(y.movement ?: b)
         val tempo = if (wx.isEmpty() || wy.isEmpty()) null else (wx intersect wy).size.toDouble() / maxOf(wx.size, wy.size)
         val sameCat = x.catalogue != null && x.catalogue == y.catalogue
@@ -273,15 +297,17 @@ object Classical {
         "gergiev", "pollini", "argerich", "rachmaninoffplays", "alicesaraott", "beatriceana", "hélènegrimaud", "helenegrimaud", "lisitsa", "valentinalisitsa",
     )
 
+    private val ensembleWords = listOf("philharmoni", "symphonyorchestra", "sinfonieorchester", "kammerorchester", "chamberorchestra", "orchestre", "staatskapelle",
+        "gewandhaus", "concertgebouw", "rundfunkchor", "thomanerchor", "wienersangerknaben", "streichquartett", "stringquartet", "quatuor",
+        "barockorchester", "baroqueorchestra", "academyofstmartin", "musicaeterna", "lesartsflorissants", "concentusmusicus", "englishconcert",
+        "berlinerphilharmoniker", "wienerphilharmoniker", "londonsymphony", "orchestra", "orchester")
+
     /** Is this a classical performer (by name, or an orchestra/ensemble/choir)? */
     fun isClassicalPerformer(artist: String?): Boolean {
         if (artist.isNullOrBlank()) return false
-        return artist.split(Regex("\\s*[,;/&]\\s*|\\s+feat\\.?\\s+")).any { p ->
+        return artist.split(performerSplitRx).any { p ->
             val k = key(p)
-            k in performers || listOf("philharmoni", "symphonyorchestra", "sinfonieorchester", "kammerorchester", "chamberorchestra", "orchestre", "staatskapelle",
-                "gewandhaus", "concertgebouw", "rundfunkchor", "thomanerchor", "wienersangerknaben", "streichquartett", "stringquartet", "quatuor",
-                "barockorchester", "baroqueorchestra", "academyofstmartin", "musicaeterna", "lesartsflorissants", "concentusmusicus", "englishconcert",
-                "berlinerphilharmoniker", "wienerphilharmoniker", "londonsymphony", "orchestra", "orchester").any { k.contains(it) }
+            k in performers || ensembleWords.any { k.contains(it) }
         }
     }
 
@@ -296,17 +322,17 @@ object Classical {
         val genreHits = songs.count { MusicCharacter.hasClassicalGenre(it.genres.map(::key)) && !popGenre(it.genres) }
         if (genreHits * 2 >= songs.size) return true
         // "Beethoven: Symphonien 5 & 7", "Bach – Goldberg-Variationen": the album names its composer.
-        val albumComposer = songs.firstNotNullOfOrNull { it.album }?.let { a -> Regex("^([^:–-]{3,40}?)\\s*[:–-]\\s+").find(a)?.groupValues?.get(1)?.let { composer(it) } }
+        val albumComposer = songs.firstNotNullOfOrNull { it.album }?.let { a -> albumComposerRx.find(a)?.groupValues?.get(1)?.let { composer(it) } }
         val looks = songs.count { s ->
             if (popGenre(s.genres)) return@count false
             val t = parseTitle(s.title)
-            val tempo = s.title.lowercase().split(Regex("[^\\p{L}]+")).map(::key).count { it in tempoWords }
+            val tempo = s.title.lowercase().split(nonLetterRx).map(::key).count { it in tempoWords }
             val movement = t.movementNo != null && tempo > 0                 // "I. Allegro con brio"
             val credit = composer(s.composer) != null                          // composer tag of a known composer
             val byComposer = composer(s.albumArtist, strict = true) != null || composer(s.artist, strict = true) != null
-            val titleComposer = Regex("^([^:]{3,40}?)\\s*:\\s+").find(s.title)?.groupValues?.get(1)?.let { composer(it) } != null
+            val titleComposer = titleComposerRx.find(s.title)?.groupValues?.get(1)?.let { composer(it) } != null
             val performer = isClassicalPerformer(s.artist) || isClassicalPerformer(s.albumArtist)
-            val catalogue = t.catalogue != null && (s.title.contains(Regex("(?i)\\b(op|opus|bwv|kv|k|hob|rv|hwv|woo|d)\\.?\\s*\\d")))
+            val catalogue = t.catalogue != null && (s.title.contains(catalogueWordRx))
             val words = MusicCharacter.isClassical(s.title, s.album, listOfNotNull(s.artist, s.albumArtist).joinToString(" "), s.composer, s.genres.map(::key))
             // Two independent signs, or one very strong one.
             val score = (if (movement) 2 else 0) + (if (credit) 2 else 0) + (if (byComposer) 2 else 0) + (if (titleComposer) 2 else 0) +
@@ -325,7 +351,7 @@ object Classical {
     fun workKey(composer: String?, title: String): String {
         val p = parseTitle(title)
         val c = composer(composer)?.short ?: composer ?: ""
-        return key(c) + "|" + (p.catalogue ?: key(p.work.replace(Regex("(?i)\\b(in\\s)?[a-h](\\s?(sharp|flat|is|es))?[\\s-]?(major|minor|dur|moll)\\b"), "")))
+        return key(c) + "|" + (p.catalogue ?: key(p.work.replace(keyRx, "")))
     }
 
     /**
