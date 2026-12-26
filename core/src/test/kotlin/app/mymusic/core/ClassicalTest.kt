@@ -123,4 +123,27 @@ class ClassicalTest {
         assertTrue(Classical.isClassicalAlbum(listOf(s("I. Allegro con brio", "Berliner Philharmoniker", null), s("II. Andante con moto", "Berliner Philharmoniker", null))))
         assertTrue(Classical.isClassicalAlbum(listOf(Classical.Song("Aria", "Bach: Goldberg-Variationen", "Glenn Gould", null, null, emptyList()))))
     }
+
+    @Test fun realWorldClassicalRips() {
+        fun album(vararg songs: Classical.Song) = Classical.judge(songs.toList())
+        val s = { title: String, album: String, artist: String?, genre: String? -> Classical.Song(title, album, artist, null, null, listOfNotNull(genre)) }
+        // Movements without numbers, performers nobody knows, no composer tag.
+        assertTrue(album(s("Allegro con brio", "Symphonie Nr. 5", "Orchester X", null), s("Andante con moto", "Symphonie Nr. 5", "Orchester X", null)).classical)
+        // Old rips: ID3v1 genre number 32 = Classical.
+        assertTrue(album(s("Track A", "Album", "Somebody", "(32)"), s("Track B", "Album", "Somebody", "(32)")).classical)
+        assertTrue(album(s("Track A", "Album", "Somebody", "Klassische Musik")).classical)
+        // The composer as the only artist, surname only.
+        assertTrue(album(s("Air", "Orchestersuiten", "Bach", null), s("Badinerie", "Orchestersuiten", "Bach", null)).classical)
+        // The album names the composer.
+        assertTrue(album(s("Lacrimosa", "Mozart Requiem", "Wiener Singverein", null), s("Dies irae", "Mozart Requiem", "Wiener Singverein", null)).classical)
+        // Piano pieces: kind of work + key.
+        assertTrue(album(s("Nocturne in E-flat major", "Nocturnes", "Pianist", null), s("Prelude in E minor", "Nocturnes", "Pianist", null)).classical)
+        // "The Four Seasons, Spring: Allegro".
+        assertTrue(album(s("The Four Seasons, Spring: Allegro", "Le quattro stagioni", "Ensemble", null), s("The Four Seasons, Spring: Largo", "Le quattro stagioni", "Ensemble", null)).classical)
+        // Pop stays pop.
+        assertFalse(album(s("Andante, Andante", "Super Trouper", "ABBA", null), s("The Winner Takes It All", "Super Trouper", "ABBA", null), s("Lay All Your Love on Me", "Super Trouper", "ABBA", null)).classical)
+        assertFalse(album(s("Adagio for Strings", "In Search of Sunrise", "Tiësto", null), s("Lethal Industry", "In Search of Sunrise", "Tiësto", null)).classical)
+        assertFalse(album(s("Glück", "Glück", "Helene Fischer", null), s("Atemlos", "Glück", "Helene Fischer", null)).classical)
+        assertTrue(Classical.judge(listOf(s("Allegro con brio", "Symphonie Nr. 5", "Orchester X", null))).reasons.isNotEmpty())
+    }
 }

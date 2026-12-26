@@ -129,7 +129,12 @@ object Classical {
     private val albumComposerRx = Regex("^([^:–-]{3,40}?)\\s*[:–-]\\s+")
     private val titleComposerRx = Regex("^([^:]{3,40}?)\\s*:\\s+")
     private val catalogueWordRx = Regex("(?i)\\b(op|opus|bwv|kv|k|hob|rv|hwv|woo|d)\\.?\\s*\\d")
-    private val keyRx = Regex("(?i)\\b(in\\s)?[a-h](\\s?(sharp|flat|is|es))?[\\s-]?(major|minor|dur|moll)\\b")
+    private val keyRx = Regex("(?i)\\b(in\\s)?[a-h]([\\s-]?(sharp|flat|is|es|b|#))?[\\s-]?(major|minor|dur|moll)\\b")
+    /** Kinds of work whose name alone is a strong hint ("Rhapsody", "Song", "Walzer" are not: pop uses them too). */
+    private val formHintRx = Regex("(?i)\\b(sinfonie|symphonie|symphony|sinfonia|klavierkonzert|violinkonzert|cellokonzert|konzert für|concerto|concierto|sonate|sonata|sonatine|" +
+        "streichquartett|string quartet|klaviertrio|piano trio|quintett|quintet|nocturne|prélude|prelude|präludium|etude|étude|mazurka|polonaise|requiem|messe in|mass in|missa|" +
+        "kantate|cantata|oratorium|oratorio|ouvertüre|ouverture|overture|fuge|fugue|toccata|partita|variationen|variations on|serenade|divertimento|impromptu|scherzo|" +
+        "bagatelle|magnificat|stabat mater|passacaglia|chaconne|ciaccona|bwv|arie|aria|lieder|liederkreis|intermezzo|rondo|menuett|minuet|gavotte|sarabande|allemande|courante|gigue|suite no|suite nr)\\b")
     private val byFullKey: Map<String, KnownComposer> by lazy { composers.flatMap { c -> listOf(key(c.name) to c, key(c.short) to c) }.toMap() }
     private val composerMemo = java.util.concurrent.ConcurrentHashMap<String, Any>()
     private val NONE = Any()
@@ -148,7 +153,7 @@ object Classical {
      */
     private val risky = setOf("bach", "adams", "berg", "wolf", "weber", "glass", "reich", "ives", "byrd", "barber", "jenkins", "richter",
         "wagner", "strauss", "nielsen", "bernstein", "franck", "gluck", "holst", "victoria", "lasso", "weill", "frahm", "rutter", "hensel",
-        "bellini", "part", "berlioz", "schumann", "nyman", "arnalds", "johannsson", "reger", "orff", "wolf")
+        "bellini", "part", "berlioz", "schumann", "nyman", "arnalds", "johannsson", "reger", "orff", "wolf", "bruch", "handel", "field")
 
     /**
      * "J. S. Bach", "Bach, Johann Sebastian", "Tchaikovsky" → the known composer (or null).
@@ -176,7 +181,8 @@ object Classical {
         aliases[last]?.let { a -> return composers.first { it.short == a } }
         val cands = bySurname[last].orEmpty()
         if (cands.isEmpty()) return null
-        if (words.size == 1) return if (strict && last in risky) null else cands.first()
+        // A surname alone ("Bach", "Berg", "Glass") is the composer — the pop names that share it always come with a first name.
+        if (words.size == 1) return cands.first()
         // With a first name: it has to fit ("J. S." / "Johann Sebastian" fit Bach; "Sebastian" alone, "Bryan" or "Andrea" do not).
         val given = key(words.first())
         val fits = cands.firstOrNull { c ->
@@ -312,34 +318,87 @@ object Classical {
     }
 
     /**
+     * Who composed this song, from everything a file may say: composer tag, "Beethoven: …" in the title,
+     * the album title ("Mozart: Requiem", "Chopin Nocturnes"), the album artist or the artist.
+     */
+    fun composerOf(composerTag: String?, title: String, album: String?, albumArtist: String?, artist: String?): String? {
+        composer(composerTag)?.let { return it.name }
+        if (!composerTag.isNullOrBlank()) return composerTag
+        titleComposerRx.find(title)?.groupValues?.get(1)?.let { composer(it) }?.let { return it.name }
+        album?.let { a ->
+            albumComposerRx.find(a)?.groupValues?.get(1)?.let { composer(it) }?.let { return it.name }
+            a.split(nonLetterRx).filter { it.length >= 4 }.firstNotNullOfOrNull { w -> bySurname[key(w)]?.singleOrNull()?.takeIf { key(w) !in risky } }?.let { return it.name }
+        }
+        composer(albumArtist, strict = true)?.let { return it.name }
+        composer(artist, strict = true)?.let { return it.name }
+        return null
+    }
+
+    /** A title that is only a movement ("I. Allegro con brio", "Andante con moto") names no work: null. Otherwise the work. */
+    fun workOf(title: String): String? {
+        val t = parseTitle(title)
+        if (t.movement != null && t.work != title && t.work.isNotBlank() && t.work != t.movement) return t.work
+        val words = title.lowercase().split(nonLetterRx).filter { it.isNotBlank() }
+        val tempo = words.count { key(it) in tempoWords }
+        val bare = romanRx.containsMatchIn(title) || arabicMovRx.containsMatchIn(title) || (tempo >= 1 && tempo * 2 >= words.size)
+        return if (bare) null else title
+    }
+
+    /** The album title without its composer ("Beethoven: Symphonien 5 & 7" → "Symphonien 5 & 7"). */
+    fun albumWork(album: String): String = albumComposerRx.find(album)?.let { m -> if (composer(m.groupValues[1]) != null) album.substring(m.range.last + 1).trim() else null } ?: album
+
+    /** Why an album is (or isn't) classical: the share of songs that look classical and the signs found. */
+    data class Verdict(val classical: Boolean, val share: Double, val reasons: List<String>)
+
+    /**
      * Is this album classical? Decided for the whole album (a symphony doesn't lose a movement to "the rest"):
      * at least half its songs look classical, or its genre tag says so. Pop that only borrows a word ("Symphony",
      * "Rhapsody", "Adagio") or a surname ("Bryan Adams", "Andrea Berg") stays where it is.
      */
-    fun isClassicalAlbum(songs: List<Song>): Boolean {
-        if (songs.isEmpty()) return false
-        if (songs.all { popGenre(it.genres) }) return false
+    fun isClassicalAlbum(songs: List<Song>): Boolean = judge(songs).classical
+
+    fun judge(songs: List<Song>): Verdict {
+        if (songs.isEmpty()) return Verdict(false, 0.0, emptyList())
+        if (songs.all { popGenre(it.genres) }) return Verdict(false, 0.0, listOf("Genre: " + songs.first().genres.joinToString()))
+        val reasons = LinkedHashMap<String, Int>()
+        fun hit(r: String) { reasons[r] = (reasons[r] ?: 0) + 1 }
         val genreHits = songs.count { MusicCharacter.hasClassicalGenre(it.genres.map(::key)) && !popGenre(it.genres) }
-        if (genreHits * 2 >= songs.size) return true
-        // "Beethoven: Symphonien 5 & 7", "Bach – Goldberg-Variationen": the album names its composer.
-        val albumComposer = songs.firstNotNullOfOrNull { it.album }?.let { a -> albumComposerRx.find(a)?.groupValues?.get(1)?.let { composer(it) } }
+        if (genreHits * 2 >= songs.size) return Verdict(true, 1.0, listOf("Genre: " + songs.first { MusicCharacter.hasClassicalGenre(it.genres.map(::key)) }.genres.joinToString()))
+        val album = songs.firstNotNullOfOrNull { it.album }.orEmpty()
+        // "Beethoven: Symphonien 5 & 7", "Bach – Goldberg-Variationen": the album names its composer …
+        val albumComposer = albumComposerRx.find(album)?.groupValues?.get(1)?.let { composer(it) }
+        // … or mentions one ("Mozart Requiem", "The Best of Chopin").
+        val albumMentions = if (albumComposer != null) null else album.split(nonLetterRx).filter { it.length >= 4 }.firstNotNullOfOrNull { w ->
+            bySurname[key(w)]?.firstOrNull()?.takeIf { key(w) !in risky || formHintRx.containsMatchIn(album) }
+        }
+        val albumForm = formHintRx.containsMatchIn(album)
         val looks = songs.count { s ->
             if (popGenre(s.genres)) return@count false
             val t = parseTitle(s.title)
-            val tempo = s.title.lowercase().split(nonLetterRx).map(::key).count { it in tempoWords }
-            val movement = t.movementNo != null && tempo > 0                 // "I. Allegro con brio"
-            val credit = composer(s.composer) != null                          // composer tag of a known composer
-            val byComposer = composer(s.albumArtist, strict = true) != null || composer(s.artist, strict = true) != null
-            val titleComposer = titleComposerRx.find(s.title)?.groupValues?.get(1)?.let { composer(it) } != null
-            val performer = isClassicalPerformer(s.artist) || isClassicalPerformer(s.albumArtist)
-            val catalogue = t.catalogue != null && (s.title.contains(catalogueWordRx))
-            val words = MusicCharacter.isClassical(s.title, s.album, listOfNotNull(s.artist, s.albumArtist).joinToString(" "), s.composer, s.genres.map(::key))
-            // Two independent signs, or one very strong one.
-            val score = (if (movement) 2 else 0) + (if (credit) 2 else 0) + (if (byComposer) 2 else 0) + (if (titleComposer) 2 else 0) +
-                (if (albumComposer != null) 2 else 0) + (if (performer) 2 else 0) + (if (catalogue) 2 else 0) + (if (words) 1 else 0)
+            val lower = s.title.lowercase()
+            val tempoAll = lower.split(nonLetterRx).map(::key).count { it in tempoWords }
+            val movPart = t.movement?.lowercase()?.split(nonLetterRx)?.filter { it.isNotBlank() }.orEmpty()
+            val movTempo = movPart.count { key(it) in tempoWords }
+            var score = 0
+            fun sign(points: Int, why: String) { score += points; hit(why) }
+            // "I. Allegro con brio", "Spring: Allegro", "Allegro con brio" (a title of tempo words alone).
+            if ((t.movementNo != null && tempoAll > 0) || (t.movement != null && movTempo >= 1 && movTempo * 2 >= movPart.size) ||
+                (tempoAll >= 2 && tempoAll * 2 >= lower.split(nonLetterRx).count { it.isNotBlank() })) sign(2, "Satzbezeichnungen")
+            if (composer(s.composer) != null) sign(2, "Komponist: " + composer(s.composer)!!.short)
+            (composer(s.albumArtist, strict = true) ?: composer(s.artist, strict = true))?.let { sign(2, "Komponist als Künstler: " + it.short) }
+            titleComposerRx.find(s.title)?.groupValues?.get(1)?.let { composer(it) }?.let { sign(2, "Komponist im Titel: " + it.short) }
+            albumComposer?.let { sign(2, "Komponist im Albumtitel: " + it.short) }
+            albumMentions?.let { sign(if (it.short.substringAfterLast(' ').let(::key) in risky) 1 else 2, "Albumtitel nennt " + it.short) }
+            if (isClassicalPerformer(s.artist) || isClassicalPerformer(s.albumArtist)) sign(2, "Klassik-Interpret/Orchester")
+            if (t.catalogue != null && s.title.contains(catalogueWordRx)) sign(2, "Werkverzeichnis (op., BWV, KV …)")
+            if (formHintRx.containsMatchIn(s.title)) sign(1, "Gattung im Titel")
+            else if (albumForm) sign(1, "Gattung im Albumtitel")
+            if (keyRx.containsMatchIn(s.title)) sign(1, "Tonart")
+            if (score < 2 && MusicCharacter.isClassical(s.title, s.album, listOfNotNull(s.artist, s.albumArtist).joinToString(" "), s.composer, s.genres.map(::key))) sign(1, "Wörter")
             score >= 2
         }
-        return looks * 2 >= songs.size
+        val share = looks.toDouble() / songs.size
+        return Verdict(share >= 0.5, share, reasons.entries.sortedByDescending { it.value }.map { it.key }.take(4))
     }
 
     private fun popGenre(genres: List<String>) = genres.map(::key).any { g ->

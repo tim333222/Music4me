@@ -37,11 +37,15 @@ object MusicCharacter {
     )
 
     /** Classical family keys (genre tags that already say "classical"). */
-    private val classicalGenres = setOf("classical", "klassik", "baroque", "barock", "romantic", "opera", "oper", "choral", "chamber", "kammermusik",
-        "symphony", "orchestral", "neoclassical", "modernclassical", "contemporaryclassical", "earlymusic", "renaissance", "minimalism", "piano")
+    private val classicalGenres = setOf("classical", "klassik", "klassisch", "classique", "clasica", "classica", "klassiek", "baroque", "barock", "romantic",
+        "opera", "oper", "choral", "chamber", "kammermusik", "symphony", "orchestral", "orchester", "neoclassical", "modernclassical", "contemporaryclassical",
+        "earlymusic", "alte musik", "altemusik", "renaissance", "minimalism", "piano", "lied", "kunstlied", "geistlichemusik", "sacred",
+        // ID3v1 genre numbers as old rips store them ("(32)" = Classical, 103 Opera, 104 Chamber Music, 105 Sonata, 106 Symphony).
+        "32", "103", "104", "105", "106")
 
     fun hasClassicalGenre(genres: Collection<String>) = genres.any { g ->
-        classicalGenres.any { c -> g == c || (c.length >= 5 && g.contains(c) && listOf("pop", "rock", "metal", "core", "punk", "house").none { g.contains(it) }) }
+        classicalGenres.any { c -> g == c || g.removeSuffix("classical") == c || (c.length >= 5 && g.contains(c) && listOf("pop", "rock", "metal", "core", "punk", "house").none { g.contains(it) }) } ||
+            Regex("^\\(?(32|103|104|105|106)\\)?").containsMatchIn(g)
     }
 
     /** Composer names that are also common words or pop names — only trusted as a composer credit, not as an artist. */

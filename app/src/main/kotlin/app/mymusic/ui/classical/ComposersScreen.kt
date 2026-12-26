@@ -113,24 +113,38 @@ data class ClassicalLibrary(
 
         /** Your classical songs, the way a classical collection is browsed: composer → work → recordings → movements. */
         fun build(tracks: List<TrackEntity>, albums: List<AlbumEntity>): ClassicalLibrary {
-            fun composerName(t: TrackEntity): String {
-                val tag = t.composer
-                Classical.composer(tag)?.let { return it.name }
-                if (tag != null) return tag
-                // Rips without composer field often name the composer as (album) artist.
-                Classical.composer(t.albumArtistCredit)?.let { return it.name }
-                Classical.composer(t.artistCredit)?.let { return it.name }
-                return UNKNOWN
-            }
+            val albumById = albums.associateBy { it.id }
+            fun composerName(t: TrackEntity): String =
+                Classical.composerOf(t.composer, t.title, t.albumTitle ?: albumById[t.albumId]?.name, t.albumArtistCredit, t.artistCredit) ?: UNKNOWN
             fun performers(t: TrackEntity, composer: String): String {
                 val k = Classical.composer(composer)?.name ?: composer
                 fun isComposer(s: String?) = s != null && (Classical.composer(s)?.name == k || TextNormalizer.matchKey(s) == TextNormalizer.matchKey(composer))
                 return listOf(t.artistCredit, t.albumArtistCredit).firstOrNull { !it.isNullOrBlank() && !isComposer(it) && it != "Verschiedene Interpreten" }.orEmpty()
             }
-            val byWork = tracks.groupBy { t -> val c = composerName(t); c to Classical.workKey(c, t.title) }
+            // The work of each song. Titles that are only a movement ("I. Allegro", "Andante con moto") belong to the work the
+            // album is about; when the movements start again at I., the next work begins.
+            val workTitle = HashMap<String, String>()
+            tracks.groupBy { it.albumId }.forEach { (albumId, ts) ->
+                val albumName = Classical.albumWork(ts.first().albumTitle ?: albumById[albumId]?.name ?: "Werk")
+                val sorted = ts.sortedWith(compareBy({ it.discNumber ?: 1 }, { it.trackNumber ?: 0 }))
+                var part = 1; var last = 0; var sawBare = false
+                val bareIds = ArrayList<Pair<String, Int>>()
+                for (t in sorted) {
+                    val w = Classical.workOf(t.title)
+                    if (w != null) { workTitle[t.id] = w; continue }
+                    val no = Classical.parseTitle(t.title).movementNo
+                    if (no != null && no <= last && sawBare) part++
+                    if (no != null) last = no
+                    sawBare = true
+                    bareIds += t.id to part
+                }
+                val parts = bareIds.map { it.second }.distinct().size
+                bareIds.forEach { (id, p) -> workTitle[id] = if (parts > 1) "$albumName ($p)" else albumName }
+            }
+            val byWork = tracks.groupBy { t -> val c = composerName(t); c to Classical.workKey(c, workTitle[t.id] ?: t.title) }
             val works = byWork.map { (key, ts) ->
                 val (composer, wk) = key
-                val title = Classical.parseTitle(ts.first().title).let { p -> if (p.movement != null) p.work else ts.first().title }
+                val title = workTitle[ts.first().id] ?: ts.first().title
                 val recordings = ts.groupBy { it.albumId }.map { (albumId, list) ->
                     val sorted = list.sortedWith(compareBy({ it.discNumber ?: 1 }, { it.trackNumber ?: 0 }))
                     Recording(albumId, sorted.first().albumTitle, performers(sorted.first(), composer), sorted.mapNotNull { it.year }.minOrNull(), sorted.first().coverArt, sorted)
@@ -168,6 +182,34 @@ class ClassicalViewModel(app: Application) : AndroidViewModel(app) {
     fun pickWork(): Work? = library.value?.works?.filter { it.recordings.first().tracks.size >= 2 }?.randomOrNull()
 
     fun moveToMusic(albumId: String) = viewModelScope.launch { c.world.sort(albumId, false) }
+
+    /** One album in "Einordnung prüfen": where it is, why, and whether you decided it yourself. */
+    data class ReviewItem(val album: AlbumEntity, val classical: Boolean, val verdict: Classical.Verdict, val yours: Boolean)
+
+    /** Every album that is classical — and those that nearly are — with the reasons. */
+    suspend fun review(): List<ReviewItem> = kotlinx.coroutines.withContext(Dispatchers.Default) {
+        val albums = c.db.library().presentAlbums().associateBy { it.id }
+        val ov = c.world.overrides.value
+        val set = c.world.classicalAlbums.value
+        c.db.library().presentTracks().groupBy { it.albumId }.mapNotNull { (id, ts) ->
+            val a = albums[id ?: return@mapNotNull null] ?: return@mapNotNull null
+            val v = Classical.judge(ts.map { t ->
+                Classical.Song(t.title, t.albumTitle, t.artistCredit, t.albumArtistCredit, t.composer,
+                    t.genresJson?.let { runCatching { org.json.JSONArray(it) }.getOrNull() }?.let { j -> (0 until j.length()).map { j.optString(it) } }.orEmpty())
+            })
+            val inClassical = a.id in set
+            if (!inClassical && v.share < 0.2 && v.reasons.isEmpty()) null else ReviewItem(a, inClassical, v, ov.containsKey(a.id))
+        }.sortedWith(compareBy({ !it.classical }, { -it.verdict.share }, { it.album.name.lowercase() }))
+    }
+
+    suspend fun sort(albumId: String, classical: Boolean?) = c.world.sort(albumId, classical)
+
+    /** A plain-text report (for sharing): album, artist, decision, reasons. */
+    fun reportText(items: List<ReviewItem>): String = buildString {
+        appendLine("MyMusic – Klassik-Einordnung (${items.count { it.classical }} in Klassik, ${items.count { !it.classical }} knapp nicht)")
+        for (i in items) appendLine(listOf(if (i.classical) "KLASSIK" else "rest", i.album.name, i.album.artistCredit ?: "", "%.0f%%".format(i.verdict.share * 100),
+            if (i.yours) "von dir" else "automatisch", i.verdict.reasons.joinToString("; ")).joinToString(" | "))
+    }
 }
 
 // ------------------------------------------------------------------ home of the classical world
@@ -295,6 +337,11 @@ fun ClassicalHomeContent(lib: ClassicalLibrary?, recent: List<Work>, ask: (Strin
             }
         }
         item {
+            InsetGroup {
+                NavRow(AppIcons.Check, "Einordnung prüfen", "Was ist Klassik – und warum? Mit einem Tipp verschieben") { open("classical:review") }
+            }
+        }
+        item {
             Text("Klassik hat hier ihre eigene Welt: Start, Bibliothek, Suche und der DJ zeigen sie nicht. Falsch einsortiert? Album öffnen → „Zu Klassik“ bzw. „Gehört nicht zu Klassik“.",
                 style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(20.dp))
         }
@@ -386,6 +433,7 @@ fun ClassicalDetail(route: String, onBack: () -> Unit, open: (String) -> Unit, o
                 }
             }
             "search" -> searchPage(l, vm, open)
+            "review" -> item { ReviewPage(vm) }
         }
         item { Spacer(Modifier.height(40.dp).navigationBarsPadding()) }
     }
@@ -502,6 +550,45 @@ private fun LazyListScope.searchPage(l: ClassicalLibrary, vm: ClassicalViewModel
             if (albums.isNotEmpty()) { SectionHeader("Alben"); albums.forEach { a -> NavRow(AppIcons.Album, a.name, a.artistCredit) { open("album:${a.id}") } } }
             if (composers.isEmpty() && works.isEmpty() && performers.isEmpty() && albums.isEmpty())
                 Text("Nichts gefunden für „$q“.", Modifier.padding(20.dp), color = MaterialTheme.colorScheme.onSurfaceVariant)
+        }
+    }
+}
+
+/** "Einordnung prüfen": what is in Klassik and why, what nearly is — one tap moves an album (on every device). */
+@Composable
+private fun ReviewPage(vm: ClassicalViewModel) {
+    var tick by androidx.compose.runtime.remember { mutableStateOf(0) }
+    val scope = androidx.compose.runtime.rememberCoroutineScope()
+    val items by androidx.compose.runtime.produceState<List<ClassicalViewModel.ReviewItem>?>(null, tick) { value = vm.review() }
+    val ctx = androidx.compose.ui.platform.LocalContext.current
+    Column {
+        LargeTitle("Einordnung prüfen")
+        Text("So hat die App sortiert – und warum. Falsch? Ein Tipp verschiebt das Album, auf allen Geräten.",
+            style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(horizontal = 20.dp))
+        val list = items
+        if (list == null) { Text("Prüft …", Modifier.padding(20.dp)); return@Column }
+        androidx.compose.material3.TextButton(onClick = {
+            val send = android.content.Intent(android.content.Intent.ACTION_SEND).setType("text/plain").putExtra(android.content.Intent.EXTRA_TEXT, vm.reportText(list))
+            runCatching { ctx.startActivity(android.content.Intent.createChooser(send, "Bericht teilen")) }
+        }, modifier = Modifier.padding(horizontal = 12.dp)) { Text("Bericht teilen") }
+        for ((title, part) in listOf("In Klassik (${list.count { it.classical }})" to list.filter { it.classical },
+                "Knapp nicht in Klassik (${list.count { !it.classical }})" to list.filter { !it.classical })) {
+            if (part.isEmpty()) continue
+            SectionHeader(title)
+            part.take(400).forEach { i ->
+                Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Cover(app.mymusic.ui.components.albumCover(i.album.id, i.album.coverArt), Modifier.size(44.dp), size = 128, shape = RoundedCornerShape(6.dp), title = i.album.name)
+                    Column(Modifier.weight(1f).padding(horizontal = 10.dp)) {
+                        Text(i.album.name, style = MaterialTheme.typography.titleSmall, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        Text(listOfNotNull(i.album.artistCredit, if (i.yours) "von dir" else null).joinToString(" · "), style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        Text(i.verdict.reasons.joinToString(" · ").ifEmpty { "keine Hinweise" }, style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.primary, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                    }
+                    androidx.compose.material3.FilledTonalButton(onClick = { scope.launch { vm.sort(i.album.id, !i.classical); tick++ } },
+                        contentPadding = PaddingValues(horizontal = 10.dp)) { Text(if (i.classical) "Raus" else "Zu Klassik", style = MaterialTheme.typography.labelMedium) }
+                }
+            }
         }
     }
 }
