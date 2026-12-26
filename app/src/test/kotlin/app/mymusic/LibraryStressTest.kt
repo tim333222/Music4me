@@ -13,6 +13,10 @@ import app.mymusic.data.db.composerJson
 import app.mymusic.data.db.withProposals
 import app.mymusic.musicbrainz.CollectionFixer
 import app.mymusic.world.WorldKind
+import app.mymusic.sync.HubLibrary
+import app.mymusic.data.sync.LibrarySync
+import app.mymusic.ui.check.CheckViewModel
+import app.mymusic.ui.classical.ClassicalLibrary
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withTimeout
@@ -35,8 +39,8 @@ import kotlin.random.Random
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [35], application = MyMusicApp::class)
 class LibraryStressTest {
-    private val app get() = RuntimeEnvironment.getApplication() as MyMusicApp
-    private val c get() = app.container
+    private val myApp get() = RuntimeEnvironment.getApplication() as MyMusicApp
+    private val c get() = myApp.container
     private val report = StringBuilder()
     private inline fun <T> timed(label: String, block: () -> T): T {
         val t0 = System.nanoTime()
@@ -107,8 +111,8 @@ class LibraryStressTest {
         val db = c.db
         val tracks = library()
         timed("Songs speichern (${tracks.size})") { tracks.chunked(500).forEach { db.library().upsertTracks(it) } }
-        timed("Alben bauen + zusammenführen") { app.mymusic.sync.HubLibrary(c).rebuildAlbums() }
-        timed("Künstler auflösen") { app.mymusic.data.sync.LibrarySync(db, null).resolveArtists() }
+        timed("Alben bauen + zusammenführen") { HubLibrary(c).rebuildAlbums() }
+        timed("Künstler auflösen") { LibrarySync(db, null).resolveArtists() }
         timed("Klassik einordnen") { c.world.refresh() }
 
         val present = db.library().presentTracks()
@@ -139,7 +143,7 @@ class LibraryStressTest {
         timed("Vorschläge einzeln lesen") { db.checks().withProposals(lite) }
         timed("Alle Prüfergebnisse komplett") { db.checks().allFull() }
         // The screen itself.
-        val vm = app.mymusic.ui.check.CheckViewModel(app)
+        val vm = CheckViewModel(myApp)
         timed("Bildschirm „Sammlung prüfen“") { withTimeout(60_000) { vm.ui.first { it.totalAlbums > 0 } } }
 
         // Sync queue with changes of very different sizes.
@@ -173,7 +177,7 @@ class LibraryStressTest {
 
         timed("DJ-Gehirn Musik") { c.brain.get(WorldKind.MUSIC) }
         timed("DJ-Gehirn Klassik") { c.brain.get(WorldKind.CLASSICAL) }
-        timed("Klassik-Bibliothek") { app.mymusic.ui.classical.ClassicalLibrary.build(classical, db.library().presentAlbums().filter { c.world.isClassical(it.id) }) }
+        timed("Klassik-Bibliothek") { ClassicalLibrary.build(classical, db.library().presentAlbums().filter { c.world.isClassical(it.id) }) }
 
         File("build/screenshots").apply { mkdirs() }.resolve("stress-report.txt").writeText(report.toString())
         println(report)
