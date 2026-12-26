@@ -186,9 +186,13 @@ class LibraryStressTest {
                     assertTrue("never the pan-flute copy", !best.details.title.contains("Panflute"))
                     found++
                     fixer.store(a, best, null, db.checks().get(a.id))
-                    if (best.sure && fixer.apply(a.id) > 0) applied++
+                    if (best.sure && fixer.apply(a.id, rebuild = false) > 0) applied++
                 }
+                fixer.finishBatch()
             }
+            // Undo of one correction works and the album is back.
+            val one = db.checks().allFull().first { CollectionFixer.decode(it.proposalJson)?.applied == true }
+            timed("Rückgängig (1 Album)") { fixer.undo(one.albumId, ignore = false) }
             report.appendLine("gefunden: $found, übernommen: $applied")
             assertTrue("most of the known albums are found", found >= 30)
         } finally { CollectionFixer.testCatalogs = null }

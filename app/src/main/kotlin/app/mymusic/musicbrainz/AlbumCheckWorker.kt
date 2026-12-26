@@ -81,6 +81,8 @@ class AlbumCheckWorker(context: Context, params: WorkerParameters) : CoroutineWo
 
     /** With the progress notification the check may run as long as it needs; without, in 8-minute stages. */
     private var budget = BUDGET
+    /** Corrections applied since albums were last rebuilt. */
+    @Volatile private var unbuilt = 0
     private var lastNotify = 0L
 
     private fun foregroundInfo(done: Int, total: Int, album: String?): androidx.work.ForegroundInfo {
@@ -156,8 +158,9 @@ class AlbumCheckWorker(context: Context, params: WorkerParameters) : CoroutineWo
                 val oldArtist = f.oldAlbumArtist?.takeIf { !ReleaseMatcher.isPlaceholderArtist(it) && !it.startsWith("Verschiedene") && !it.startsWith("Various") }
                 val otherArtist = oldArtist != null && !container.world.isClassical(c.albumId) &&
                     maxOf(ReleaseMatcher.similarity(oldArtist, f.albumArtist), ReleaseMatcher.similarity(ReleaseMatcher.mainArtist(oldArtist), ReleaseMatcher.mainArtist(f.albumArtist))) < 0.5
-                if (imitation || otherArtist) { runCatching { fixer.undo(c.albumId, ignore = false) }; repaired++ }
+                if (imitation || otherArtist) { runCatching { fixer.undo(c.albumId, ignore = false, rebuild = false) }; repaired++ }
             }
+            if (repaired > 0) runCatching { fixer.finishBatch() }
             // Single songs that were "identified" as a pan-flute/karaoke version: back to your files (restored from the hub).
             val badSongs = container.db.trackMeta().matched().filter { m ->
                 listOf(m.title, m.artist, m.album).any { AlbumIdentifier.isImitation(it) }
@@ -210,7 +213,10 @@ class AlbumCheckWorker(context: Context, params: WorkerParameters) : CoroutineWo
             // Four albums at a time: the fast catalogues answer in parallel, MusicBrainz requests queue up (one per second).
             val doneCount = java.util.concurrent.atomic.AtomicInteger(albums.size - todo.size)
             for (batch in todo.chunked(4)) {
-                if (System.currentTimeMillis() - started > budget) { if (applied > 0) status("$applied Alben korrigiert …"); return continueLater(learned) }
+                if (System.currentTimeMillis() - started > budget) {
+                    if (unbuilt > 0) runCatching { fixer.finishBatch() }
+                    if (applied > 0) status("$applied Alben korrigiert …"); return continueLater(learned)
+                }
                 kotlinx.coroutines.coroutineScope {
                     batch.map { a ->
                         async {
@@ -240,7 +246,8 @@ class AlbumCheckWorker(context: Context, params: WorkerParameters) : CoroutineWo
                                     // Classical is applied by itself only when every movement found its place for sure.
                                     val safe = found != null && found.sure && found.fix.changeCount > 0 &&
                                         (!container.world.isClassical(a.id) || (found.result.pairs.size == tracks.size && found.combined >= 0.9))
-                                    if (autoApply && safe && fixer.apply(a.id) > 0) synchronized(this@AlbumCheckWorker) { applied++ }
+                                    // Rebuilding albums after every single correction would cost seconds each time: once per batch below.
+                                    if (autoApply && safe && fixer.apply(a.id, rebuild = false) > 0) synchronized(this@AlbumCheckWorker) { applied++; unbuilt++ }
                                 }
                             }
                             val n = doneCount.incrementAndGet()
@@ -248,7 +255,9 @@ class AlbumCheckWorker(context: Context, params: WorkerParameters) : CoroutineWo
                             notify(n, albums.size, a.name)
                         }
                     }.awaitAll()
+                    if (unbuilt >= 25) { runCatching { fixer.finishBatch() }; unbuilt = 0 }
                 }
+                if (unbuilt > 0) { runCatching { fixer.finishBatch() }; unbuilt = 0 }
                 generateSequence { CollectionFixer.seenArtists.poll() }.toList().distinct()
                     .forEach { (id, name) -> try { learnArtist(id, name) } catch (e: MusicBrainz.Rejected) { } catch (e: MbDown) { } }
             }

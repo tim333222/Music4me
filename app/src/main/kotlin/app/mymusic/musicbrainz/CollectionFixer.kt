@@ -89,14 +89,17 @@ class CollectionFixer(private val container: AppContainer) {
     // ------------------------------------------------------------------ applying
 
     /** Applies a correction to the library (all devices). Returns the number of changed songs. */
-    suspend fun apply(albumId: String): Int = withContext(Dispatchers.IO) {
+    suspend fun apply(albumId: String, rebuild: Boolean = true): Int = withContext(Dispatchers.IO) {
         val check = container.db.checks().get(albumId) ?: return@withContext 0
         val p = decode(check.proposalJson) ?: return@withContext 0
         if (p.applied) return@withContext 0
         val n = applyFix(albumId, check, p)
-        afterChange()
+        if (rebuild) afterChange()
         n
     }
+
+    /** After many corrections with rebuild = false: albums and artists rebuilt once (instead of after every album). */
+    suspend fun finishBatch() = withContext(Dispatchers.IO) { afterChange() }
 
     /** "Alle sicheren übernehmen": every complete, sure correction at once. */
     suspend fun applyAllSure(): Int = withContext(Dispatchers.IO) {
@@ -145,7 +148,7 @@ class CollectionFixer(private val container: AppContainer) {
 
     /** Puts an album back exactly as it was before the correction. */
     /** Back to your files. [ignore]: and don't suggest it again (your choice); false: a wrong automatic correction — check afresh. */
-    suspend fun undo(albumId: String, ignore: Boolean = true) = withContext(Dispatchers.IO) {
+    suspend fun undo(albumId: String, ignore: Boolean = true, rebuild: Boolean = true) = withContext(Dispatchers.IO) {
         val check = container.db.checks().get(albumId) ?: return@withContext
         val p = decode(check.proposalJson) ?: return@withContext
         val undo = p.undo ?: return@withContext
@@ -165,7 +168,7 @@ class CollectionFixer(private val container: AppContainer) {
                 coverUrl = null, score = 0.0, useMbCover = false, checkedAtMs = 0)
         container.db.checks().upsert(back)
         container.hubSync.recordAlbumCheck(back)
-        afterChange()
+        if (rebuild) afterChange()
     }
 
     /** "Ignorieren": the album stays as it is and is not suggested again. */
