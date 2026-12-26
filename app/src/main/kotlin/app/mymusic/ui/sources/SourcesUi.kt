@@ -1,5 +1,6 @@
 package app.mymusic.ui.sources
 
+import app.mymusic.util.safeFlow
 import android.app.Application
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.clickable
@@ -71,8 +72,8 @@ class SourcesViewModel(app: Application) : AndroidViewModel(app) {
     private val container = (app as MyMusicApp).container
     private val registry = container.sources
 
-    val configs: StateFlow<List<SourceConfig>> = registry.configs.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
-    val webDav: StateFlow<ServerSettings.WebDav?> = container.settings.webDav.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), null)
+    val configs: StateFlow<List<SourceConfig>> = registry.configs.safeFlow().stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
+    val webDav: StateFlow<ServerSettings.WebDav?> = container.settings.webDav.safeFlow().stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), null)
     val message = MutableStateFlow<String?>(null)
     val busy = MutableStateFlow(false)
     val external = MutableStateFlow(ExternalSearchUi())

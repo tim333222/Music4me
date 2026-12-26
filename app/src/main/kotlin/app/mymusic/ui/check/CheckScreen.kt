@@ -1,5 +1,6 @@
 package app.mymusic.ui.check
 
+import app.mymusic.util.safeFlow
 import app.mymusic.data.db.allFull
 import app.mymusic.data.db.withProposals
 import androidx.compose.runtime.setValue
@@ -111,7 +112,7 @@ class CheckViewModel(private val application: Application) : AndroidViewModel(ap
                 if (notes.isEmpty()) null else Triple(a, c, notes.joinToString(" · "))
             },
         )
-    }.offMain().stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), CheckUi())
+    }.offMain().safeFlow().stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), CheckUi())
 
     /** Running: phase + done/total. Waiting: queued for Wi-Fi or a later retry. */
     data class Work(val running: Boolean, val waiting: Boolean, val phase: String, val done: Int, val total: Int)
@@ -125,12 +126,12 @@ class CheckViewModel(private val application: Application) : AndroidViewModel(ap
             done = running?.progress?.getInt(AlbumCheckWorker.KEY_DONE, 0) ?: 0,
             total = running?.progress?.getInt(AlbumCheckWorker.KEY_TOTAL, 0) ?: 0,
         )
-    }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), Work(false, false, "", 0, 0))
+    }.safeFlow().stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), Work(false, false, "", 0, 0))
 
-    val status: StateFlow<String> = container.settings.prefs.map { it.mbStatus }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), "")
-    val knownArtists: StateFlow<Int> = container.db.artistInfo().knownCount().stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), 0)
-    val identified: StateFlow<Int> = container.db.trackMeta().matchedCount().stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), 0)
-    val recentIdentified = container.db.trackMeta().recent(30).stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
+    val status: StateFlow<String> = container.settings.prefs.map { it.mbStatus }.safeFlow().stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), "")
+    val knownArtists: StateFlow<Int> = container.db.artistInfo().knownCount().safeFlow().stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), 0)
+    val identified: StateFlow<Int> = container.db.trackMeta().matchedCount().safeFlow().stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), 0)
+    val recentIdentified = container.db.trackMeta().recent(30).safeFlow().stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
 
     fun start() { viewModelScope.launch { AlbumCheckWorker.startNow(application) } }
 
@@ -148,7 +149,7 @@ class CheckViewModel(private val application: Application) : AndroidViewModel(ap
     private val fixer = app.mymusic.musicbrainz.CollectionFixer(container)
     val busy = kotlinx.coroutines.flow.MutableStateFlow<String?>(null)
     val note = kotlinx.coroutines.flow.MutableStateFlow<String?>(null)
-    val autoApply: StateFlow<Boolean> = container.settings.prefs.map { it.mbAutoApply }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), false)
+    val autoApply: StateFlow<Boolean> = container.settings.prefs.map { it.mbAutoApply }.safeFlow().stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), false)
     fun setAutoApply(on: Boolean) = viewModelScope.launch { container.settings.updatePrefs { it.copy(mbAutoApply = on) } }
 
     private fun job(label: String, block: suspend () -> String) = viewModelScope.launch {
@@ -311,7 +312,8 @@ private fun CheckHome(ui: CheckUi, vm: CheckViewModel, onBack: () -> Unit, go: (
                         }
                     }
                     if (work.running) {
-                        Text("Läuft: ${work.phase} ${work.done} / ${work.total} – auch mit gesperrtem Bildschirm", style = MaterialTheme.typography.bodySmall,
+                        Text(if (work.phase == "Bibliothek") "Durchsucht zuerst deine ganze Bibliothek auf dem Handy …"
+                            else "Läuft: ${work.phase} ${work.done} / ${work.total} – auch mit gesperrtem Bildschirm", style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.primary, modifier = Modifier.padding(top = 10.dp))
                     } else {
                         Row(verticalAlignment = Alignment.CenterVertically) {

@@ -70,7 +70,9 @@ class AppContainer(private val context: Context) {
 
     val db: MusicDatabase = MusicDatabase.create(context)
     val settings = ServerSettings(context)
-    val appScope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+    /** Background work of the app; a failing job is logged, never fatal. */
+    val appScope = CoroutineScope(SupervisorJob() + Dispatchers.Default +
+        kotlinx.coroutines.CoroutineExceptionHandler { _, e -> android.util.Log.e("MyMusic", "Hintergrundaufgabe fehlgeschlagen", e) })
     val downloads: app.mymusic.download.Downloads by lazy { app.mymusic.download.Downloads(context, this) }
     val offline: app.mymusic.download.OfflineManager by lazy { app.mymusic.download.OfflineManager(context, this) }
     val brain: app.mymusic.brain.Brain by lazy { app.mymusic.brain.Brain(this) }

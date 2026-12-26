@@ -1,5 +1,6 @@
 package app.mymusic.ui.settings
 
+import app.mymusic.util.safeFlow
 import app.mymusic.data.settings.ServerSettings
 import app.mymusic.sync.NetPolicy
 import app.mymusic.sync.HubUploadWorker
@@ -37,17 +38,17 @@ class SettingsViewModel(private val app: Application) : AndroidViewModel(app) {
     private val container = (app as MyMusicApp).container
     private val settings = container.settings
 
-    val prefs: StateFlow<AppPrefs> = settings.prefs.stateIn(viewModelScope, SharingStarted.Eagerly, AppPrefs())
-    val config: StateFlow<ServerConfig?> = settings.config.stateIn(viewModelScope, SharingStarted.Eagerly, null)
-    val lastSync: StateFlow<SyncSummary?> = settings.lastSync.stateIn(viewModelScope, SharingStarted.Eagerly, null)
-    val wifiOnly: StateFlow<Boolean> = settings.wifiOnlyDownloads.stateIn(viewModelScope, SharingStarted.Eagerly, true)
-    val historyCount: StateFlow<Int> = container.db.user().listeningEventCount().stateIn(viewModelScope, SharingStarted.Eagerly, 0)
+    val prefs: StateFlow<AppPrefs> = settings.prefs.safeFlow().stateIn(viewModelScope, SharingStarted.Eagerly, AppPrefs())
+    val config: StateFlow<ServerConfig?> = settings.config.safeFlow().stateIn(viewModelScope, SharingStarted.Eagerly, null)
+    val lastSync: StateFlow<SyncSummary?> = settings.lastSync.safeFlow().stateIn(viewModelScope, SharingStarted.Eagerly, null)
+    val wifiOnly: StateFlow<Boolean> = settings.wifiOnlyDownloads.safeFlow().stateIn(viewModelScope, SharingStarted.Eagerly, true)
+    val historyCount: StateFlow<Int> = container.db.user().listeningEventCount().safeFlow().stateIn(viewModelScope, SharingStarted.Eagerly, 0)
     val downloads = container.downloads.snapshot
 
     val busy = MutableStateFlow(false)
     val message = MutableStateFlow<String?>(null)
     val cacheBytes = MutableStateFlow(0L)
-    val crashReport = MutableStateFlow(CrashReporter.read(app))
+    val crashReport = MutableStateFlow(CrashReporter.read(app) ?: CrashReporter.readBackground(app)?.let { "Abgefangen (die App lief weiter):\n$it" })
 
     val version: String = runCatching { app.packageManager.getPackageInfo(app.packageName, 0).versionName }.getOrNull() ?: "?"
 
@@ -89,7 +90,7 @@ class SettingsViewModel(private val app: Application) : AndroidViewModel(app) {
         testLyricsServer()
     }
 
-    val aiKeySet: StateFlow<Boolean> = settings.aiKey.map { !it.isNullOrBlank() }.stateIn(viewModelScope, SharingStarted.Eagerly, false)
+    val aiKeySet: StateFlow<Boolean> = settings.aiKey.map { !it.isNullOrBlank() }.safeFlow().stateIn(viewModelScope, SharingStarted.Eagerly, false)
 
     fun setAiKey(key: String) = viewModelScope.launch { settings.saveAiKey(key); message.value = if (key.isBlank()) "API-Schlüssel entfernt" else "API-Schlüssel gespeichert (verschlüsselt)" }
 
@@ -114,7 +115,7 @@ class SettingsViewModel(private val app: Application) : AndroidViewModel(app) {
 
     fun refreshWeeklyNow() { WeeklyPlaylistsWorker.runNow(app); message.value = "Wochen-Playlists werden aktualisiert … (erscheinen nach dem nächsten Abgleich unter Playlists)" }
 
-    val pendingOps: StateFlow<Int> = container.db.outbox().count().stateIn(viewModelScope, SharingStarted.Eagerly, 0)
+    val pendingOps: StateFlow<Int> = container.db.outbox().count().safeFlow().stateIn(viewModelScope, SharingStarted.Eagerly, 0)
     fun sendPendingNow() { OutboxWorker.kick(app); message.value = "Wird gesendet, sobald dein Server erreichbar ist …" }
 
     // ---- on-device model
@@ -143,16 +144,16 @@ class SettingsViewModel(private val app: Application) : AndroidViewModel(app) {
         } catch (e: Throwable) { "KI-Test fehlgeschlagen: ${e.message ?: e.javaClass.simpleName}" }
     }
 
-    val feedbackCount: StateFlow<Int> = container.db.feedback().count().stateIn(viewModelScope, SharingStarted.Eagerly, 0)
+    val feedbackCount: StateFlow<Int> = container.db.feedback().count().safeFlow().stateIn(viewModelScope, SharingStarted.Eagerly, 0)
     fun clearFeedback() = work("Bewertungen werden gelöscht …") { container.db.feedback().clear(); container.brain.tasteChanged(); "Bewertungen gelöscht – der DJ lernt neu" }
 
     // ---- home sync with the MyMusic Hub
-    val hub = settings.hub.stateIn(viewModelScope, SharingStarted.Eagerly, null)
+    val hub = settings.hub.safeFlow().stateIn(viewModelScope, SharingStarted.Eagerly, null)
     val hubStatus = container.hubSync.status
-    val hubPending: StateFlow<Int> = container.hubSync.pending.stateIn(viewModelScope, SharingStarted.Eagerly, 0)
+    val hubPending: StateFlow<Int> = container.hubSync.pending.safeFlow().stateIn(viewModelScope, SharingStarted.Eagerly, 0)
     val hubUpload: StateFlow<Pair<Int, Int>?> = androidx.work.WorkManager.getInstance(app).getWorkInfosForUniqueWorkFlow(HubUploadWorker.NAME)
         .map { l -> l.firstOrNull { it.state == androidx.work.WorkInfo.State.RUNNING }?.let { it.progress.getInt("done", 0) to it.progress.getInt("total", 0) } }
-        .stateIn(viewModelScope, SharingStarted.Eagerly, null)
+        .safeFlow().stateIn(viewModelScope, SharingStarted.Eagerly, null)
 
     fun saveHub(url: String, key: String) = work("Hub wird geprüft …") {
         val clean = url.trim().trimEnd('/').let { if (it.contains("://")) it else "http://$it" }.let { if (Regex(":\\d+$").containsMatchIn(it)) it else "$it:8723" }
@@ -162,7 +163,7 @@ class SettingsViewModel(private val app: Application) : AndroidViewModel(app) {
         container.hubSync.test(h)
     }
 
-    val trackCount: StateFlow<Int> = container.db.library().trackCount().stateIn(viewModelScope, SharingStarted.Eagerly, 0)
+    val trackCount: StateFlow<Int> = container.db.library().trackCount().safeFlow().stateIn(viewModelScope, SharingStarted.Eagerly, 0)
 
     fun hubSyncNow() = work("Synchronisiere mit dem Hub …") {
         try { container.hubSync.syncNow() } catch (e: Exception) { "Sync fehlgeschlagen: ${e.message ?: e.javaClass.simpleName}" }

@@ -103,18 +103,44 @@ class AlbumCheckWorker(context: Context, params: WorkerParameters) : CoroutineWo
         runCatching { setForeground(foregroundInfo(done, total, album)) }
     }
 
-    override suspend fun doWork(): Result {
+    /** Never takes the app down: whatever goes wrong, the check stops quietly and continues later. */
+    override suspend fun doWork(): Result = try {
+        check()
+    } catch (e: kotlinx.coroutines.CancellationException) {
+        throw e
+    } catch (e: Throwable) {
+        android.util.Log.e("AlbumCheck", "Prüfung unterbrochen", e)
+        Result.retry()
+    }
+
+    /**
+     * Step 0, before anything goes online: your whole library on the phone. New songs from the NAS (if it is on),
+     * albums rebuilt with today's rules (parts in different folders joined), artists, classical vs. the rest.
+     * Done at every manual start and otherwise at most every six hours.
+     */
+    private suspend fun scanLibrary(manual: Boolean) {
+        val p = applicationContext.getSharedPreferences("albums", Context.MODE_PRIVATE)
+        if (!manual && System.currentTimeMillis() - p.getLong("scannedAt", 0) < 6 * 60 * 60_000L) return
+        setProgress(workDataOf(KEY_PHASE to "Bibliothek", KEY_DONE to 0, KEY_TOTAL to 0))
+        if (container.hub != null) kotlinx.coroutines.withTimeoutOrNull(90_000) { runCatching { container.hubSync.syncNow() } }
+        runCatching { app.mymusic.sync.HubLibrary(container).rebuildAlbums() }
+        runCatching { app.mymusic.data.sync.LibrarySync(container.db, null).resolveArtists() }
+        runCatching { container.world.refresh() }
+        container.brain.catalogChanged()
+        p.edit().putLong("scannedAt", System.currentTimeMillis()).apply()
+    }
+
+    private suspend fun check(): Result {
         if (inputData.getBoolean(KEY_PERIODIC, false) && chainRunning(applicationContext)) return Result.success()
         // Started by you: as a foreground job with a notification, so Android doesn't stop it after 10 minutes.
-        if (inputData.getBoolean(KEY_MANUAL, false) && runCatching { setForeground(foregroundInfo(0, 0, null)) }.isSuccess) budget = 3 * 60 * 60_000L
+        val manual = inputData.getBoolean(KEY_MANUAL, false)
+        if (manual && runCatching { setForeground(foregroundInfo(0, 0, null)) }.isSuccess) budget = 3 * 60 * 60_000L
         val started = System.currentTimeMillis()
         val api = MusicBrainz(SubsonicClient.defaultHttp)
         val checks = container.db.checks()
         val infos = container.db.artistInfo()
-        // Compilations too: the song-by-song comparison recognises them safely (the artist list below still skips "Various").
-        val albums = container.db.library().presentAlbums()
-        // Albums the old, stricter matcher didn't recognise get one more chance with the generous one.
         container.world.awaitReady()
+        scanLibrary(manual)
         if (container.settings.currentPrefs().mbMatcherVersion < MATCHER_VERSION) {
             checks.clearUnmatched()
             checks.recheckAll() // every album is compared song by song once (cover choices stay)
@@ -150,6 +176,9 @@ class AlbumCheckWorker(context: Context, params: WorkerParameters) : CoroutineWo
             }
             container.settings.updatePrefs { it.copy(mbMatcherVersion = MATCHER_VERSION) }
         }
+        // The albums as they are now (after the library scan and any repairs). Compilations too: the song-by-song
+        // comparison recognises them safely (the artist list below still skips "Various").
+        val albums = container.db.library().presentAlbums()
         val doneAlbums = checks.checkedSince(started - 90 * DAY).toHashSet()
         val knownArtists = infos.knownSince(started - 180 * DAY).toHashSet()
         var learned = false

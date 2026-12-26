@@ -2,6 +2,7 @@
 
 package app.mymusic.ui.library
 
+import app.mymusic.util.safeFlow
 import app.mymusic.musicbrainz.FastSources
 import app.mymusic.sync.NetPolicy
 import app.mymusic.sync.HubSyncWorker
@@ -78,7 +79,7 @@ class LibraryViewModel(private val app: Application) : AndroidViewModel(app) {
         val list = all.filter { it.id !in classical }
         val key = TextNormalizer.matchKey(q)
         if (q.isBlank()) list else list.filter { TextNormalizer.matchKey(it.displayName).contains(key) }
-    }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
+    }.safeFlow().stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
 
     fun topTracks(artistId: String): Flow<List<TrackEntity>> = container.db.derived().topTracksForArtist(artistId, 5)
 
@@ -177,9 +178,9 @@ class LibraryViewModel(private val app: Application) : AndroidViewModel(app) {
     /** Album covers chosen from MusicBrainz (albumId → URL). */
     val coverOverrides: StateFlow<Map<String, String>> = container.db.checks().coverOverrides()
         .map { list -> list.associate { it.albumId to it.coverUrl } }
-        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyMap())
+        .safeFlow().stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyMap())
 
-    val lastSync: StateFlow<SyncSummary?> = container.settings.lastSync.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), null)
+    val lastSync: StateFlow<SyncSummary?> = container.settings.lastSync.safeFlow().stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), null)
 
     val sync: StateFlow<SyncUi> = WorkManager.getInstance(app).getWorkInfosForUniqueWorkFlow(SyncWorker.UNIQUE).map { infos ->
         val w = infos.firstOrNull()
@@ -189,7 +190,7 @@ class LibraryViewModel(private val app: Application) : AndroidViewModel(app) {
             WorkInfo.State.FAILED -> SyncUi(false, null, null, w.outputData.getString(SyncWorker.KEY_ERROR), w.outputData.getString(SyncWorker.KEY_DETAILS))
             else -> SyncUi(false, null, null, null, null)
         }
-    }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), SyncUi(false, null, null, null, null))
+    }.safeFlow().stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), SyncUi(false, null, null, null, null))
 
     init {
         // First start after setup: make sure there is a library.
@@ -249,7 +250,7 @@ class LibraryViewModel(private val app: Application) : AndroidViewModel(app) {
         val list = all.filter { it.id !in classical }
         val key = TextNormalizer.matchKey(q)
         if (q.isBlank()) list else list.filter { TextNormalizer.matchKey(it.name + " " + (it.artistCredit ?: "")).contains(key) }
-    }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
+    }.safeFlow().stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
     fun album(id: String): Flow<AlbumEntity?> = container.db.albums().album(id)
     /** Albums in the classical world (the "Klassik" tab). */
     val classicalAlbums: StateFlow<Set<String>> = container.world.classicalAlbums
@@ -267,28 +268,28 @@ class LibraryViewModel(private val app: Application) : AndroidViewModel(app) {
     val songs: StateFlow<List<TrackEntity>> = songSort.flatMapLatest { s ->
         val l = container.db.library()
         when (s) { SongSort.ADDED -> l.songsByAdded(); SongSort.TITLE -> l.songsByTitle(); SongSort.ARTIST -> l.songsByArtist(); SongSort.ALBUM -> l.songsByAlbum(); SongSort.PLAYS -> l.songsByPlays() }
-    }.combine(container.world.classicalAlbums) { list, classical -> list.filter { it.albumId !in classical } }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
+    }.combine(container.world.classicalAlbums) { list, classical -> list.filter { it.albumId !in classical } }.safeFlow().stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
 
     /** The newest albums, for "Zuletzt hinzugefügt" on the library overview. */
     val recentAlbums: StateFlow<List<AlbumEntity>> = container.db.albums().albumsByAdded()
         .combine(container.world.classicalAlbums) { list, classical -> list.filter { it.id !in classical }.take(8) }
-        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
+        .safeFlow().stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
 
     val liked: StateFlow<List<TrackEntity>> = container.db.library().starredTracks()
         .combine(container.world.classicalAlbums) { list, classical -> list.filter { it.albumId !in classical } }
-        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
+        .safeFlow().stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
 
     val playlists: StateFlow<List<PlaylistEntity>> = container.db.library().playlists()
-        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
+        .safeFlow().stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
     fun playlist(id: String): Flow<PlaylistEntity?> = container.db.library().playlist(id)
     fun playlistTracks(id: String): Flow<List<TrackEntity>> = container.db.library().playlistTracks(id)
 
     // ---- offline
     val rules: StateFlow<List<OfflineRuleEntity>> = container.db.offline().rules()
-        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
+        .safeFlow().stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
     val downloads: StateFlow<DownloadSnapshot> = container.downloads.snapshot
-    val wifiOnly: StateFlow<Boolean> = container.settings.wifiOnlyDownloads.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), true)
-    val trackCount: StateFlow<Int> = container.db.library().trackCount().stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), 0)
+    val wifiOnly: StateFlow<Boolean> = container.settings.wifiOnlyDownloads.safeFlow().stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), true)
+    val trackCount: StateFlow<Int> = container.db.library().trackCount().safeFlow().stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), 0)
 
     fun setOffline(kind: String, refId: String?, label: String, enabled: Boolean) = viewModelScope.launch {
         if (enabled) container.offline.addRule(kind, refId, label) else container.offline.removeRule(OfflineManager.key(kind, refId))

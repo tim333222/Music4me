@@ -52,7 +52,7 @@ class CollectionFixer(private val container: AppContainer) {
      */
     suspend fun identify(album: AlbumEntity, tracks: List<TrackEntity>, onlyRelease: String? = null, query: String? = null): AlbumIdentifier.Outcome =
         withContext(Dispatchers.IO) {
-            AlbumIdentifier.identify(album.name, album.artistCredit, album.year, local(tracks.filter { !it.missing }), catalogs,
+            AlbumIdentifier.identify(album.name, album.artistCredit, album.year, local(tracks.filter { !it.missing }), testCatalogs ?: catalogs,
                 keepArtists = container.world.isClassical(album.id) || isClassical(tracks), query = query, onlyRelease = onlyRelease)
         }
 
@@ -196,6 +196,8 @@ class CollectionFixer(private val container: AppContainer) {
         /** One instance of each catalogue for the whole app: their request limits hold across parallel albums. */
         val musicBrainz by lazy { MusicBrainzCatalog(httpGet, onArtists = { seenArtists.addAll(it) }) }
         val catalogs: List<MusicCatalog> by lazy { listOf(DeezerCatalog(httpGet), ItunesCatalog(httpGet), musicBrainz) }
+        /** Tests only: catalogues answering from fixed data instead of the internet. */
+        @Volatile var testCatalogs: List<MusicCatalog>? = null
 
         /** A pasted link → the release it names ("dz:…", "it:…" or a MusicBrainz ID), or null. */
         fun releaseFromLink(text: String): String? {

@@ -1,5 +1,6 @@
 package app.mymusic.ui.smart
 
+import app.mymusic.util.safeFlow
 import app.mymusic.core.recommend.PlaylistEngine
 import android.app.Application
 import androidx.lifecycle.AndroidViewModel
@@ -67,9 +68,9 @@ class SmartViewModel(app: Application) : AndroidViewModel(app) {
     private val brain get() = container.brain
 
     val recent: StateFlow<List<TrackEntity>> = container.db.user().recentlyPlayed(40)
-        .combine(container.world.classicalAlbums) { list, classical -> list.filter { it.albumId !in classical }.take(20) }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
+        .combine(container.world.classicalAlbums) { list, classical -> list.filter { it.albumId !in classical }.take(20) }.safeFlow().stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
     val newAlbums: StateFlow<List<AlbumEntity>> = container.db.albums().newestAlbums(40)
-        .combine(container.world.classicalAlbums) { list, classical -> list.filter { it.id !in classical }.take(16) }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
+        .combine(container.world.classicalAlbums) { list, classical -> list.filter { it.id !in classical }.take(16) }.safeFlow().stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
 
     val topArtists = MutableStateFlow<List<ArtistEntity>>(emptyList())
     val discoveries = MutableStateFlow<List<ArtistPick>>(emptyList())
@@ -207,7 +208,7 @@ class SmartViewModel(app: Application) : AndroidViewModel(app) {
     var lastPrompt: String? = null
         private set
 
-    val endlessDj: StateFlow<Boolean> = container.settings.prefs.map { it.endlessDj }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), true)
+    val endlessDj: StateFlow<Boolean> = container.settings.prefs.map { it.endlessDj }.safeFlow().stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), true)
     fun setEndlessDj(on: Boolean) = viewModelScope.launch { container.settings.updatePrefs { it.copy(endlessDj = on) } }
 
     private fun generate(then: () -> Unit, understood: List<String> = emptyList(), specOf: (SmartMixes) -> PlaylistSpec) = viewModelScope.launch {

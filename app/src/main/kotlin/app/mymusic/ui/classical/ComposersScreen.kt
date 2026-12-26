@@ -1,5 +1,6 @@
 package app.mymusic.ui.classical
 
+import app.mymusic.util.safeFlow
 import android.app.Application
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -152,12 +153,12 @@ class ClassicalViewModel(app: Application) : AndroidViewModel(app) {
     val library: StateFlow<ClassicalLibrary?> = combine(c.db.albums().albumsByName(), c.world.classicalAlbums) { albums, set ->
         val tracks = c.db.library().presentTracks().filter { it.albumId in set }
         ClassicalLibrary.build(tracks, albums.filter { it.id in set })
-    }.flowOn(Dispatchers.Default).stateIn(viewModelScope, SharingStarted.WhileSubscribed(10_000), null)
+    }.flowOn(Dispatchers.Default).safeFlow().stateIn(viewModelScope, SharingStarted.WhileSubscribed(10_000), null)
 
     /** The works you listened to last (whole works, not movements). */
     val recent: StateFlow<List<Work>> = combine(c.db.user().recentlyPlayed(80), library) { played, lib ->
         if (lib == null) emptyList() else played.mapNotNull { t -> lib.works.firstOrNull { w -> w.recordings.any { r -> r.tracks.any { it.id == t.id } } } }.distinct().take(12)
-    }.flowOn(Dispatchers.Default).stateIn(viewModelScope, SharingStarted.WhileSubscribed(10_000), emptyList())
+    }.flowOn(Dispatchers.Default).safeFlow().stateIn(viewModelScope, SharingStarted.WhileSubscribed(10_000), emptyList())
 
     val query = MutableStateFlow("")
 

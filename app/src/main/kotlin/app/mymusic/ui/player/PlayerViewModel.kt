@@ -1,5 +1,6 @@
 package app.mymusic.ui.player
 
+import app.mymusic.util.safeFlow
 import android.app.Application
 import android.content.ComponentName
 import androidx.lifecycle.AndroidViewModel
@@ -82,7 +83,7 @@ class PlayerViewModel(app: Application) : AndroidViewModel(app) {
     val currentStarred: kotlinx.coroutines.flow.StateFlow<Boolean> = _state
         .map { it.mediaId }.distinctUntilChanged()
         .flatMapLatest { id -> if (id == null) flowOf(false) else container.db.library().starred(id).map { it == true } }
-        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), false)
+        .safeFlow().stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), false)
     val message = MutableStateFlow<String?>(null)
     /** After liking the current song: offer to build a playlist from it (trackId, title). */
     val suggestPlaylist = MutableStateFlow<Pair<String, String>?>(null)

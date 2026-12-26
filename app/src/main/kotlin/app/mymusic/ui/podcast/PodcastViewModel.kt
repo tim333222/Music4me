@@ -1,5 +1,6 @@
 package app.mymusic.ui.podcast
 
+import app.mymusic.util.safeFlow
 import android.app.Application
 import android.net.Uri
 import androidx.lifecycle.AndroidViewModel
@@ -40,12 +41,12 @@ class PodcastViewModel(app: Application) : AndroidViewModel(app) {
     val subscriptions: StateFlow<List<SubscriptionUi>> = combine(dao.podcasts(), dao.unplayedCounts()) { list, counts ->
         val byId = counts.associate { it.podcastId to it.n }
         list.map { SubscriptionUi(it, byId[it.id] ?: 0) }
-    }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
+    }.safeFlow().stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
 
-    val inProgress: StateFlow<List<EpisodeRow>> = dao.inProgress(10).stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
-    val newEpisodes: StateFlow<List<EpisodeRow>> = dao.newEpisodes(15).stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
+    val inProgress: StateFlow<List<EpisodeRow>> = dao.inProgress(10).safeFlow().stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
+    val newEpisodes: StateFlow<List<EpisodeRow>> = dao.newEpisodes(15).safeFlow().stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
     val subscribedFeeds: StateFlow<Set<String>> = dao.podcasts().map { l -> l.map { it.feedUrl }.toSet() }
-        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptySet())
+        .safeFlow().stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptySet())
 
     /** Which episodes are on the device ("ep:<id>" download IDs). */
     val downloads = container.downloads.snapshot

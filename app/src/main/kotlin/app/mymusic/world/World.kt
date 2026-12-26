@@ -59,6 +59,9 @@ class World(private val container: AppContainer, scope: CoroutineScope) {
     fun inWorld(t: TrackEntity, w: WorldKind): Boolean = isClassical(t) == (w == WorldKind.CLASSICAL)
     fun <T> only(list: List<T>, w: WorldKind, albumOf: (T) -> String?): List<T> = list.filter { isClassical(albumOf(it)) == (w == WorldKind.CLASSICAL) }
 
+    /** Sorts every album again now (after the library scan). */
+    suspend fun refresh() = recompute(container.db.world().allOnce())
+
     /** Waits until the albums are sorted once (for the DJ's first catalogue after app start). */
     suspend fun awaitReady() { if (!ready) recompute(container.db.world().allOnce()) }
 
