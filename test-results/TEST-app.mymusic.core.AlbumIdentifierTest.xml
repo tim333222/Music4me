@@ -1,0 +1,23 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<testsuite name="app.mymusic.core.AlbumIdentifierTest" tests="17" skipped="0" failures="0" errors="0" timestamp="2026-12-26T15:26:50.208Z" hostname="runnervmee2he" time="0.393">
+  <properties/>
+  <testcase name="whoAnAlbumIsBy()" classname="app.mymusic.core.AlbumIdentifierTest" time="0.098"/>
+  <testcase name="aCatalogueThatIsDownMeansLaterNotNotFound()" classname="app.mymusic.core.AlbumIdentifierTest" time="0.098"/>
+  <testcase name="appleAnswersAreRead()" classname="app.mymusic.core.AlbumIdentifierTest" time="0.011"/>
+  <testcase name="wrongAlbumNameIsCorrectedThroughTheSongs()" classname="app.mymusic.core.AlbumIdentifierTest" time="0.026"/>
+  <testcase name="theEditionThatFitsWins()" classname="app.mymusic.core.AlbumIdentifierTest" time="0.042"/>
+  <testcase name="differentRecordingsAndEditionsStayApart()" classname="app.mymusic.core.AlbumIdentifierTest" time="0.011"/>
+  <testcase name="panFluteCoversAreNeverYourAlbum()" classname="app.mymusic.core.AlbumIdentifierTest" time="0.011"/>
+  <testcase name="jsonReader()" classname="app.mymusic.core.AlbumIdentifierTest" time="0.002"/>
+  <testcase name="musicBrainzAnswersAreReadAndOutagesStopAsking()" classname="app.mymusic.core.AlbumIdentifierTest" time="0.01"/>
+  <testcase name="oneAlbumInTwoFoldersBecomesOne()" classname="app.mymusic.core.AlbumIdentifierTest" time="0.002"/>
+  <testcase name="albumKeysMatchTheAppRules()" classname="app.mymusic.core.AlbumIdentifierTest" time="0.005"/>
+  <testcase name="messyAlbumNameIsFoundByAlbumSearch()" classname="app.mymusic.core.AlbumIdentifierTest" time="0.011"/>
+  <testcase name="junkNames()" classname="app.mymusic.core.AlbumIdentifierTest" time="0.001"/>
+  <testcase name="otherAlbumIsNeverForced()" classname="app.mymusic.core.AlbumIdentifierTest" time="0.002"/>
+  <testcase name="deezerAnswersAreRead()" classname="app.mymusic.core.AlbumIdentifierTest" time="0.003"/>
+  <testcase name="unknownAlbumIsFoundThroughItsSongs()" classname="app.mymusic.core.AlbumIdentifierTest" time="0.011"/>
+  <testcase name="barcodeLeadsToTheMusicBrainzRelease()" classname="app.mymusic.core.AlbumIdentifierTest" time="0.011"/>
+  <system-out><![CDATA[]]></system-out>
+  <system-err><![CDATA[]]></system-err>
+</testsuite>

@@ -1,0 +1,660 @@
+com.android.tools.build:gradle                             stable=9.5.3          newest=9.7.0-alpha01
+androidx.compose:compose-bom                               stable=2026.12.00     newest=2026.12.00
+androidx.media3:media3-exoplayer                           stable=1.11.2         newest=1.12.0-rc02
+androidx.room:room-runtime                                 stable=2.8.5          newest=2.8.5
+androidx.work:work-runtime-ktx                             stable=2.12.0         newest=2.12.0-rc01
+androidx.datastore:datastore-preferences                   stable=1.3.0          newest=1.4.0-alpha01
+androidx.activity:activity-compose                         stable=1.13.1         newest=1.14.0-alpha03
+androidx.lifecycle:lifecycle-runtime-compose               stable=2.11.1         newest=2.12.0-rc01
+androidx.navigation:navigation-compose                     stable=2.10.2         newest=2.10.2
+androidx.core:core-ktx                                     stable=1.20.0         newest=1.20.0-rc01
+androidx.compose.material3.adaptive:adaptive               stable=1.3.0          newest=1.4.0-alpha03
+androidx.window:window                                     stable=1.5.1          newest=1.6.0-alpha06
+androidx.compose.material3:material3-adaptive-navigation-suite stable=1.5.0          newest=1.6.0-alpha03
+androidx.paging:paging-compose                             stable=3.5.3          newest=3.6.0-alpha01
+com.squareup.okhttp3:okhttp                                stable=5.5.1          newest=5.5.1
+org.jetbrains.kotlinx:kotlinx-serialization-json           stable=1.13.0         newest=1.13.0
+org.jetbrains.kotlinx:kotlinx-coroutines-android           stable=1.11.0         newest=1.12.0-rc01
+com.google.devtools.ksp:symbol-processing-api              stable=2.3.16         newest=2.3.16
+io.coil-kt.coil3:coil-compose                              stable=3.7.0          newest=3.7.0
+io.coil-kt.coil3:coil-network-okhttp                       stable=3.7.0          newest=3.7.0
+org.jetbrains.kotlin:compose-compiler-gradle-plugin        stable=2.5.0          newest=2.5.20-Beta1
+KSP builds for Kotlin 2.4.21 (old scheme) / KSP2 latest:
+2.3.12
+2.3.13
+2.3.14
+2.3.15
+2.3.16
+== LLM runtimes ==
+com.google.mediapipe:tasks-genai                           stable=0.10.35        newest=0.10.35
+com.google.ai.edge.litertlm:litertlm-android               stable=0.21.0         newest=0.21.0
+com.google.ai.edge.litert:litert                           stable=2.5.0          newest=2.5.0
+== LLM models (gated = needs registration; files with size) ==
+litert-community/Qwen2.5-1.5B-Instruct  gated= False  license= apache-2.0
+        6182 MB  Qwen2.5-1.5B-Instruct_multi-prefill-seq_f32_ekv1280.task
+        6188 MB  Qwen2.5-1.5B-Instruct_multi-prefill-seq_f32_ekv1280.tflite
+        6182 MB  Qwen2.5-1.5B-Instruct_multi-prefill-seq_f32_ekv4096.litertlm
+        6182 MB  Qwen2.5-1.5B-Instruct_multi-prefill-seq_f32_ekv4096.task
+        1598 MB  Qwen2.5-1.5B-Instruct_multi-prefill-seq_q8_ekv1280.task
+        1623 MB  Qwen2.5-1.5B-Instruct_multi-prefill-seq_q8_ekv1280.tflite
+        1598 MB  Qwen2.5-1.5B-Instruct_multi-prefill-seq_q8_ekv4096.litertlm
+        1599 MB  Qwen2.5-1.5B-Instruct_multi-prefill-seq_q8_ekv4096.task
+        6183 MB  Qwen2.5-1.5B-Instruct_seq128_f32_ekv1280.tflite
+        1567 MB  Qwen2.5-1.5B-Instruct_seq128_q8_ekv1280.task
+        1571 MB  Qwen2.5-1.5B-Instruct_seq128_q8_ekv1280.tflite
+        1567 MB  Qwen2.5-1.5B-Instruct_seq128_q8_ekv4096.task
+litert-community/Qwen2.5-3B-Instruct  NOT FOUND
+litert-community/Qwen3-1.7B  gated= False  license= apache-2.0
+         977 MB  Qwen3-1.7B_dynamic_wi4b32_afp32.litertlm
+        1755 MB  Qwen3_1.7B.litertlm
+litert-community/Qwen3-4B  gated= False  license= apache-2.0
+        5672 MB  qwen3_4b_channelwise_int8_float32kv.litertlm
+        2273 MB  qwen3_4b_mixed_int4.litertlm
+litert-community/Gemma3-1B-IT  gated= auto  license= gemma
+        4011 MB  Gemma3-1B-IT_multi-prefill-seq_f32_ekv1280.task
+        1767 MB  Gemma3-1B-IT_multi-prefill-seq_f32_ekv4096.task
+         689 MB  Gemma3-1B-IT_multi-prefill-seq_q4_block128_ekv1280.task
+         689 MB  Gemma3-1B-IT_multi-prefill-seq_q4_block128_ekv4096.task
+         722 MB  Gemma3-1B-IT_multi-prefill-seq_q4_block32_ekv1280.task
+         722 MB  Gemma3-1B-IT_multi-prefill-seq_q4_block32_ekv4096.task
+         555 MB  Gemma3-1B-IT_multi-prefill-seq_q4_ekv2048.task
+         584 MB  Gemma3-1B-IT_multi-prefill-seq_q4_ekv4096.litertlm
+        1054 MB  Gemma3-1B-IT_multi-prefill-seq_q8_ekv1280.task
+        1074 MB  Gemma3-1B-IT_multi-prefill-seq_q8_ekv2048.task
+        1054 MB  Gemma3-1B-IT_multi-prefill-seq_q8_ekv4096.task
+        1033 MB  Gemma3-1B-IT_q4_ekv1280_mt6989.litertlm
+        1034 MB  Gemma3-1B-IT_q4_ekv1280_mt6991.litertlm
+        1020 MB  Gemma3-1B-IT_q4_ekv1280_mt6993.litertlm
+         690 MB  Gemma3-1B-IT_q4_ekv1280_sm8550.litertlm
+         690 MB  Gemma3-1B-IT_q4_ekv1280_sm8650.litertlm
+         689 MB  Gemma3-1B-IT_q4_ekv1280_sm8750.litertlm
+         694 MB  Gemma3-1B-IT_q4_ekv1280_sm8850.litertlm
+        2019 MB  Gemma3-1B-IT_q8_ekv1280_Google_Tensor_G5.litertlm
+        2026 MB  Gemma3-1B-IT_q8_ekv1280_Google_Tensor_G6.litertlm
+        4007 MB  Gemma3-1B-IT_seq128_f32_ekv1280.task
+        4007 MB  Gemma3-1B-IT_seq128_f32_ekv4096.task
+         676 MB  Gemma3-1B-IT_seq128_q4_block128_ekv1280.task
+         676 MB  Gemma3-1B-IT_seq128_q4_block128_ekv4096.task
+         709 MB  Gemma3-1B-IT_seq128_q4_block32_ekv1280.task
+         709 MB  Gemma3-1B-IT_seq128_q4_block32_ekv4096.task
+        1025 MB  Gemma3-1B-IT_seq128_q8_ekv1280.task
+        1025 MB  Gemma3-1B-IT_seq128_q8_ekv4096.task
+         700 MB  gemma3-1b-it-int4-web.task
+         584 MB  gemma3-1b-it-int4.litertlm
+         555 MB  gemma3-1b-it-int4.task
+        1011 MB  gemma3-1b-it-int8-web.task
+         776 MB  gemma3-1b-it-q4_0-web.task
+litert-community/gemma-3n-E2B-it-litert-lm  NOT FOUND
+litert-community/Phi-4-mini-instruct  gated= False  license= mit
+        3944 MB  Phi-4-mini-instruct_multi-prefill-seq_q8_ekv1280.task
+        3941 MB  Phi-4-mini-instruct_multi-prefill-seq_q8_ekv1280.tflite
+        3910 MB  Phi-4-mini-instruct_multi-prefill-seq_q8_ekv4096.litertlm
+        3910 MB  Phi-4-mini-instruct_multi-prefill-seq_q8_ekv4096.task
+        3871 MB  Phi-4-mini-instruct_seq128_q8_ekv1280.tflite
+        3944 MB  phi4_q8_ekv1280.task
+        3871 MB  phi4_q8_ekv1280.tflite
+litert-community/DeepSeek-R1-Distill-Qwen-1.5B  gated= False  license= mit
+        7125 MB  DeepSeek-R1-Distill-Qwen-1.5B_multi-prefill-seq_f32_ekv1280.task
+        7122 MB  DeepSeek-R1-Distill-Qwen-1.5B_multi-prefill-seq_f32_ekv1280.tflite
+        1861 MB  DeepSeek-R1-Distill-Qwen-1.5B_multi-prefill-seq_q8_ekv1280.task
+        1858 MB  DeepSeek-R1-Distill-Qwen-1.5B_multi-prefill-seq_q8_ekv1280.tflite
+        1833 MB  DeepSeek-R1-Distill-Qwen-1.5B_multi-prefill-seq_q8_ekv4096.litertlm
+        1834 MB  DeepSeek-R1-Distill-Qwen-1.5B_multi-prefill-seq_q8_ekv4096.task
+        7117 MB  DeepSeek-R1-Distill-Qwen-1.5B_seq128_f32_ekv1280.tflite
+        1807 MB  DeepSeek-R1-Distill-Qwen-1.5B_seq128_q8_ekv1280.tflite
+        1861 MB  deepseek_q8_ekv1280.task
+        1809 MB  deepseek_q8_seq128_ekv1280.tflite
+litert-community/SmolLM-1.7B-Instruct  NOT FOUND
+litert-community/Llama-3.2-1B-Instruct  NOT FOUND
+litert-community/Llama-3.2-3B-Instruct  NOT FOUND
+== LiteRT-LM API ==
+version 0.21.0, 72 classes
+com.google.ai.edge.litertlm.ActivationDataType
+com.google.ai.edge.litertlm.Backend
+com.google.ai.edge.litertlm.BackendType
+com.google.ai.edge.litertlm.BenchmarkInfo
+com.google.ai.edge.litertlm.BenchmarkKt
+com.google.ai.edge.litertlm.Channel
+com.google.ai.edge.litertlm.Content
+com.google.ai.edge.litertlm.Contents
+com.google.ai.edge.litertlm.Conversation
+com.google.ai.edge.litertlm.ConversationConfig
+com.google.ai.edge.litertlm.EmbeddingCallback
+com.google.ai.edge.litertlm.EmbeddingCapability
+com.google.ai.edge.litertlm.EmbeddingEngine
+com.google.ai.edge.litertlm.EmbeddingEngineConfig
+com.google.ai.edge.litertlm.EmbeddingOptions
+com.google.ai.edge.litertlm.EmbeddingResponse
+com.google.ai.edge.litertlm.Engine
+com.google.ai.edge.litertlm.EngineConfig
+com.google.ai.edge.litertlm.ExecutorStats
+com.google.ai.edge.litertlm.ExecutorStatsKt
+com.google.ai.edge.litertlm.ExperimentalApi
+com.google.ai.edge.litertlm.ExperimentalFlags
+com.google.ai.edge.litertlm.HttpRangeStatusException
+com.google.ai.edge.litertlm.InputData
+com.google.ai.edge.litertlm.InternalJsonTool
+com.google.ai.edge.litertlm.JsonConvertersKt
+com.google.ai.edge.litertlm.LiteRtLmJni
+com.google.ai.edge.litertlm.LiteRtLmJniException
+com.google.ai.edge.litertlm.LlmCapability
+com.google.ai.edge.litertlm.LogSeverity
+com.google.ai.edge.litertlm.LoraConfig
+com.google.ai.edge.litertlm.Message
+com.google.ai.edge.litertlm.MessageCallback
+com.google.ai.edge.litertlm.MessageKt
+com.google.ai.edge.litertlm.Modality
+com.google.ai.edge.litertlm.ModelInfo
+com.google.ai.edge.litertlm.ModelSync
+com.google.ai.edge.litertlm.ModelType
+com.google.ai.edge.litertlm.NativeLibraryLoader
+com.google.ai.edge.litertlm.NoRepeatNgramConfig
+com.google.ai.edge.litertlm.NpuBrand
+com.google.ai.edge.litertlm.OpenApiTool
+com.google.ai.edge.litertlm.RangeFetcher
+com.google.ai.edge.litertlm.RangeWriter
+com.google.ai.edge.litertlm.ReflectionTool
+com.google.ai.edge.litertlm.RepetitionPenaltyConfig
+com.google.ai.edge.litertlm.ResponseCallback
+com.google.ai.edge.litertlm.ResponseFormat
+com.google.ai.edge.litertlm.Role
+com.google.ai.edge.litertlm.SamplerConfig
+com.google.ai.edge.litertlm.SamplerParameters
+com.google.ai.edge.litertlm.Session
+com.google.ai.edge.litertlm.SessionConfig
+com.google.ai.edge.litertlm.SpeculativeDecodingConfig
+com.google.ai.edge.litertlm.SpeculativeDecodingMode
+com.google.ai.edge.litertlm.SupportedModalities
+com.google.ai.edge.litertlm.SuppressTokensConfig
+com.google.ai.edge.litertlm.SyncOptions
+com.google.ai.edge.litertlm.SyncPlan
+com.google.ai.edge.litertlm.TextScore
+com.google.ai.edge.litertlm.ThinkingConfig
+com.google.ai.edge.litertlm.Tool
+com.google.ai.edge.litertlm.ToolCall
+com.google.ai.edge.litertlm.ToolChoice
+com.google.ai.edge.litertlm.ToolChoiceKt
+com.google.ai.edge.litertlm.ToolException
+com.google.ai.edge.litertlm.ToolKt
+com.google.ai.edge.litertlm.ToolManager
+com.google.ai.edge.litertlm.ToolParam
+com.google.ai.edge.litertlm.ToolProvider
+com.google.ai.edge.litertlm.ToolSet
+com.google.ai.edge.litertlm.VideoFrame
+Compiled from "Config.kt"
+public abstract class com.google.ai.edge.litertlm.Backend {
+  public final java.lang.String getName();
+  public com.google.ai.edge.litertlm.Backend(java.lang.String, kotlin.jvm.internal.DefaultConstructorMarker);
+}
+Compiled from "Message.kt"
+public abstract class com.google.ai.edge.litertlm.Content {
+  public abstract com.google.gson.JsonObject toJson$third_party_odml_litert_lm_kotlin_java_com_google_ai_edge_litertlm_litertlm_android();
+  public com.google.ai.edge.litertlm.Content(kotlin.jvm.internal.DefaultConstructorMarker);
+}
+Compiled from "Message.kt"
+public final class com.google.ai.edge.litertlm.Contents {
+  public static final com.google.ai.edge.litertlm.Contents$Companion Companion;
+  public final java.util.List<com.google.ai.edge.litertlm.Content> getContents();
+  public final com.google.gson.JsonArray toJson$third_party_odml_litert_lm_kotlin_java_com_google_ai_edge_litertlm_litertlm_android();
+  public java.lang.String toString();
+  public com.google.ai.edge.litertlm.Contents(java.util.List, kotlin.jvm.internal.DefaultConstructorMarker);
+}
+Compiled from "Conversation.kt"
+public final class com.google.ai.edge.litertlm.Conversation implements java.lang.AutoCloseable {
+  public static final com.google.ai.edge.litertlm.Conversation$Companion Companion;
+  public com.google.ai.edge.litertlm.Conversation(long, com.google.ai.edge.litertlm.ToolManager, boolean, boolean);
+  public com.google.ai.edge.litertlm.Conversation(long, com.google.ai.edge.litertlm.ToolManager, boolean, boolean, int, kotlin.jvm.internal.DefaultConstructorMarker);
+  public final com.google.ai.edge.litertlm.ToolManager getToolManager();
+  public final boolean getAutomaticToolCalling();
+  public final boolean getEnableResponseFormat();
+  public final boolean isAlive();
+  public final com.google.ai.edge.litertlm.Message sendMessage(com.google.ai.edge.litertlm.Message, java.util.Map<java.lang.String, ? extends java.lang.Object>, com.google.ai.edge.litertlm.RepetitionPenaltyConfig, com.google.ai.edge.litertlm.NoRepeatNgramConfig, com.google.ai.edge.litertlm.SuppressTokensConfig, java.lang.Integer, com.google.ai.edge.litertlm.ThinkingConfig, com.google.ai.edge.litertlm.ResponseFormat, com.google.ai.edge.litertlm.ToolChoice);
+  public static com.google.ai.edge.litertlm.Message sendMessage$default(com.google.ai.edge.litertlm.Conversation, com.google.ai.edge.litertlm.Message, java.util.Map, com.google.ai.edge.litertlm.RepetitionPenaltyConfig, com.google.ai.edge.litertlm.NoRepeatNgramConfig, com.google.ai.edge.litertlm.SuppressTokensConfig, java.lang.Integer, com.google.ai.edge.litertlm.ThinkingConfig, com.google.ai.edge.litertlm.ResponseFormat, com.google.ai.edge.litertlm.ToolChoice, int, java.lang.Object);
+  public final com.google.ai.edge.litertlm.Message sendMessage(com.google.ai.edge.litertlm.Contents, java.util.Map<java.lang.String, ? extends java.lang.Object>, com.google.ai.edge.litertlm.RepetitionPenaltyConfig, com.google.ai.edge.litertlm.NoRepeatNgramConfig, com.google.ai.edge.litertlm.SuppressTokensConfig, java.lang.Integer, com.google.ai.edge.litertlm.ThinkingConfig, com.google.ai.edge.litertlm.ResponseFormat, com.google.ai.edge.litertlm.ToolChoice);
+  public static com.google.ai.edge.litertlm.Message sendMessage$default(com.google.ai.edge.litertlm.Conversation, com.google.ai.edge.litertlm.Contents, java.util.Map, com.google.ai.edge.litertlm.RepetitionPenaltyConfig, com.google.ai.edge.litertlm.NoRepeatNgramConfig, com.google.ai.edge.litertlm.SuppressTokensConfig, java.lang.Integer, com.google.ai.edge.litertlm.ThinkingConfig, com.google.ai.edge.litertlm.ResponseFormat, com.google.ai.edge.litertlm.ToolChoice, int, java.lang.Object);
+  public final com.google.ai.edge.litertlm.Message sendMessage(java.lang.String, java.util.Map<java.lang.String, ? extends java.lang.Object>, com.google.ai.edge.litertlm.RepetitionPenaltyConfig, com.google.ai.edge.litertlm.NoRepeatNgramConfig, com.google.ai.edge.litertlm.SuppressTokensConfig, java.lang.Integer, com.google.ai.edge.litertlm.ThinkingConfig, com.google.ai.edge.litertlm.ResponseFormat, com.google.ai.edge.litertlm.ToolChoice);
+  public static com.google.ai.edge.litertlm.Message sendMessage$default(com.google.ai.edge.litertlm.Conversation, java.lang.String, java.util.Map, com.google.ai.edge.litertlm.RepetitionPenaltyConfig, com.google.ai.edge.litertlm.NoRepeatNgramConfig, com.google.ai.edge.litertlm.SuppressTokensConfig, java.lang.Integer, com.google.ai.edge.litertlm.ThinkingConfig, com.google.ai.edge.litertlm.ResponseFormat, com.google.ai.edge.litertlm.ToolChoice, int, java.lang.Object);
+  public final void sendMessageStream(com.google.ai.edge.litertlm.Message, com.google.ai.edge.litertlm.MessageCallback, java.util.Map<java.lang.String, ? extends java.lang.Object>, com.google.ai.edge.litertlm.RepetitionPenaltyConfig, com.google.ai.edge.litertlm.NoRepeatNgramConfig, com.google.ai.edge.litertlm.SuppressTokensConfig, java.lang.Integer, com.google.ai.edge.litertlm.ThinkingConfig, com.google.ai.edge.litertlm.ResponseFormat, com.google.ai.edge.litertlm.ToolChoice);
+  public static void sendMessageStream$default(com.google.ai.edge.litertlm.Conversation, com.google.ai.edge.litertlm.Message, com.google.ai.edge.litertlm.MessageCallback, java.util.Map, com.google.ai.edge.litertlm.RepetitionPenaltyConfig, com.google.ai.edge.litertlm.NoRepeatNgramConfig, com.google.ai.edge.litertlm.SuppressTokensConfig, java.lang.Integer, com.google.ai.edge.litertlm.ThinkingConfig, com.google.ai.edge.litertlm.ResponseFormat, com.google.ai.edge.litertlm.ToolChoice, int, java.lang.Object);
+  public final void sendMessageStream(com.google.ai.edge.litertlm.Contents, com.google.ai.edge.litertlm.MessageCallback, java.util.Map<java.lang.String, ? extends java.lang.Object>, com.google.ai.edge.litertlm.RepetitionPenaltyConfig, com.google.ai.edge.litertlm.NoRepeatNgramConfig, com.google.ai.edge.litertlm.SuppressTokensConfig, java.lang.Integer, com.google.ai.edge.litertlm.ThinkingConfig, com.google.ai.edge.litertlm.ResponseFormat, com.google.ai.edge.litertlm.ToolChoice);
+  public static void sendMessageStream$default(com.google.ai.edge.litertlm.Conversation, com.google.ai.edge.litertlm.Contents, com.google.ai.edge.litertlm.MessageCallback, java.util.Map, com.google.ai.edge.litertlm.RepetitionPenaltyConfig, com.google.ai.edge.litertlm.NoRepeatNgramConfig, com.google.ai.edge.litertlm.SuppressTokensConfig, java.lang.Integer, com.google.ai.edge.litertlm.ThinkingConfig, com.google.ai.edge.litertlm.ResponseFormat, com.google.ai.edge.litertlm.ToolChoice, int, java.lang.Object);
+  public final void sendMessageStream(java.lang.String, com.google.ai.edge.litertlm.MessageCallback, java.util.Map<java.lang.String, ? extends java.lang.Object>, com.google.ai.edge.litertlm.RepetitionPenaltyConfig, com.google.ai.edge.litertlm.NoRepeatNgramConfig, com.google.ai.edge.litertlm.SuppressTokensConfig, java.lang.Integer, com.google.ai.edge.litertlm.ThinkingConfig, com.google.ai.edge.litertlm.ResponseFormat, com.google.ai.edge.litertlm.ToolChoice);
+  public static void sendMessageStream$default(com.google.ai.edge.litertlm.Conversation, java.lang.String, com.google.ai.edge.litertlm.MessageCallback, java.util.Map, com.google.ai.edge.litertlm.RepetitionPenaltyConfig, com.google.ai.edge.litertlm.NoRepeatNgramConfig, com.google.ai.edge.litertlm.SuppressTokensConfig, java.lang.Integer, com.google.ai.edge.litertlm.ThinkingConfig, com.google.ai.edge.litertlm.ResponseFormat, com.google.ai.edge.litertlm.ToolChoice, int, java.lang.Object);
+  public final kotlinx.coroutines.flow.Flow<com.google.ai.edge.litertlm.Message> sendMessageStream(com.google.ai.edge.litertlm.Message, java.util.Map<java.lang.String, ? extends java.lang.Object>, com.google.ai.edge.litertlm.RepetitionPenaltyConfig, com.google.ai.edge.litertlm.NoRepeatNgramConfig, com.google.ai.edge.litertlm.SuppressTokensConfig, java.lang.Integer, com.google.ai.edge.litertlm.ThinkingConfig, com.google.ai.edge.litertlm.ResponseFormat, com.google.ai.edge.litertlm.ToolChoice);
+  public static kotlinx.coroutines.flow.Flow sendMessageStream$default(com.google.ai.edge.litertlm.Conversation, com.google.ai.edge.litertlm.Message, java.util.Map, com.google.ai.edge.litertlm.RepetitionPenaltyConfig, com.google.ai.edge.litertlm.NoRepeatNgramConfig, com.google.ai.edge.litertlm.SuppressTokensConfig, java.lang.Integer, com.google.ai.edge.litertlm.ThinkingConfig, com.google.ai.edge.litertlm.ResponseFormat, com.google.ai.edge.litertlm.ToolChoice, int, java.lang.Object);
+  public final kotlinx.coroutines.flow.Flow<com.google.ai.edge.litertlm.Message> sendMessageStream(com.google.ai.edge.litertlm.Contents, java.util.Map<java.lang.String, ? extends java.lang.Object>, com.google.ai.edge.litertlm.RepetitionPenaltyConfig, com.google.ai.edge.litertlm.NoRepeatNgramConfig, com.google.ai.edge.litertlm.SuppressTokensConfig, java.lang.Integer, com.google.ai.edge.litertlm.ThinkingConfig, com.google.ai.edge.litertlm.ResponseFormat, com.google.ai.edge.litertlm.ToolChoice);
+  public static kotlinx.coroutines.flow.Flow sendMessageStream$default(com.google.ai.edge.litertlm.Conversation, com.google.ai.edge.litertlm.Contents, java.util.Map, com.google.ai.edge.litertlm.RepetitionPenaltyConfig, com.google.ai.edge.litertlm.NoRepeatNgramConfig, com.google.ai.edge.litertlm.SuppressTokensConfig, java.lang.Integer, com.google.ai.edge.litertlm.ThinkingConfig, com.google.ai.edge.litertlm.ResponseFormat, com.google.ai.edge.litertlm.ToolChoice, int, java.lang.Object);
+  public final kotlinx.coroutines.flow.Flow<com.google.ai.edge.litertlm.Message> sendMessageStream(java.lang.String, java.util.Map<java.lang.String, ? extends java.lang.Object>, com.google.ai.edge.litertlm.RepetitionPenaltyConfig, com.google.ai.edge.litertlm.NoRepeatNgramConfig, com.google.ai.edge.litertlm.SuppressTokensConfig, java.lang.Integer, com.google.ai.edge.litertlm.ThinkingConfig, com.google.ai.edge.litertlm.ResponseFormat, com.google.ai.edge.litertlm.ToolChoice);
+  public static kotlinx.coroutines.flow.Flow sendMessageStream$default(com.google.ai.edge.litertlm.Conversation, java.lang.String, java.util.Map, com.google.ai.edge.litertlm.RepetitionPenaltyConfig, com.google.ai.edge.litertlm.NoRepeatNgramConfig, com.google.ai.edge.litertlm.SuppressTokensConfig, java.lang.Integer, com.google.ai.edge.litertlm.ThinkingConfig, com.google.ai.edge.litertlm.ResponseFormat, com.google.ai.edge.litertlm.ToolChoice, int, java.lang.Object);
+  public final void sendMessageAsync(com.google.ai.edge.litertlm.Message, com.google.ai.edge.litertlm.MessageCallback, java.util.Map<java.lang.String, ? extends java.lang.Object>, com.google.ai.edge.litertlm.RepetitionPenaltyConfig, com.google.ai.edge.litertlm.NoRepeatNgramConfig, com.google.ai.edge.litertlm.SuppressTokensConfig, java.lang.Integer, com.google.ai.edge.litertlm.ThinkingConfig, com.google.ai.edge.litertlm.ResponseFormat, com.google.ai.edge.litertlm.ToolChoice);
+  public static void sendMessageAsync$default(com.google.ai.edge.litertlm.Conversation, com.google.ai.edge.litertlm.Message, com.google.ai.edge.litertlm.MessageCallback, java.util.Map, com.google.ai.edge.litertlm.RepetitionPenaltyConfig, com.google.ai.edge.litertlm.NoRepeatNgramConfig, com.google.ai.edge.litertlm.SuppressTokensConfig, java.lang.Integer, com.google.ai.edge.litertlm.ThinkingConfig, com.google.ai.edge.litertlm.ResponseFormat, com.google.ai.edge.litertlm.ToolChoice, int, java.lang.Object);
+  public final void sendMessageAsync(com.google.ai.edge.litertlm.Contents, com.google.ai.edge.litertlm.MessageCallback, java.util.Map<java.lang.String, ? extends java.lang.Object>, com.google.ai.edge.litertlm.RepetitionPenaltyConfig, com.google.ai.edge.litertlm.NoRepeatNgramConfig, com.google.ai.edge.litertlm.SuppressTokensConfig, java.lang.Integer, com.google.ai.edge.litertlm.ThinkingConfig, com.google.ai.edge.litertlm.ResponseFormat, com.google.ai.edge.litertlm.ToolChoice);
+  public static void sendMessageAsync$default(com.google.ai.edge.litertlm.Conversation, com.google.ai.edge.litertlm.Contents, com.google.ai.edge.litertlm.MessageCallback, java.util.Map, com.google.ai.edge.litertlm.RepetitionPenaltyConfig, com.google.ai.edge.litertlm.NoRepeatNgramConfig, com.google.ai.edge.litertlm.SuppressTokensConfig, java.lang.Integer, com.google.ai.edge.litertlm.ThinkingConfig, com.google.ai.edge.litertlm.ResponseFormat, com.google.ai.edge.litertlm.ToolChoice, int, java.lang.Object);
+  public final void sendMessageAsync(java.lang.String, com.google.ai.edge.litertlm.MessageCallback, java.util.Map<java.lang.String, ? extends java.lang.Object>, com.google.ai.edge.litertlm.RepetitionPenaltyConfig, com.google.ai.edge.litertlm.NoRepeatNgramConfig, com.google.ai.edge.litertlm.SuppressTokensConfig, java.lang.Integer, com.google.ai.edge.litertlm.ThinkingConfig, com.google.ai.edge.litertlm.ResponseFormat, com.google.ai.edge.litertlm.ToolChoice);
+  public static void sendMessageAsync$default(com.google.ai.edge.litertlm.Conversation, java.lang.String, com.google.ai.edge.litertlm.MessageCallback, java.util.Map, com.google.ai.edge.litertlm.RepetitionPenaltyConfig, com.google.ai.edge.litertlm.NoRepeatNgramConfig, com.google.ai.edge.litertlm.SuppressTokensConfig, java.lang.Integer, com.google.ai.edge.litertlm.ThinkingConfig, com.google.ai.edge.litertlm.ResponseFormat, com.google.ai.edge.litertlm.ToolChoice, int, java.lang.Object);
+  public final kotlinx.coroutines.flow.Flow<com.google.ai.edge.litertlm.Message> sendMessageAsync(com.google.ai.edge.litertlm.Message, java.util.Map<java.lang.String, ? extends java.lang.Object>, com.google.ai.edge.litertlm.RepetitionPenaltyConfig, com.google.ai.edge.litertlm.NoRepeatNgramConfig, com.google.ai.edge.litertlm.SuppressTokensConfig, java.lang.Integer, com.google.ai.edge.litertlm.ThinkingConfig, com.google.ai.edge.litertlm.ResponseFormat, com.google.ai.edge.litertlm.ToolChoice);
+  public static kotlinx.coroutines.flow.Flow sendMessageAsync$default(com.google.ai.edge.litertlm.Conversation, com.google.ai.edge.litertlm.Message, java.util.Map, com.google.ai.edge.litertlm.RepetitionPenaltyConfig, com.google.ai.edge.litertlm.NoRepeatNgramConfig, com.google.ai.edge.litertlm.SuppressTokensConfig, java.lang.Integer, com.google.ai.edge.litertlm.ThinkingConfig, com.google.ai.edge.litertlm.ResponseFormat, com.google.ai.edge.litertlm.ToolChoice, int, java.lang.Object);
+  public final kotlinx.coroutines.flow.Flow<com.google.ai.edge.litertlm.Message> sendMessageAsync(com.google.ai.edge.litertlm.Contents, java.util.Map<java.lang.String, ? extends java.lang.Object>, com.google.ai.edge.litertlm.RepetitionPenaltyConfig, com.google.ai.edge.litertlm.NoRepeatNgramConfig, com.google.ai.edge.litertlm.SuppressTokensConfig, java.lang.Integer, com.google.ai.edge.litertlm.ThinkingConfig, com.google.ai.edge.litertlm.ResponseFormat, com.google.ai.edge.litertlm.ToolChoice);
+  public static kotlinx.coroutines.flow.Flow sendMessageAsync$default(com.google.ai.edge.litertlm.Conversation, com.google.ai.edge.litertlm.Contents, java.util.Map, com.google.ai.edge.litertlm.RepetitionPenaltyConfig, com.google.ai.edge.litertlm.NoRepeatNgramConfig, com.google.ai.edge.litertlm.SuppressTokensConfig, java.lang.Integer, com.google.ai.edge.litertlm.ThinkingConfig, com.google.ai.edge.litertlm.ResponseFormat, com.google.ai.edge.litertlm.ToolChoice, int, java.lang.Object);
+  public final kotlinx.coroutines.flow.Flow<com.google.ai.edge.litertlm.Message> sendMessageAsync(java.lang.String, java.util.Map<java.lang.String, ? extends java.lang.Object>, com.google.ai.edge.litertlm.RepetitionPenaltyConfig, com.google.ai.edge.litertlm.NoRepeatNgramConfig, com.google.ai.edge.litertlm.SuppressTokensConfig, java.lang.Integer, com.google.ai.edge.litertlm.ThinkingConfig, com.google.ai.edge.litertlm.ResponseFormat, com.google.ai.edge.litertlm.ToolChoice);
+  public static kotlinx.coroutines.flow.Flow sendMessageAsync$default(com.google.ai.edge.litertlm.Conversation, java.lang.String, java.util.Map, com.google.ai.edge.litertlm.RepetitionPenaltyConfig, com.google.ai.edge.litertlm.NoRepeatNgramConfig, com.google.ai.edge.litertlm.SuppressTokensConfig, java.lang.Integer, com.google.ai.edge.litertlm.ThinkingConfig, com.google.ai.edge.litertlm.ResponseFormat, com.google.ai.edge.litertlm.ToolChoice, int, java.lang.Object);
+  public final void cancelProcess();
+  public final com.google.ai.edge.litertlm.BenchmarkInfo getBenchmarkInfo();
+  public final int getTokenCount();
+  public final java.lang.String renderMessageIntoString(com.google.ai.edge.litertlm.Message, java.util.Map<java.lang.String, ? extends java.lang.Object>);
+  public static java.lang.String renderMessageIntoString$default(com.google.ai.edge.litertlm.Conversation, com.google.ai.edge.litertlm.Message, java.util.Map, int, java.lang.Object);
+  public final java.lang.String renderPrefaceIntoString();
+  public final com.google.ai.edge.litertlm.Conversation clone();
+  public void close();
+  public final com.google.ai.edge.litertlm.Message sendMessage(com.google.ai.edge.litertlm.Message, java.util.Map<java.lang.String, ? extends java.lang.Object>, com.google.ai.edge.litertlm.RepetitionPenaltyConfig, com.google.ai.edge.litertlm.NoRepeatNgramConfig, com.google.ai.edge.litertlm.SuppressTokensConfig, java.lang.Integer, com.google.ai.edge.litertlm.ThinkingConfig, com.google.ai.edge.litertlm.ResponseFormat);
+  public final com.google.ai.edge.litertlm.Message sendMessage(com.google.ai.edge.litertlm.Message, java.util.Map<java.lang.String, ? extends java.lang.Object>, com.google.ai.edge.litertlm.RepetitionPenaltyConfig, com.google.ai.edge.litertlm.NoRepeatNgramConfig, com.google.ai.edge.litertlm.SuppressTokensConfig, java.lang.Integer, com.google.ai.edge.litertlm.ThinkingConfig);
+  public final com.google.ai.edge.litertlm.Message sendMessage(com.google.ai.edge.litertlm.Message, java.util.Map<java.lang.String, ? extends java.lang.Object>, com.google.ai.edge.litertlm.RepetitionPenaltyConfig, com.google.ai.edge.litertlm.NoRepeatNgramConfig, com.google.ai.edge.litertlm.SuppressTokensConfig, java.lang.Integer);
+  public final com.google.ai.edge.litertlm.Message sendMessage(com.google.ai.edge.litertlm.Message, java.util.Map<java.lang.String, ? extends java.lang.Object>, com.google.ai.edge.litertlm.RepetitionPenaltyConfig, com.google.ai.edge.litertlm.NoRepeatNgramConfig, com.google.ai.edge.litertlm.SuppressTokensConfig);
+  public final com.google.ai.edge.litertlm.Message sendMessage(com.google.ai.edge.litertlm.Message, java.util.Map<java.lang.String, ? extends java.lang.Object>, com.google.ai.edge.litertlm.RepetitionPenaltyConfig, com.google.ai.edge.litertlm.NoRepeatNgramConfig);
+  public final com.google.ai.edge.litertlm.Message sendMessage(com.google.ai.edge.litertlm.Message, java.util.Map<java.lang.String, ? extends java.lang.Object>, com.google.ai.edge.litertlm.RepetitionPenaltyConfig);
+  public final com.google.ai.edge.litertlm.Message sendMessage(com.google.ai.edge.litertlm.Message, java.util.Map<java.lang.String, ? extends java.lang.Object>);
+  public final com.google.ai.edge.litertlm.Message sendMessage(com.google.ai.edge.litertlm.Message);
+  public final com.google.ai.edge.litertlm.Message sendMessage(com.google.ai.edge.litertlm.Contents, java.util.Map<java.lang.String, ? extends java.lang.Object>, com.google.ai.edge.litertlm.RepetitionPenaltyConfig, com.google.ai.edge.litertlm.NoRepeatNgramConfig, com.google.ai.edge.litertlm.SuppressTokensConfig, java.lang.Integer, com.google.ai.edge.litertlm.ThinkingConfig, com.google.ai.edge.litertlm.ResponseFormat);
+  public final com.google.ai.edge.litertlm.Message sendMessage(com.google.ai.edge.litertlm.Contents, java.util.Map<java.lang.String, ? extends java.lang.Object>, com.google.ai.edge.litertlm.RepetitionPenaltyConfig, com.google.ai.edge.litertlm.NoRepeatNgramConfig, com.google.ai.edge.litertlm.SuppressTokensConfig, java.lang.Integer, com.google.ai.edge.litertlm.ThinkingConfig);
+  public final com.google.ai.edge.litertlm.Message sendMessage(com.google.ai.edge.litertlm.Contents, java.util.Map<java.lang.String, ? extends java.lang.Object>, com.google.ai.edge.litertlm.RepetitionPenaltyConfig, com.google.ai.edge.litertlm.NoRepeatNgramConfig, com.google.ai.edge.litertlm.SuppressTokensConfig, java.lang.Integer);
+  public final com.google.ai.edge.litertlm.Message sendMessage(com.google.ai.edge.litertlm.Contents, java.util.Map<java.lang.String, ? extends java.lang.Object>, com.google.ai.edge.litertlm.RepetitionPenaltyConfig, com.google.ai.edge.litertlm.NoRepeatNgramConfig, com.google.ai.edge.litertlm.SuppressTokensConfig);
+  public final com.google.ai.edge.litertlm.Message sendMessage(com.google.ai.edge.litertlm.Contents, java.util.Map<java.lang.String, ? extends java.lang.Object>, com.google.ai.edge.litertlm.RepetitionPenaltyConfig, com.google.ai.edge.litertlm.NoRepeatNgramConfig);
+  public final com.google.ai.edge.litertlm.Message sendMessage(com.google.ai.edge.litertlm.Contents, java.util.Map<java.lang.String, ? extends java.lang.Object>, com.google.ai.edge.litertlm.RepetitionPenaltyConfig);
+  public final com.google.ai.edge.litertlm.Message sendMessage(com.google.ai.edge.litertlm.Contents, java.util.Map<java.lang.String, ? extends java.lang.Object>);
+  public final com.google.ai.edge.litertlm.Message sendMessage(com.google.ai.edge.litertlm.Contents);
+  public final com.google.ai.edge.litertlm.Message sendMessage(java.lang.String, java.util.Map<java.lang.String, ? extends java.lang.Object>, com.google.ai.edge.litertlm.RepetitionPenaltyConfig, com.google.ai.edge.litertlm.NoRepeatNgramConfig, com.google.ai.edge.litertlm.SuppressTokensConfig, java.lang.Integer, com.google.ai.edge.litertlm.ThinkingConfig, com.google.ai.edge.litertlm.ResponseFormat);
+  public final com.google.ai.edge.litertlm.Message sendMessage(java.lang.String, java.util.Map<java.lang.String, ? extends java.lang.Object>, com.google.ai.edge.litertlm.RepetitionPenaltyConfig, com.google.ai.edge.litertlm.NoRepeatNgramConfig, com.google.ai.edge.litertlm.SuppressTokensConfig, java.lang.Integer, com.google.ai.edge.litertlm.ThinkingConfig);
+  public final com.google.ai.edge.litertlm.Message sendMessage(java.lang.String, java.util.Map<java.lang.String, ? extends java.lang.Object>, com.google.ai.edge.litertlm.RepetitionPenaltyConfig, com.google.ai.edge.litertlm.NoRepeatNgramConfig, com.google.ai.edge.litertlm.SuppressTokensConfig, java.lang.Integer);
+  public final com.google.ai.edge.litertlm.Message sendMessage(java.lang.String, java.util.Map<java.lang.String, ? extends java.lang.Object>, com.google.ai.edge.litertlm.RepetitionPenaltyConfig, com.google.ai.edge.litertlm.NoRepeatNgramConfig, com.google.ai.edge.litertlm.SuppressTokensConfig);
+  public final com.google.ai.edge.litertlm.Message sendMessage(java.lang.String, java.util.Map<java.lang.String, ? extends java.lang.Object>, com.google.ai.edge.litertlm.RepetitionPenaltyConfig, com.google.ai.edge.litertlm.NoRepeatNgramConfig);
+  public final com.google.ai.edge.litertlm.Message sendMessage(java.lang.String, java.util.Map<java.lang.String, ? extends java.lang.Object>, com.google.ai.edge.litertlm.RepetitionPenaltyConfig);
+  public final com.google.ai.edge.litertlm.Message sendMessage(java.lang.String, java.util.Map<java.lang.String, ? extends java.lang.Object>);
+  public final com.google.ai.edge.litertlm.Message sendMessage(java.lang.String);
+  public final void sendMessageStream(com.google.ai.edge.litertlm.Message, com.google.ai.edge.litertlm.MessageCallback, java.util.Map<java.lang.String, ? extends java.lang.Object>, com.google.ai.edge.litertlm.RepetitionPenaltyConfig, com.google.ai.edge.litertlm.NoRepeatNgramConfig, com.google.ai.edge.litertlm.SuppressTokensConfig, java.lang.Integer, com.google.ai.edge.litertlm.ThinkingConfig, com.google.ai.edge.litertlm.ResponseFormat);
+  public final void sendMessageStream(com.google.ai.edge.litertlm.Message, com.google.ai.edge.litertlm.MessageCallback, java.util.Map<java.lang.String, ? extends java.lang.Object>, com.google.ai.edge.litertlm.RepetitionPenaltyConfig, com.google.ai.edge.litertlm.NoRepeatNgramConfig, com.google.ai.edge.litertlm.SuppressTokensConfig, java.lang.Integer, com.google.ai.edge.litertlm.ThinkingConfig);
+  public final void sendMessageStream(com.google.ai.edge.litertlm.Message, com.google.ai.edge.litertlm.MessageCallback, java.util.Map<java.lang.String, ? extends java.lang.Object>, com.google.ai.edge.litertlm.RepetitionPenaltyConfig, com.google.ai.edge.litertlm.NoRepeatNgramConfig, com.google.ai.edge.litertlm.SuppressTokensConfig, java.lang.Integer);
+  public final void sendMessageStream(com.google.ai.edge.litertlm.Message, com.google.ai.edge.litertlm.MessageCallback, java.util.Map<java.lang.String, ? extends java.lang.Object>, com.google.ai.edge.litertlm.RepetitionPenaltyConfig, com.google.ai.edge.litertlm.NoRepeatNgramConfig, com.google.ai.edge.litertlm.SuppressTokensConfig);
+  public final void sendMessageStream(com.google.ai.edge.litertlm.Message, com.google.ai.edge.litertlm.MessageCallback, java.util.Map<java.lang.String, ? extends java.lang.Object>, com.google.ai.edge.litertlm.RepetitionPenaltyConfig, com.google.ai.edge.litertlm.NoRepeatNgramConfig);
+  public final void sendMessageStream(com.google.ai.edge.litertlm.Message, com.google.ai.edge.litertlm.MessageCallback, java.util.Map<java.lang.String, ? extends java.lang.Object>, com.google.ai.edge.litertlm.RepetitionPenaltyConfig);
+  public final void sendMessageStream(com.google.ai.edge.litertlm.Message, com.google.ai.edge.litertlm.MessageCallback, java.util.Map<java.lang.String, ? extends java.lang.Object>);
+  public final void sendMessageStream(com.google.ai.edge.litertlm.Message, com.google.ai.edge.litertlm.MessageCallback);
+  public final void sendMessageStream(com.google.ai.edge.litertlm.Contents, com.google.ai.edge.litertlm.MessageCallback, java.util.Map<java.lang.String, ? extends java.lang.Object>, com.google.ai.edge.litertlm.RepetitionPenaltyConfig, com.google.ai.edge.litertlm.NoRepeatNgramConfig, com.google.ai.edge.litertlm.SuppressTokensConfig, java.lang.Integer, com.google.ai.edge.litertlm.ThinkingConfig, com.google.ai.edge.litertlm.ResponseFormat);
+  public final void sendMessageStream(com.google.ai.edge.litertlm.Contents, com.google.ai.edge.litertlm.MessageCallback, java.util.Map<java.lang.String, ? extends java.lang.Object>, com.google.ai.edge.litertlm.RepetitionPenaltyConfig, com.google.ai.edge.litertlm.NoRepeatNgramConfig, com.google.ai.edge.litertlm.SuppressTokensConfig, java.lang.Integer, com.google.ai.edge.litertlm.ThinkingConfig);
+  public final void sendMessageStream(com.google.ai.edge.litertlm.Contents, com.google.ai.edge.litertlm.MessageCallback, java.util.Map<java.lang.String, ? extends java.lang.Object>, com.google.ai.edge.litertlm.RepetitionPenaltyConfig, com.google.ai.edge.litertlm.NoRepeatNgramConfig, com.google.ai.edge.litertlm.SuppressTokensConfig, java.lang.Integer);
+  public final void sendMessageStream(com.google.ai.edge.litertlm.Contents, com.google.ai.edge.litertlm.MessageCallback, java.util.Map<java.lang.String, ? extends java.lang.Object>, com.google.ai.edge.litertlm.RepetitionPenaltyConfig, com.google.ai.edge.litertlm.NoRepeatNgramConfig, com.google.ai.edge.litertlm.SuppressTokensConfig);
+  public final void sendMessageStream(com.google.ai.edge.litertlm.Contents, com.google.ai.edge.litertlm.MessageCallback, java.util.Map<java.lang.String, ? extends java.lang.Object>, com.google.ai.edge.litertlm.RepetitionPenaltyConfig, com.google.ai.edge.litertlm.NoRepeatNgramConfig);
+  public final void sendMessageStream(com.google.ai.edge.litertlm.Contents, com.google.ai.edge.litertlm.MessageCallback, java.util.Map<java.lang.String, ? extends java.lang.Object>, com.google.ai.edge.litertlm.RepetitionPenaltyConfig);
+  public final void sendMessageStream(com.google.ai.edge.litertlm.Contents, com.google.ai.edge.litertlm.MessageCallback, java.util.Map<java.lang.String, ? extends java.lang.Object>);
+  public final void sendMessageStream(com.google.ai.edge.litertlm.Contents, com.google.ai.edge.litertlm.MessageCallback);
+  public final void sendMessageStream(java.lang.String, com.google.ai.edge.litertlm.MessageCallback, java.util.Map<java.lang.String, ? extends java.lang.Object>, com.google.ai.edge.litertlm.RepetitionPenaltyConfig, com.google.ai.edge.litertlm.NoRepeatNgramConfig, com.google.ai.edge.litertlm.SuppressTokensConfig, java.lang.Integer, com.google.ai.edge.litertlm.ThinkingConfig, com.google.ai.edge.litertlm.ResponseFormat);
+  public final void sendMessageStream(java.lang.String, com.google.ai.edge.litertlm.MessageCallback, java.util.Map<java.lang.String, ? extends java.lang.Object>, com.google.ai.edge.litertlm.RepetitionPenaltyConfig, com.google.ai.edge.litertlm.NoRepeatNgramConfig, com.google.ai.edge.litertlm.SuppressTokensConfig, java.lang.Integer, com.google.ai.edge.litertlm.ThinkingConfig);
+  public final void sendMessageStream(java.lang.String, com.google.ai.edge.litertlm.MessageCallback, java.util.Map<java.lang.String, ? extends java.lang.Object>, com.google.ai.edge.litertlm.RepetitionPenaltyConfig, com.google.ai.edge.litertlm.NoRepeatNgramConfig, com.google.ai.edge.litertlm.SuppressTokensConfig, java.lang.Integer);
+  public final void sendMessageStream(java.lang.String, com.google.ai.edge.litertlm.MessageCallback, java.util.Map<java.lang.String, ? extends java.lang.Object>, com.google.ai.edge.litertlm.RepetitionPenaltyConfig, com.google.ai.edge.litertlm.NoRepeatNgramConfig, com.google.ai.edge.litertlm.SuppressTokensConfig);
+  public final void sendMessageStream(java.lang.String, com.google.ai.edge.litertlm.MessageCallback, java.util.Map<java.lang.String, ? extends java.lang.Object>, com.google.ai.edge.litertlm.RepetitionPenaltyConfig, com.google.ai.edge.litertlm.NoRepeatNgramConfig);
+  public final void sendMessageStream(java.lang.String, com.google.ai.edge.litertlm.MessageCallback, java.util.Map<java.lang.String, ? extends java.lang.Object>, com.google.ai.edge.litertlm.RepetitionPenaltyConfig);
+  public final void sendMessageStream(java.lang.String, com.google.ai.edge.litertlm.MessageCallback, java.util.Map<java.lang.String, ? extends java.lang.Object>);
+  public final void sendMessageStream(java.lang.String, com.google.ai.edge.litertlm.MessageCallback);
+  public final kotlinx.coroutines.flow.Flow<com.google.ai.edge.litertlm.Message> sendMessageStream(com.google.ai.edge.litertlm.Message, java.util.Map<java.lang.String, ? extends java.lang.Object>, com.google.ai.edge.litertlm.RepetitionPenaltyConfig, com.google.ai.edge.litertlm.NoRepeatNgramConfig, com.google.ai.edge.litertlm.SuppressTokensConfig, java.lang.Integer, com.google.ai.edge.litertlm.ThinkingConfig, com.google.ai.edge.litertlm.ResponseFormat);
+  public final kotlinx.coroutines.flow.Flow<com.google.ai.edge.litertlm.Message> sendMessageStream(com.google.ai.edge.litertlm.Message, java.util.Map<java.lang.String, ? extends java.lang.Object>, com.google.ai.edge.litertlm.RepetitionPenaltyConfig, com.google.ai.edge.litertlm.NoRepeatNgramConfig, com.google.ai.edge.litertlm.SuppressTokensConfig, java.lang.Integer, com.google.ai.edge.litertlm.ThinkingConfig);
+  public final kotlinx.coroutines.flow.Flow<com.google.ai.edge.litertlm.Message> sendMessageStream(com.google.ai.edge.litertlm.Message, java.util.Map<java.lang.String, ? extends java.lang.Object>, com.google.ai.edge.litertlm.RepetitionPenaltyConfig, com.google.ai.edge.litertlm.NoRepeatNgramConfig, com.google.ai.edge.litertlm.SuppressTokensConfig, java.lang.Integer);
+  public final kotlinx.coroutines.flow.Flow<com.google.ai.edge.litertlm.Message> sendMessageStream(com.google.ai.edge.litertlm.Message, java.util.Map<java.lang.String, ? extends java.lang.Object>, com.google.ai.edge.litertlm.RepetitionPenaltyConfig, com.google.ai.edge.litertlm.NoRepeatNgramConfig, com.google.ai.edge.litertlm.SuppressTokensConfig);
+  public final kotlinx.coroutines.flow.Flow<com.google.ai.edge.litertlm.Message> sendMessageStream(com.google.ai.edge.litertlm.Message, java.util.Map<java.lang.String, ? extends java.lang.Object>, com.google.ai.edge.litertlm.RepetitionPenaltyConfig, com.google.ai.edge.litertlm.NoRepeatNgramConfig);
+  public final kotlinx.coroutines.flow.Flow<com.google.ai.edge.litertlm.Message> sendMessageStream(com.google.ai.edge.litertlm.Message, java.util.Map<java.lang.String, ? extends java.lang.Object>, com.google.ai.edge.litertlm.RepetitionPenaltyConfig);
+  public final kotlinx.coroutines.flow.Flow<com.google.ai.edge.litertlm.Message> sendMessageStream(com.google.ai.edge.litertlm.Message, java.util.Map<java.lang.String, ? extends java.lang.Object>);
+  public final kotlinx.coroutines.flow.Flow<com.google.ai.edge.litertlm.Message> sendMessageStream(com.google.ai.edge.litertlm.Message);
+  public final kotlinx.coroutines.flow.Flow<com.google.ai.edge.litertlm.Message> sendMessageStream(com.google.ai.edge.litertlm.Contents, java.util.Map<java.lang.String, ? extends java.lang.Object>, com.google.ai.edge.litertlm.RepetitionPenaltyConfig, com.google.ai.edge.litertlm.NoRepeatNgramConfig, com.google.ai.edge.litertlm.SuppressTokensConfig, java.lang.Integer, com.google.ai.edge.litertlm.ThinkingConfig, com.google.ai.edge.litertlm.ResponseFormat);
+  public final kotlinx.coroutines.flow.Flow<com.google.ai.edge.litertlm.Message> sendMessageStream(com.google.ai.edge.litertlm.Contents, java.util.Map<java.lang.String, ? extends java.lang.Object>, com.google.ai.edge.litertlm.RepetitionPenaltyConfig, com.google.ai.edge.litertlm.NoRepeatNgramConfig, com.google.ai.edge.litertlm.SuppressTokensConfig, java.lang.Integer, com.google.ai.edge.litertlm.ThinkingConfig);
+  public final kotlinx.coroutines.flow.Flow<com.google.ai.edge.litertlm.Message> sendMessageStream(com.google.ai.edge.litertlm.Contents, java.util.Map<java.lang.String, ? extends java.lang.Object>, com.google.ai.edge.litertlm.RepetitionPenaltyConfig, com.google.ai.edge.litertlm.NoRepeatNgramConfig, com.google.ai.edge.litertlm.SuppressTokensConfig, java.lang.Integer);
+  public final kotlinx.coroutines.flow.Flow<com.google.ai.edge.litertlm.Message> sendMessageStream(com.google.ai.edge.litertlm.Contents, java.util.Map<java.lang.String, ? extends java.lang.Object>, com.google.ai.edge.litertlm.RepetitionPenaltyConfig, com.google.ai.edge.litertlm.NoRepeatNgramConfig, com.google.ai.edge.litertlm.SuppressTokensConfig);
+  public final kotlinx.coroutines.flow.Flow<com.google.ai.edge.litertlm.Message> sendMessageStream(com.google.ai.edge.litertlm.Contents, java.util.Map<java.lang.String, ? extends java.lang.Object>, com.google.ai.edge.litertlm.RepetitionPenaltyConfig, com.google.ai.edge.litertlm.NoRepeatNgramConfig);
+  public final kotlinx.coroutines.flow.Flow<com.google.ai.edge.litertlm.Message> sendMessageStream(com.google.ai.edge.litertlm.Contents, java.util.Map<java.lang.String, ? extends java.lang.Object>, com.google.ai.edge.litertlm.RepetitionPenaltyConfig);
+  public final kotlinx.coroutines.flow.Flow<com.google.ai.edge.litertlm.Message> sendMessageStream(com.google.ai.edge.litertlm.Contents, java.util.Map<java.lang.String, ? extends java.lang.Object>);
+  public final kotlinx.coroutines.flow.Flow<com.google.ai.edge.litertlm.Message> sendMessageStream(com.google.ai.edge.litertlm.Contents);
+  public final kotlinx.coroutines.flow.Flow<com.google.ai.edge.litertlm.Message> sendMessageStream(java.lang.String, java.util.Map<java.lang.String, ? extends java.lang.Object>, com.google.ai.edge.litertlm.RepetitionPenaltyConfig, com.google.ai.edge.litertlm.NoRepeatNgramConfig, com.google.ai.edge.litertlm.SuppressTokensConfig, java.lang.Integer, com.google.ai.edge.litertlm.ThinkingConfig, com.google.ai.edge.litertlm.ResponseFormat);
+  public final kotlinx.coroutines.flow.Flow<com.google.ai.edge.litertlm.Message> sendMessageStream(java.lang.String, java.util.Map<java.lang.String, ? extends java.lang.Object>, com.google.ai.edge.litertlm.RepetitionPenaltyConfig, com.google.ai.edge.litertlm.NoRepeatNgramConfig, com.google.ai.edge.litertlm.SuppressTokensConfig, java.lang.Integer, com.google.ai.edge.litertlm.ThinkingConfig);
+  public final kotlinx.coroutines.flow.Flow<com.google.ai.edge.litertlm.Message> sendMessageStream(java.lang.String, java.util.Map<java.lang.String, ? extends java.lang.Object>, com.google.ai.edge.litertlm.RepetitionPenaltyConfig, com.google.ai.edge.litertlm.NoRepeatNgramConfig, com.google.ai.edge.litertlm.SuppressTokensConfig, java.lang.Integer);
+  public final kotlinx.coroutines.flow.Flow<com.google.ai.edge.litertlm.Message> sendMessageStream(java.lang.String, java.util.Map<java.lang.String, ? extends java.lang.Object>, com.google.ai.edge.litertlm.RepetitionPenaltyConfig, com.google.ai.edge.litertlm.NoRepeatNgramConfig, com.google.ai.edge.litertlm.SuppressTokensConfig);
+  public final kotlinx.coroutines.flow.Flow<com.google.ai.edge.litertlm.Message> sendMessageStream(java.lang.String, java.util.Map<java.lang.String, ? extends java.lang.Object>, com.google.ai.edge.litertlm.RepetitionPenaltyConfig, com.google.ai.edge.litertlm.NoRepeatNgramConfig);
+  public final kotlinx.coroutines.flow.Flow<com.google.ai.edge.litertlm.Message> sendMessageStream(java.lang.String, java.util.Map<java.lang.String, ? extends java.lang.Object>, com.google.ai.edge.litertlm.RepetitionPenaltyConfig);
+  public final kotlinx.coroutines.flow.Flow<com.google.ai.edge.litertlm.Message> sendMessageStream(java.lang.String, java.util.Map<java.lang.String, ? extends java.lang.Object>);
+  public final kotlinx.coroutines.flow.Flow<com.google.ai.edge.litertlm.Message> sendMessageStream(java.lang.String);
+  public final void sendMessageAsync(com.google.ai.edge.litertlm.Message, com.google.ai.edge.litertlm.MessageCallback, java.util.Map<java.lang.String, ? extends java.lang.Object>, com.google.ai.edge.litertlm.RepetitionPenaltyConfig, com.google.ai.edge.litertlm.NoRepeatNgramConfig, com.google.ai.edge.litertlm.SuppressTokensConfig, java.lang.Integer, com.google.ai.edge.litertlm.ThinkingConfig, com.google.ai.edge.litertlm.ResponseFormat);
+  public final void sendMessageAsync(com.google.ai.edge.litertlm.Message, com.google.ai.edge.litertlm.MessageCallback, java.util.Map<java.lang.String, ? extends java.lang.Object>, com.google.ai.edge.litertlm.RepetitionPenaltyConfig, com.google.ai.edge.litertlm.NoRepeatNgramConfig, com.google.ai.edge.litertlm.SuppressTokensConfig, java.lang.Integer, com.google.ai.edge.litertlm.ThinkingConfig);
+  public final void sendMessageAsync(com.google.ai.edge.litertlm.Message, com.google.ai.edge.litertlm.MessageCallback, java.util.Map<java.lang.String, ? extends java.lang.Object>, com.google.ai.edge.litertlm.RepetitionPenaltyConfig, com.google.ai.edge.litertlm.NoRepeatNgramConfig, com.google.ai.edge.litertlm.SuppressTokensConfig, java.lang.Integer);
+  public final void sendMessageAsync(com.google.ai.edge.litertlm.Message, com.google.ai.edge.litertlm.MessageCallback, java.util.Map<java.lang.String, ? extends java.lang.Object>, com.google.ai.edge.litertlm.RepetitionPenaltyConfig, com.google.ai.edge.litertlm.NoRepeatNgramConfig, com.google.ai.edge.litertlm.SuppressTokensConfig);
+  public final void sendMessageAsync(com.google.ai.edge.litertlm.Message, com.google.ai.edge.litertlm.MessageCallback, java.util.Map<java.lang.String, ? extends java.lang.Object>, com.google.ai.edge.litertlm.RepetitionPenaltyConfig, com.google.ai.edge.litertlm.NoRepeatNgramConfig);
+  public final void sendMessageAsync(com.google.ai.edge.litertlm.Message, com.google.ai.edge.litertlm.MessageCallback, java.util.Map<java.lang.String, ? extends java.lang.Object>, com.google.ai.edge.litertlm.RepetitionPenaltyConfig);
+  public final void sendMessageAsync(com.google.ai.edge.litertlm.Message, com.google.ai.edge.litertlm.MessageCallback, java.util.Map<java.lang.String, ? extends java.lang.Object>);
+  public final void sendMessageAsync(com.google.ai.edge.litertlm.Message, com.google.ai.edge.litertlm.MessageCallback);
+  public final void sendMessageAsync(com.google.ai.edge.litertlm.Contents, com.google.ai.edge.litertlm.MessageCallback, java.util.Map<java.lang.String, ? extends java.lang.Object>, com.google.ai.edge.litertlm.RepetitionPenaltyConfig, com.google.ai.edge.litertlm.NoRepeatNgramConfig, com.google.ai.edge.litertlm.SuppressTokensConfig, java.lang.Integer, com.google.ai.edge.litertlm.ThinkingConfig, com.google.ai.edge.litertlm.ResponseFormat);
+  public final void sendMessageAsync(com.google.ai.edge.litertlm.Contents, com.google.ai.edge.litertlm.MessageCallback, java.util.Map<java.lang.String, ? extends java.lang.Object>, com.google.ai.edge.litertlm.RepetitionPenaltyConfig, com.google.ai.edge.litertlm.NoRepeatNgramConfig, com.google.ai.edge.litertlm.SuppressTokensConfig, java.lang.Integer, com.google.ai.edge.litertlm.ThinkingConfig);
+  public final void sendMessageAsync(com.google.ai.edge.litertlm.Contents, com.google.ai.edge.litertlm.MessageCallback, java.util.Map<java.lang.String, ? extends java.lang.Object>, com.google.ai.edge.litertlm.RepetitionPenaltyConfig, com.google.ai.edge.litertlm.NoRepeatNgramConfig, com.google.ai.edge.litertlm.SuppressTokensConfig, java.lang.Integer);
+  public final void sendMessageAsync(com.google.ai.edge.litertlm.Contents, com.google.ai.edge.litertlm.MessageCallback, java.util.Map<java.lang.String, ? extends java.lang.Object>, com.google.ai.edge.litertlm.RepetitionPenaltyConfig, com.google.ai.edge.litertlm.NoRepeatNgramConfig, com.google.ai.edge.litertlm.SuppressTokensConfig);
+  public final void sendMessageAsync(com.google.ai.edge.litertlm.Contents, com.google.ai.edge.litertlm.MessageCallback, java.util.Map<java.lang.String, ? extends java.lang.Object>, com.google.ai.edge.litertlm.RepetitionPenaltyConfig, com.google.ai.edge.litertlm.NoRepeatNgramConfig);
+  public final void sendMessageAsync(com.google.ai.edge.litertlm.Contents, com.google.ai.edge.litertlm.MessageCallback, java.util.Map<java.lang.String, ? extends java.lang.Object>, com.google.ai.edge.litertlm.RepetitionPenaltyConfig);
+  public final void sendMessageAsync(com.google.ai.edge.litertlm.Contents, com.google.ai.edge.litertlm.MessageCallback, java.util.Map<java.lang.String, ? extends java.lang.Object>);
+  public final void sendMessageAsync(com.google.ai.edge.litertlm.Contents, com.google.ai.edge.litertlm.MessageCallback);
+  public final void sendMessageAsync(java.lang.String, com.google.ai.edge.litertlm.MessageCallback, java.util.Map<java.lang.String, ? extends java.lang.Object>, com.google.ai.edge.litertlm.RepetitionPenaltyConfig, com.google.ai.edge.litertlm.NoRepeatNgramConfig, com.google.ai.edge.litertlm.SuppressTokensConfig, java.lang.Integer, com.google.ai.edge.litertlm.ThinkingConfig, com.google.ai.edge.litertlm.ResponseFormat);
+  public final void sendMessageAsync(java.lang.String, com.google.ai.edge.litertlm.MessageCallback, java.util.Map<java.lang.String, ? extends java.lang.Object>, com.google.ai.edge.litertlm.RepetitionPenaltyConfig, com.google.ai.edge.litertlm.NoRepeatNgramConfig, com.google.ai.edge.litertlm.SuppressTokensConfig, java.lang.Integer, com.google.ai.edge.litertlm.ThinkingConfig);
+  public final void sendMessageAsync(java.lang.String, com.google.ai.edge.litertlm.MessageCallback, java.util.Map<java.lang.String, ? extends java.lang.Object>, com.google.ai.edge.litertlm.RepetitionPenaltyConfig, com.google.ai.edge.litertlm.NoRepeatNgramConfig, com.google.ai.edge.litertlm.SuppressTokensConfig, java.lang.Integer);
+  public final void sendMessageAsync(java.lang.String, com.google.ai.edge.litertlm.MessageCallback, java.util.Map<java.lang.String, ? extends java.lang.Object>, com.google.ai.edge.litertlm.RepetitionPenaltyConfig, com.google.ai.edge.litertlm.NoRepeatNgramConfig, com.google.ai.edge.litertlm.SuppressTokensConfig);
+  public final void sendMessageAsync(java.lang.String, com.google.ai.edge.litertlm.MessageCallback, java.util.Map<java.lang.String, ? extends java.lang.Object>, com.google.ai.edge.litertlm.RepetitionPenaltyConfig, com.google.ai.edge.litertlm.NoRepeatNgramConfig);
+  public final void sendMessageAsync(java.lang.String, com.google.ai.edge.litertlm.MessageCallback, java.util.Map<java.lang.String, ? extends java.lang.Object>, com.google.ai.edge.litertlm.RepetitionPenaltyConfig);
+  public final void sendMessageAsync(java.lang.String, com.google.ai.edge.litertlm.MessageCallback, java.util.Map<java.lang.String, ? extends java.lang.Object>);
+  public final void sendMessageAsync(java.lang.String, com.google.ai.edge.litertlm.MessageCallback);
+  public final kotlinx.coroutines.flow.Flow<com.google.ai.edge.litertlm.Message> sendMessageAsync(com.google.ai.edge.litertlm.Message, java.util.Map<java.lang.String, ? extends java.lang.Object>, com.google.ai.edge.litertlm.RepetitionPenaltyConfig, com.google.ai.edge.litertlm.NoRepeatNgramConfig, com.google.ai.edge.litertlm.SuppressTokensConfig, java.lang.Integer, com.google.ai.edge.litertlm.ThinkingConfig, com.google.ai.edge.litertlm.ResponseFormat);
+  public final kotlinx.coroutines.flow.Flow<com.google.ai.edge.litertlm.Message> sendMessageAsync(com.google.ai.edge.litertlm.Message, java.util.Map<java.lang.String, ? extends java.lang.Object>, com.google.ai.edge.litertlm.RepetitionPenaltyConfig, com.google.ai.edge.litertlm.NoRepeatNgramConfig, com.google.ai.edge.litertlm.SuppressTokensConfig, java.lang.Integer, com.google.ai.edge.litertlm.ThinkingConfig);
+  public final kotlinx.coroutines.flow.Flow<com.google.ai.edge.litertlm.Message> sendMessageAsync(com.google.ai.edge.litertlm.Message, java.util.Map<java.lang.String, ? extends java.lang.Object>, com.google.ai.edge.litertlm.RepetitionPenaltyConfig, com.google.ai.edge.litertlm.NoRepeatNgramConfig, com.google.ai.edge.litertlm.SuppressTokensConfig, java.lang.Integer);
+  public final kotlinx.coroutines.flow.Flow<com.google.ai.edge.litertlm.Message> sendMessageAsync(com.google.ai.edge.litertlm.Message, java.util.Map<java.lang.String, ? extends java.lang.Object>, com.google.ai.edge.litertlm.RepetitionPenaltyConfig, com.google.ai.edge.litertlm.NoRepeatNgramConfig, com.google.ai.edge.litertlm.SuppressTokensConfig);
+  public final kotlinx.coroutines.flow.Flow<com.google.ai.edge.litertlm.Message> sendMessageAsync(com.google.ai.edge.litertlm.Message, java.util.Map<java.lang.String, ? extends java.lang.Object>, com.google.ai.edge.litertlm.RepetitionPenaltyConfig, com.google.ai.edge.litertlm.NoRepeatNgramConfig);
+  public final kotlinx.coroutines.flow.Flow<com.google.ai.edge.litertlm.Message> sendMessageAsync(com.google.ai.edge.litertlm.Message, java.util.Map<java.lang.String, ? extends java.lang.Object>, com.google.ai.edge.litertlm.RepetitionPenaltyConfig);
+  public final kotlinx.coroutines.flow.Flow<com.google.ai.edge.litertlm.Message> sendMessageAsync(com.google.ai.edge.litertlm.Message, java.util.Map<java.lang.String, ? extends java.lang.Object>);
+  public final kotlinx.coroutines.flow.Flow<com.google.ai.edge.litertlm.Message> sendMessageAsync(com.google.ai.edge.litertlm.Message);
+  public final kotlinx.coroutines.flow.Flow<com.google.ai.edge.litertlm.Message> sendMessageAsync(com.google.ai.edge.litertlm.Contents, java.util.Map<java.lang.String, ? extends java.lang.Object>, com.google.ai.edge.litertlm.RepetitionPenaltyConfig, com.google.ai.edge.litertlm.NoRepeatNgramConfig, com.google.ai.edge.litertlm.SuppressTokensConfig, java.lang.Integer, com.google.ai.edge.litertlm.ThinkingConfig, com.google.ai.edge.litertlm.ResponseFormat);
+  public final kotlinx.coroutines.flow.Flow<com.google.ai.edge.litertlm.Message> sendMessageAsync(com.google.ai.edge.litertlm.Contents, java.util.Map<java.lang.String, ? extends java.lang.Object>, com.google.ai.edge.litertlm.RepetitionPenaltyConfig, com.google.ai.edge.litertlm.NoRepeatNgramConfig, com.google.ai.edge.litertlm.SuppressTokensConfig, java.lang.Integer, com.google.ai.edge.litertlm.ThinkingConfig);
+  public final kotlinx.coroutines.flow.Flow<com.google.ai.edge.litertlm.Message> sendMessageAsync(com.google.ai.edge.litertlm.Contents, java.util.Map<java.lang.String, ? extends java.lang.Object>, com.google.ai.edge.litertlm.RepetitionPenaltyConfig, com.google.ai.edge.litertlm.NoRepeatNgramConfig, com.google.ai.edge.litertlm.SuppressTokensConfig, java.lang.Integer);
+  public final kotlinx.coroutines.flow.Flow<com.google.ai.edge.litertlm.Message> sendMessageAsync(com.google.ai.edge.litertlm.Contents, java.util.Map<java.lang.String, ? extends java.lang.Object>, com.google.ai.edge.litertlm.RepetitionPenaltyConfig, com.google.ai.edge.litertlm.NoRepeatNgramConfig, com.google.ai.edge.litertlm.SuppressTokensConfig);
+  public final kotlinx.coroutines.flow.Flow<com.google.ai.edge.litertlm.Message> sendMessageAsync(com.google.ai.edge.litertlm.Contents, java.util.Map<java.lang.String, ? extends java.lang.Object>, com.google.ai.edge.litertlm.RepetitionPenaltyConfig, com.google.ai.edge.litertlm.NoRepeatNgramConfig);
+  public final kotlinx.coroutines.flow.Flow<com.google.ai.edge.litertlm.Message> sendMessageAsync(com.google.ai.edge.litertlm.Contents, java.util.Map<java.lang.String, ? extends java.lang.Object>, com.google.ai.edge.litertlm.RepetitionPenaltyConfig);
+  public final kotlinx.coroutines.flow.Flow<com.google.ai.edge.litertlm.Message> sendMessageAsync(com.google.ai.edge.litertlm.Contents, java.util.Map<java.lang.String, ? extends java.lang.Object>);
+  public final kotlinx.coroutines.flow.Flow<com.google.ai.edge.litertlm.Message> sendMessageAsync(com.google.ai.edge.litertlm.Contents);
+  public final kotlinx.coroutines.flow.Flow<com.google.ai.edge.litertlm.Message> sendMessageAsync(java.lang.String, java.util.Map<java.lang.String, ? extends java.lang.Object>, com.google.ai.edge.litertlm.RepetitionPenaltyConfig, com.google.ai.edge.litertlm.NoRepeatNgramConfig, com.google.ai.edge.litertlm.SuppressTokensConfig, java.lang.Integer, com.google.ai.edge.litertlm.ThinkingConfig, com.google.ai.edge.litertlm.ResponseFormat);
+  public final kotlinx.coroutines.flow.Flow<com.google.ai.edge.litertlm.Message> sendMessageAsync(java.lang.String, java.util.Map<java.lang.String, ? extends java.lang.Object>, com.google.ai.edge.litertlm.RepetitionPenaltyConfig, com.google.ai.edge.litertlm.NoRepeatNgramConfig, com.google.ai.edge.litertlm.SuppressTokensConfig, java.lang.Integer, com.google.ai.edge.litertlm.ThinkingConfig);
+  public final kotlinx.coroutines.flow.Flow<com.google.ai.edge.litertlm.Message> sendMessageAsync(java.lang.String, java.util.Map<java.lang.String, ? extends java.lang.Object>, com.google.ai.edge.litertlm.RepetitionPenaltyConfig, com.google.ai.edge.litertlm.NoRepeatNgramConfig, com.google.ai.edge.litertlm.SuppressTokensConfig, java.lang.Integer);
+  public final kotlinx.coroutines.flow.Flow<com.google.ai.edge.litertlm.Message> sendMessageAsync(java.lang.String, java.util.Map<java.lang.String, ? extends java.lang.Object>, com.google.ai.edge.litertlm.RepetitionPenaltyConfig, com.google.ai.edge.litertlm.NoRepeatNgramConfig, com.google.ai.edge.litertlm.SuppressTokensConfig);
+  public final kotlinx.coroutines.flow.Flow<com.google.ai.edge.litertlm.Message> sendMessageAsync(java.lang.String, java.util.Map<java.lang.String, ? extends java.lang.Object>, com.google.ai.edge.litertlm.RepetitionPenaltyConfig, com.google.ai.edge.litertlm.NoRepeatNgramConfig);
+  public final kotlinx.coroutines.flow.Flow<com.google.ai.edge.litertlm.Message> sendMessageAsync(java.lang.String, java.util.Map<java.lang.String, ? extends java.lang.Object>, com.google.ai.edge.litertlm.RepetitionPenaltyConfig);
+  public final kotlinx.coroutines.flow.Flow<com.google.ai.edge.litertlm.Message> sendMessageAsync(java.lang.String, java.util.Map<java.lang.String, ? extends java.lang.Object>);
+  public final kotlinx.coroutines.flow.Flow<com.google.ai.edge.litertlm.Message> sendMessageAsync(java.lang.String);
+  public static final com.google.gson.JsonObject access$handleToolCalls(com.google.ai.edge.litertlm.Conversation, com.google.gson.JsonArray);
+  public static final com.google.ai.edge.litertlm.ResponseFormat access$resolveResponseFormat(com.google.ai.edge.litertlm.Conversation, com.google.gson.JsonObject, com.google.ai.edge.litertlm.ResponseFormat);
+  public static final long access$getHandle$p(com.google.ai.edge.litertlm.Conversation);
+}
+Compiled from "Config.kt"
+public final class com.google.ai.edge.litertlm.ConversationConfig {
+  public com.google.ai.edge.litertlm.ConversationConfig(com.google.ai.edge.litertlm.Contents, java.util.List<com.google.ai.edge.litertlm.Message>, java.util.List<? extends com.google.ai.edge.litertlm.ToolProvider>, com.google.ai.edge.litertlm.SamplerConfig, boolean, java.util.List<com.google.ai.edge.litertlm.Channel>, java.util.Map<java.lang.String, ? extends java.lang.Object>, com.google.ai.edge.litertlm.LoraConfig, boolean, java.lang.Integer, com.google.ai.edge.litertlm.ThinkingConfig, boolean, java.lang.Boolean, java.lang.String, com.google.ai.edge.litertlm.SpeculativeDecodingConfig);
+  public com.google.ai.edge.litertlm.ConversationConfig(com.google.ai.edge.litertlm.Contents, java.util.List, java.util.List, com.google.ai.edge.litertlm.SamplerConfig, boolean, java.util.List, java.util.Map, com.google.ai.edge.litertlm.LoraConfig, boolean, java.lang.Integer, com.google.ai.edge.litertlm.ThinkingConfig, boolean, java.lang.Boolean, java.lang.String, com.google.ai.edge.litertlm.SpeculativeDecodingConfig, int, kotlin.jvm.internal.DefaultConstructorMarker);
+  public final com.google.ai.edge.litertlm.Contents getSystemInstruction();
+  public final java.util.List<com.google.ai.edge.litertlm.Message> getInitialMessages();
+  public final java.util.List<com.google.ai.edge.litertlm.ToolProvider> getTools();
+  public final com.google.ai.edge.litertlm.SamplerConfig getSamplerConfig();
+  public final boolean getAutomaticToolCalling();
+  public final java.util.List<com.google.ai.edge.litertlm.Channel> getChannels();
+  public final java.util.Map<java.lang.String, java.lang.Object> getExtraContext();
+  public final com.google.ai.edge.litertlm.LoraConfig getLoraConfig();
+  public final boolean getPrefillPrefaceOnInit();
+  public final java.lang.Integer getMaxOutputToken();
+  public final com.google.ai.edge.litertlm.ThinkingConfig getThinkingConfig();
+  public final boolean getEnableResponseFormat();
+  public final java.lang.Boolean getEnableSpeculativeDecoding();
+  public static void getEnableSpeculativeDecoding$annotations();
+  public final java.lang.String getChatTemplate();
+  public final com.google.ai.edge.litertlm.SpeculativeDecodingConfig getSpeculativeDecodingConfig();
+  public final com.google.ai.edge.litertlm.Contents component1();
+  public final java.util.List<com.google.ai.edge.litertlm.Message> component2();
+  public final java.util.List<com.google.ai.edge.litertlm.ToolProvider> component3();
+  public final com.google.ai.edge.litertlm.SamplerConfig component4();
+  public final boolean component5();
+  public final java.util.List<com.google.ai.edge.litertlm.Channel> component6();
+  public final java.util.Map<java.lang.String, java.lang.Object> component7();
+  public final com.google.ai.edge.litertlm.LoraConfig component8();
+  public final boolean component9();
+  public final java.lang.Integer component10();
+  public final com.google.ai.edge.litertlm.ThinkingConfig component11();
+  public final boolean component12();
+  public final java.lang.Boolean component13();
+  public final java.lang.String component14();
+  public final com.google.ai.edge.litertlm.SpeculativeDecodingConfig component15();
+  public final com.google.ai.edge.litertlm.ConversationConfig copy(com.google.ai.edge.litertlm.Contents, java.util.List<com.google.ai.edge.litertlm.Message>, java.util.List<? extends com.google.ai.edge.litertlm.ToolProvider>, com.google.ai.edge.litertlm.SamplerConfig, boolean, java.util.List<com.google.ai.edge.litertlm.Channel>, java.util.Map<java.lang.String, ? extends java.lang.Object>, com.google.ai.edge.litertlm.LoraConfig, boolean, java.lang.Integer, com.google.ai.edge.litertlm.ThinkingConfig, boolean, java.lang.Boolean, java.lang.String, com.google.ai.edge.litertlm.SpeculativeDecodingConfig);
+  public static com.google.ai.edge.litertlm.ConversationConfig copy$default(com.google.ai.edge.litertlm.ConversationConfig, com.google.ai.edge.litertlm.Contents, java.util.List, java.util.List, com.google.ai.edge.litertlm.SamplerConfig, boolean, java.util.List, java.util.Map, com.google.ai.edge.litertlm.LoraConfig, boolean, java.lang.Integer, com.google.ai.edge.litertlm.ThinkingConfig, boolean, java.lang.Boolean, java.lang.String, com.google.ai.edge.litertlm.SpeculativeDecodingConfig, int, java.lang.Object);
+  public java.lang.String toString();
+  public int hashCode();
+  public boolean equals(java.lang.Object);
+  public com.google.ai.edge.litertlm.ConversationConfig(com.google.ai.edge.litertlm.Contents, java.util.List<com.google.ai.edge.litertlm.Message>, java.util.List<? extends com.google.ai.edge.litertlm.ToolProvider>, com.google.ai.edge.litertlm.SamplerConfig, boolean, java.util.List<com.google.ai.edge.litertlm.Channel>, java.util.Map<java.lang.String, ? extends java.lang.Object>, com.google.ai.edge.litertlm.LoraConfig, boolean, java.lang.Integer, com.google.ai.edge.litertlm.ThinkingConfig, boolean, java.lang.Boolean, java.lang.String);
+  public com.google.ai.edge.litertlm.ConversationConfig(com.google.ai.edge.litertlm.Contents, java.util.List<com.google.ai.edge.litertlm.Message>, java.util.List<? extends com.google.ai.edge.litertlm.ToolProvider>, com.google.ai.edge.litertlm.SamplerConfig, boolean, java.util.List<com.google.ai.edge.litertlm.Channel>, java.util.Map<java.lang.String, ? extends java.lang.Object>, com.google.ai.edge.litertlm.LoraConfig, boolean, java.lang.Integer, com.google.ai.edge.litertlm.ThinkingConfig, boolean, java.lang.Boolean);
+  public com.google.ai.edge.litertlm.ConversationConfig(com.google.ai.edge.litertlm.Contents, java.util.List<com.google.ai.edge.litertlm.Message>, java.util.List<? extends com.google.ai.edge.litertlm.ToolProvider>, com.google.ai.edge.litertlm.SamplerConfig, boolean, java.util.List<com.google.ai.edge.litertlm.Channel>, java.util.Map<java.lang.String, ? extends java.lang.Object>, com.google.ai.edge.litertlm.LoraConfig, boolean, java.lang.Integer, com.google.ai.edge.litertlm.ThinkingConfig, boolean);
+  public com.google.ai.edge.litertlm.ConversationConfig(com.google.ai.edge.litertlm.Contents, java.util.List<com.google.ai.edge.litertlm.Message>, java.util.List<? extends com.google.ai.edge.litertlm.ToolProvider>, com.google.ai.edge.litertlm.SamplerConfig, boolean, java.util.List<com.google.ai.edge.litertlm.Channel>, java.util.Map<java.lang.String, ? extends java.lang.Object>, com.google.ai.edge.litertlm.LoraConfig, boolean, java.lang.Integer, com.google.ai.edge.litertlm.ThinkingConfig);
+  public com.google.ai.edge.litertlm.ConversationConfig(com.google.ai.edge.litertlm.Contents, java.util.List<com.google.ai.edge.litertlm.Message>, java.util.List<? extends com.google.ai.edge.litertlm.ToolProvider>, com.google.ai.edge.litertlm.SamplerConfig, boolean, java.util.List<com.google.ai.edge.litertlm.Channel>, java.util.Map<java.lang.String, ? extends java.lang.Object>, com.google.ai.edge.litertlm.LoraConfig, boolean, java.lang.Integer);
+  public com.google.ai.edge.litertlm.ConversationConfig(com.google.ai.edge.litertlm.Contents, java.util.List<com.google.ai.edge.litertlm.Message>, java.util.List<? extends com.google.ai.edge.litertlm.ToolProvider>, com.google.ai.edge.litertlm.SamplerConfig, boolean, java.util.List<com.google.ai.edge.litertlm.Channel>, java.util.Map<java.lang.String, ? extends java.lang.Object>, com.google.ai.edge.litertlm.LoraConfig, boolean);
+  public com.google.ai.edge.litertlm.ConversationConfig(com.google.ai.edge.litertlm.Contents, java.util.List<com.google.ai.edge.litertlm.Message>, java.util.List<? extends com.google.ai.edge.litertlm.ToolProvider>, com.google.ai.edge.litertlm.SamplerConfig, boolean, java.util.List<com.google.ai.edge.litertlm.Channel>, java.util.Map<java.lang.String, ? extends java.lang.Object>, com.google.ai.edge.litertlm.LoraConfig);
+  public com.google.ai.edge.litertlm.ConversationConfig(com.google.ai.edge.litertlm.Contents, java.util.List<com.google.ai.edge.litertlm.Message>, java.util.List<? extends com.google.ai.edge.litertlm.ToolProvider>, com.google.ai.edge.litertlm.SamplerConfig, boolean, java.util.List<com.google.ai.edge.litertlm.Channel>, java.util.Map<java.lang.String, ? extends java.lang.Object>);
+  public com.google.ai.edge.litertlm.ConversationConfig(com.google.ai.edge.litertlm.Contents, java.util.List<com.google.ai.edge.litertlm.Message>, java.util.List<? extends com.google.ai.edge.litertlm.ToolProvider>, com.google.ai.edge.litertlm.SamplerConfig, boolean, java.util.List<com.google.ai.edge.litertlm.Channel>);
+  public com.google.ai.edge.litertlm.ConversationConfig(com.google.ai.edge.litertlm.Contents, java.util.List<com.google.ai.edge.litertlm.Message>, java.util.List<? extends com.google.ai.edge.litertlm.ToolProvider>, com.google.ai.edge.litertlm.SamplerConfig, boolean);
+  public com.google.ai.edge.litertlm.ConversationConfig(com.google.ai.edge.litertlm.Contents, java.util.List<com.google.ai.edge.litertlm.Message>, java.util.List<? extends com.google.ai.edge.litertlm.ToolProvider>, com.google.ai.edge.litertlm.SamplerConfig);
+  public com.google.ai.edge.litertlm.ConversationConfig(com.google.ai.edge.litertlm.Contents, java.util.List<com.google.ai.edge.litertlm.Message>, java.util.List<? extends com.google.ai.edge.litertlm.ToolProvider>);
+  public com.google.ai.edge.litertlm.ConversationConfig(com.google.ai.edge.litertlm.Contents, java.util.List<com.google.ai.edge.litertlm.Message>);
+  public com.google.ai.edge.litertlm.ConversationConfig(com.google.ai.edge.litertlm.Contents);
+  public com.google.ai.edge.litertlm.ConversationConfig();
+}
+Compiled from "Engine.kt"
+public final class com.google.ai.edge.litertlm.Engine implements java.lang.AutoCloseable {
+  public static final com.google.ai.edge.litertlm.Engine$Companion Companion;
+  public com.google.ai.edge.litertlm.Engine(com.google.ai.edge.litertlm.EngineConfig);
+  public final com.google.ai.edge.litertlm.EngineConfig getEngineConfig();
+  public final boolean isInitialized();
+  public final void initialize();
+  public void close();
+  public final com.google.ai.edge.litertlm.Conversation createConversation(com.google.ai.edge.litertlm.ConversationConfig);
+  public static com.google.ai.edge.litertlm.Conversation createConversation$default(com.google.ai.edge.litertlm.Engine, com.google.ai.edge.litertlm.ConversationConfig, int, java.lang.Object);
+  public final com.google.ai.edge.litertlm.Session createSession(com.google.ai.edge.litertlm.SessionConfig);
+  public static com.google.ai.edge.litertlm.Session createSession$default(com.google.ai.edge.litertlm.Engine, com.google.ai.edge.litertlm.SessionConfig, int, java.lang.Object);
+  public final void registerSession$third_party_odml_litert_lm_kotlin_java_com_google_ai_edge_litertlm_litertlm_android(com.google.ai.edge.litertlm.Session);
+  public final void unregisterSession$third_party_odml_litert_lm_kotlin_java_com_google_ai_edge_litertlm_litertlm_android(com.google.ai.edge.litertlm.Session);
+}
+Compiled from "Config.kt"
+public final class com.google.ai.edge.litertlm.EngineConfig {
+  public com.google.ai.edge.litertlm.EngineConfig(java.lang.String, com.google.ai.edge.litertlm.Backend, com.google.ai.edge.litertlm.Backend, com.google.ai.edge.litertlm.Backend, java.lang.Integer, java.lang.Integer, java.lang.String, com.google.ai.edge.litertlm.ActivationDataType, com.google.ai.edge.litertlm.SpeculativeDecodingConfig);
+  public com.google.ai.edge.litertlm.EngineConfig(java.lang.String, com.google.ai.edge.litertlm.Backend, com.google.ai.edge.litertlm.Backend, com.google.ai.edge.litertlm.Backend, java.lang.Integer, java.lang.Integer, java.lang.String, com.google.ai.edge.litertlm.ActivationDataType, com.google.ai.edge.litertlm.SpeculativeDecodingConfig, int, kotlin.jvm.internal.DefaultConstructorMarker);
+  public final java.lang.String getModelPath();
+  public final com.google.ai.edge.litertlm.Backend getBackend();
+  public final com.google.ai.edge.litertlm.Backend getVisionBackend();
+  public final com.google.ai.edge.litertlm.Backend getAudioBackend();
+  public final java.lang.Integer getMaxNumTokens();
+  public final java.lang.Integer getMaxNumImages();
+  public final java.lang.String getCacheDir();
+  public final com.google.ai.edge.litertlm.ActivationDataType getActivationDataType();
+  public final com.google.ai.edge.litertlm.SpeculativeDecodingConfig getSpeculativeDecodingConfig();
+  public final java.lang.String component1();
+  public final com.google.ai.edge.litertlm.Backend component2();
+  public final com.google.ai.edge.litertlm.Backend component3();
+  public final com.google.ai.edge.litertlm.Backend component4();
+  public final java.lang.Integer component5();
+  public final java.lang.Integer component6();
+  public final java.lang.String component7();
+  public final com.google.ai.edge.litertlm.ActivationDataType component8();
+  public final com.google.ai.edge.litertlm.SpeculativeDecodingConfig component9();
+  public final com.google.ai.edge.litertlm.EngineConfig copy(java.lang.String, com.google.ai.edge.litertlm.Backend, com.google.ai.edge.litertlm.Backend, com.google.ai.edge.litertlm.Backend, java.lang.Integer, java.lang.Integer, java.lang.String, com.google.ai.edge.litertlm.ActivationDataType, com.google.ai.edge.litertlm.SpeculativeDecodingConfig);
+  public static com.google.ai.edge.litertlm.EngineConfig copy$default(com.google.ai.edge.litertlm.EngineConfig, java.lang.String, com.google.ai.edge.litertlm.Backend, com.google.ai.edge.litertlm.Backend, com.google.ai.edge.litertlm.Backend, java.lang.Integer, java.lang.Integer, java.lang.String, com.google.ai.edge.litertlm.ActivationDataType, com.google.ai.edge.litertlm.SpeculativeDecodingConfig, int, java.lang.Object);
+  public java.lang.String toString();
+  public int hashCode();
+  public boolean equals(java.lang.Object);
+  public com.google.ai.edge.litertlm.EngineConfig(java.lang.String, com.google.ai.edge.litertlm.Backend, com.google.ai.edge.litertlm.Backend, com.google.ai.edge.litertlm.Backend, java.lang.Integer, java.lang.Integer, java.lang.String, com.google.ai.edge.litertlm.ActivationDataType);
+  public com.google.ai.edge.litertlm.EngineConfig(java.lang.String, com.google.ai.edge.litertlm.Backend, com.google.ai.edge.litertlm.Backend, com.google.ai.edge.litertlm.Backend, java.lang.Integer, java.lang.Integer, java.lang.String);
+  public com.google.ai.edge.litertlm.EngineConfig(java.lang.String, com.google.ai.edge.litertlm.Backend, com.google.ai.edge.litertlm.Backend, com.google.ai.edge.litertlm.Backend, java.lang.Integer, java.lang.Integer);
+  public com.google.ai.edge.litertlm.EngineConfig(java.lang.String, com.google.ai.edge.litertlm.Backend, com.google.ai.edge.litertlm.Backend, com.google.ai.edge.litertlm.Backend, java.lang.Integer);
+  public com.google.ai.edge.litertlm.EngineConfig(java.lang.String, com.google.ai.edge.litertlm.Backend, com.google.ai.edge.litertlm.Backend, com.google.ai.edge.litertlm.Backend);
+  public com.google.ai.edge.litertlm.EngineConfig(java.lang.String, com.google.ai.edge.litertlm.Backend, com.google.ai.edge.litertlm.Backend);
+  public com.google.ai.edge.litertlm.EngineConfig(java.lang.String, com.google.ai.edge.litertlm.Backend);
+  public com.google.ai.edge.litertlm.EngineConfig(java.lang.String);
+}
+Compiled from "Session.kt"
+public abstract class com.google.ai.edge.litertlm.InputData {
+  public com.google.ai.edge.litertlm.InputData(kotlin.jvm.internal.DefaultConstructorMarker);
+}
+Compiled from "Message.kt"
+public final class com.google.ai.edge.litertlm.Message {
+  public static final com.google.ai.edge.litertlm.Message$Companion Companion;
+  public com.google.ai.edge.litertlm.Message(com.google.ai.edge.litertlm.Role, com.google.ai.edge.litertlm.Contents, java.util.List<com.google.ai.edge.litertlm.ToolCall>, java.util.Map<java.lang.String, java.lang.String>, java.lang.String, com.google.ai.edge.litertlm.ExecutorStats);
+  public com.google.ai.edge.litertlm.Message(com.google.ai.edge.litertlm.Role, com.google.ai.edge.litertlm.Contents, java.util.List, java.util.Map, java.lang.String, com.google.ai.edge.litertlm.ExecutorStats, int, kotlin.jvm.internal.DefaultConstructorMarker);
+  public final com.google.ai.edge.litertlm.Role getRole();
+  public final com.google.ai.edge.litertlm.Contents getContents();
+  public final java.util.List<com.google.ai.edge.litertlm.ToolCall> getToolCalls();
+  public final java.util.Map<java.lang.String, java.lang.String> getChannels();
+  public final java.lang.String getFinishReason();
+  public final com.google.ai.edge.litertlm.ExecutorStats getExecutorStats();
+  public final com.google.gson.JsonObject toJson$third_party_odml_litert_lm_kotlin_java_com_google_ai_edge_litertlm_litertlm_android();
+  public java.lang.String toString();
+}
+Compiled from "Conversation.kt"
+public interface com.google.ai.edge.litertlm.MessageCallback {
+  public abstract void onMessage(com.google.ai.edge.litertlm.Message);
+  public abstract void onDone();
+  public abstract void onError(java.lang.Throwable);
+}
+Compiled from "Config.kt"
+public final class com.google.ai.edge.litertlm.SamplerConfig {
+  public com.google.ai.edge.litertlm.SamplerConfig(int, double, double, int);
+  public com.google.ai.edge.litertlm.SamplerConfig(int, double, double, int, int, kotlin.jvm.internal.DefaultConstructorMarker);
+  public final int getTopK();
+  public final double getTopP();
+  public final double getTemperature();
+  public final int getSeed();
+  public final int component1();
+  public final double component2();
+  public final double component3();
+  public final int component4();
+  public final com.google.ai.edge.litertlm.SamplerConfig copy(int, double, double, int);
+  public static com.google.ai.edge.litertlm.SamplerConfig copy$default(com.google.ai.edge.litertlm.SamplerConfig, int, double, double, int, int, java.lang.Object);
+  public java.lang.String toString();
+  public int hashCode();
+  public boolean equals(java.lang.Object);
+}
+Compiled from "Session.kt"
+public final class com.google.ai.edge.litertlm.Session implements java.lang.AutoCloseable {
+  public com.google.ai.edge.litertlm.Session(long, com.google.ai.edge.litertlm.Engine);
+  public final boolean isAlive();
+  public void close();
+  public final void runPrefill(java.util.List<? extends com.google.ai.edge.litertlm.InputData>);
+  public final java.lang.String runDecode();
+  public final void runDecodeStream(com.google.ai.edge.litertlm.ResponseCallback);
+  public final kotlinx.coroutines.flow.Flow<java.lang.String> runDecodeStream();
+  public final void runDecodeAsync(com.google.ai.edge.litertlm.ResponseCallback);
+  public final kotlinx.coroutines.flow.Flow<java.lang.String> runDecodeAsync();
+  public final java.lang.String generateContent(java.util.List<? extends com.google.ai.edge.litertlm.InputData>);
+  public final void generateContentStream(java.util.List<? extends com.google.ai.edge.litertlm.InputData>, com.google.ai.edge.litertlm.ResponseCallback);
+  public final kotlinx.coroutines.flow.Flow<java.lang.String> generateContentStream(java.util.List<? extends com.google.ai.edge.litertlm.InputData>);
+  public final com.google.ai.edge.litertlm.BenchmarkInfo getBenchmarkInfo();
+  public final java.util.List<com.google.ai.edge.litertlm.TextScore> runTextScoring(java.util.List<java.lang.String>);
+  public final void cancelProcess();
+  public final com.google.ai.edge.litertlm.Session clone();
+  public final boolean isClosed$third_party_odml_litert_lm_kotlin_java_com_google_ai_edge_litertlm_litertlm_android();
+  public final void awaitNativeSessionDeleted$third_party_odml_litert_lm_kotlin_java_com_google_ai_edge_litertlm_litertlm_android();
+  public static final boolean access$streamDidEnd(com.google.ai.edge.litertlm.Session, com.google.ai.edge.litertlm.Session$StreamCallback);
+  public static final void access$deleteNativeSessionInBackground(com.google.ai.edge.litertlm.Session);
+  public static final java.lang.Object access$getStateLock$p(com.google.ai.edge.litertlm.Session);
+  public static final void access$setFinalCallbackThread$p(com.google.ai.edge.litertlm.Session, java.lang.Thread);
+  public static final void access$cancelStream(com.google.ai.edge.litertlm.Session, com.google.ai.edge.litertlm.Session$StreamCallback);
+}
+Compiled from "Config.kt"
+public final class com.google.ai.edge.litertlm.SessionConfig {
+  public com.google.ai.edge.litertlm.SessionConfig(com.google.ai.edge.litertlm.SamplerConfig, com.google.ai.edge.litertlm.LoraConfig, java.lang.Boolean, com.google.ai.edge.litertlm.SpeculativeDecodingConfig, java.lang.Integer, java.lang.Boolean);
+  public com.google.ai.edge.litertlm.SessionConfig(com.google.ai.edge.litertlm.SamplerConfig, com.google.ai.edge.litertlm.LoraConfig, java.lang.Boolean, com.google.ai.edge.litertlm.SpeculativeDecodingConfig, java.lang.Integer, java.lang.Boolean, int, kotlin.jvm.internal.DefaultConstructorMarker);
+  public final com.google.ai.edge.litertlm.SamplerConfig getSamplerConfig();
+  public final com.google.ai.edge.litertlm.LoraConfig getLoraConfig();
+  public final java.lang.Boolean getEnableSpeculativeDecoding();
+  public static void getEnableSpeculativeDecoding$annotations();
+  public final com.google.ai.edge.litertlm.SpeculativeDecodingConfig getSpeculativeDecodingConfig();
+  public final java.lang.Integer getMaxOutputTokens();
+  public final java.lang.Boolean getApplyPromptTemplate();
+  public final com.google.ai.edge.litertlm.SamplerConfig component1();
+  public final com.google.ai.edge.litertlm.LoraConfig component2();
+  public final java.lang.Boolean component3();
+  public final com.google.ai.edge.litertlm.SpeculativeDecodingConfig component4();
+  public final java.lang.Integer component5();
+  public final java.lang.Boolean component6();
+  public final com.google.ai.edge.litertlm.SessionConfig copy(com.google.ai.edge.litertlm.SamplerConfig, com.google.ai.edge.litertlm.LoraConfig, java.lang.Boolean, com.google.ai.edge.litertlm.SpeculativeDecodingConfig, java.lang.Integer, java.lang.Boolean);
+  public static com.google.ai.edge.litertlm.SessionConfig copy$default(com.google.ai.edge.litertlm.SessionConfig, com.google.ai.edge.litertlm.SamplerConfig, com.google.ai.edge.litertlm.LoraConfig, java.lang.Boolean, com.google.ai.edge.litertlm.SpeculativeDecodingConfig, java.lang.Integer, java.lang.Boolean, int, java.lang.Object);
+  public java.lang.String toString();
+  public int hashCode();
+  public boolean equals(java.lang.Object);
+  public com.google.ai.edge.litertlm.SessionConfig(com.google.ai.edge.litertlm.SamplerConfig, com.google.ai.edge.litertlm.LoraConfig, java.lang.Boolean, com.google.ai.edge.litertlm.SpeculativeDecodingConfig, java.lang.Integer);
+  public com.google.ai.edge.litertlm.SessionConfig(com.google.ai.edge.litertlm.SamplerConfig, com.google.ai.edge.litertlm.LoraConfig, java.lang.Boolean, com.google.ai.edge.litertlm.SpeculativeDecodingConfig);
+  public com.google.ai.edge.litertlm.SessionConfig(com.google.ai.edge.litertlm.SamplerConfig, com.google.ai.edge.litertlm.LoraConfig, java.lang.Boolean);
+  public com.google.ai.edge.litertlm.SessionConfig(com.google.ai.edge.litertlm.SamplerConfig, com.google.ai.edge.litertlm.LoraConfig);
+  public com.google.ai.edge.litertlm.SessionConfig(com.google.ai.edge.litertlm.SamplerConfig);
+  public com.google.ai.edge.litertlm.SessionConfig();
+}
+== LiteRT-LM nested API ==
+Compiled from "Message.kt"
+public final class com.google.ai.edge.litertlm.Contents$Companion {
+  public final com.google.ai.edge.litertlm.Contents empty$third_party_odml_litert_lm_kotlin_java_com_google_ai_edge_litertlm_litertlm_android();
+  public final com.google.ai.edge.litertlm.Contents of(java.lang.String);
+  public final com.google.ai.edge.litertlm.Contents of(com.google.ai.edge.litertlm.Content...);
+  public final com.google.ai.edge.litertlm.Contents of(java.util.List<? extends com.google.ai.edge.litertlm.Content>);
+  public com.google.ai.edge.litertlm.Contents$Companion(kotlin.jvm.internal.DefaultConstructorMarker);
+}
+Compiled from "Message.kt"
+public final class com.google.ai.edge.litertlm.Message$Companion {
+  public final com.google.ai.edge.litertlm.Message system(java.lang.String);
+  public final com.google.ai.edge.litertlm.Message system(com.google.ai.edge.litertlm.Contents);
+  public final com.google.ai.edge.litertlm.Message user(java.lang.String);
+  public final com.google.ai.edge.litertlm.Message user(com.google.ai.edge.litertlm.Contents);
+  public final com.google.ai.edge.litertlm.Message model(java.lang.String);
+  public final com.google.ai.edge.litertlm.Message model(com.google.ai.edge.litertlm.Contents, java.util.List<com.google.ai.edge.litertlm.ToolCall>, java.util.Map<java.lang.String, java.lang.String>);
+  public static com.google.ai.edge.litertlm.Message model$default(com.google.ai.edge.litertlm.Message$Companion, com.google.ai.edge.litertlm.Contents, java.util.List, java.util.Map, int, java.lang.Object);
+  public final com.google.ai.edge.litertlm.Message tool(com.google.ai.edge.litertlm.Contents);
+  public final com.google.ai.edge.litertlm.Message of(java.lang.String);
+  public final com.google.ai.edge.litertlm.Message of(com.google.ai.edge.litertlm.Content...);
+  public final com.google.ai.edge.litertlm.Message of(java.util.List<? extends com.google.ai.edge.litertlm.Content>);
+  public com.google.ai.edge.litertlm.Message$Companion(kotlin.jvm.internal.DefaultConstructorMarker);
+}
+Compiled from "Message.kt"
+public final class com.google.ai.edge.litertlm.Content$Text extends com.google.ai.edge.litertlm.Content {
+  public com.google.ai.edge.litertlm.Content$Text(java.lang.String);
+  public final java.lang.String getText();
+  public com.google.gson.JsonObject toJson$third_party_odml_litert_lm_kotlin_java_com_google_ai_edge_litertlm_litertlm_android();
+  public java.lang.String toString();
+}
+Compiled from "Config.kt"
+public final class com.google.ai.edge.litertlm.Backend$CPU extends com.google.ai.edge.litertlm.Backend {
+  public com.google.ai.edge.litertlm.Backend$CPU(java.lang.Integer, java.lang.Integer);
+  public com.google.ai.edge.litertlm.Backend$CPU(java.lang.Integer, java.lang.Integer, int, kotlin.jvm.internal.DefaultConstructorMarker);
+  public final java.lang.Integer getThreadCount();
+  public final java.lang.Integer getNumOfThreads();
+  public static void getNumOfThreads$annotations();
+  public java.lang.String toString();
+  public com.google.ai.edge.litertlm.Backend$CPU();
+}
+Compiled from "Config.kt"
+public final class com.google.ai.edge.litertlm.Backend$GPU extends com.google.ai.edge.litertlm.Backend {
+  public com.google.ai.edge.litertlm.Backend$GPU();
+}
+Compiled from "Config.kt"
+public final class com.google.ai.edge.litertlm.ThinkingConfig {
+  public com.google.ai.edge.litertlm.ThinkingConfig(boolean, int);
+  public com.google.ai.edge.litertlm.ThinkingConfig(boolean, int, int, kotlin.jvm.internal.DefaultConstructorMarker);
+  public final boolean getEnableThinking();
+  public final int getThinkingTokenBudget();
+  public java.lang.String toString();
+  public com.google.ai.edge.litertlm.ThinkingConfig(boolean);
+  public com.google.ai.edge.litertlm.ThinkingConfig();
+}
+Compiled from "Message.kt"
+public final class com.google.ai.edge.litertlm.Role extends java.lang.Enum<com.google.ai.edge.litertlm.Role> {
+  public static final com.google.ai.edge.litertlm.Role SYSTEM;
+  public static final com.google.ai.edge.litertlm.Role USER;
+  public static final com.google.ai.edge.litertlm.Role MODEL;
+  public static final com.google.ai.edge.litertlm.Role TOOL;
+  public final java.lang.String getValue();
+  public static com.google.ai.edge.litertlm.Role[] values();
+  public static com.google.ai.edge.litertlm.Role valueOf(java.lang.String);
+  public static kotlin.enums.EnumEntries<com.google.ai.edge.litertlm.Role> getEntries();
+}
+Backend$CPU.class
+Backend$GOOGLE_TENSOR.class
+Backend$GPU.class
+Backend$NPU.class
+Backend.class
+BackendType$Companion.class
+BackendType.class
+Content$AudioBytes.class
+Content$AudioFile.class
+Content$ImageBytes.class
+Content$ImageFile.class
+Content$Text.class
+Content$ToolResponse.class
+Content$VideoFrames.class
+Content.class
+Contents$Companion.class
+Contents.class
+ThinkingConfig.class

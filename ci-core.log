@@ -1,0 +1,353 @@
+To honour the JVM settings for this build a single-use Daemon process will be forked. For more on this, please refer to https://docs.gradle.org/9.8.1/userguide/gradle_daemon.html#sec:disabling_the_daemon in the Gradle documentation.
+Daemon will be stopped at the end of the build 
+> Task :core:checkKotlinGradlePluginConfigurationErrors SKIPPED
+> Task :core:processResources NO-SOURCE
+> Task :core:processTestResources NO-SOURCE
+
+> Task :core:compileKotlin
+w: file:///home/runner/work/Music4me/Music4me/core/src/main/kotlin/app/mymusic/core/json/Json.kt:20:102 Unchecked cast of 'Any?' to 'Map<String, Any?>'.
+
+> Task :core:compileJava NO-SOURCE
+> Task :core:classes UP-TO-DATE
+> Task :core:jar
+
+> Task :core:compileTestKotlin
+w: file:///home/runner/work/Music4me/Music4me/core/src/test/kotlin/app/mymusic/core/AlbumIdentifierTest.kt:102:39 Unnecessary non-null assertion (!!) on a non-null receiver of type 'AlbumIdentifier.Checked'.
+w: file:///home/runner/work/Music4me/Music4me/core/src/test/kotlin/app/mymusic/core/PodcastTest.kt:62:64 Unnecessary non-null assertion (!!) on a non-null receiver of type 'Long'.
+w: file:///home/runner/work/Music4me/Music4me/core/src/test/kotlin/app/mymusic/core/recommend/RecommendationTest.kt:293:45 Unnecessary non-null assertion (!!) on a non-null receiver of type 'PlaylistSpec'.
+w: file:///home/runner/work/Music4me/Music4me/core/src/test/kotlin/app/mymusic/core/recommend/RobustnessTest.kt:54:45 Unnecessary non-null assertion (!!) on a non-null receiver of type 'PlaylistSpec'.
+
+> Task :core:compileTestJava NO-SOURCE
+> Task :core:testClasses UP-TO-DATE
+
+> Task :core:test
+
+AlbumIdentifierTest > whoAnAlbumIsBy() PASSED
+
+AlbumIdentifierTest > aCatalogueThatIsDownMeansLaterNotNotFound() PASSED
+
+AlbumIdentifierTest > appleAnswersAreRead() PASSED
+
+AlbumIdentifierTest > wrongAlbumNameIsCorrectedThroughTheSongs() PASSED
+
+AlbumIdentifierTest > theEditionThatFitsWins() PASSED
+
+AlbumIdentifierTest > differentRecordingsAndEditionsStayApart() PASSED
+
+AlbumIdentifierTest > panFluteCoversAreNeverYourAlbum() PASSED
+
+AlbumIdentifierTest > jsonReader() PASSED
+
+AlbumIdentifierTest > musicBrainzAnswersAreReadAndOutagesStopAsking() PASSED
+
+AlbumIdentifierTest > oneAlbumInTwoFoldersBecomesOne() PASSED
+
+AlbumIdentifierTest > albumKeysMatchTheAppRules() PASSED
+
+AlbumIdentifierTest > messyAlbumNameIsFoundByAlbumSearch() PASSED
+
+AlbumIdentifierTest > junkNames() PASSED
+
+AlbumIdentifierTest > otherAlbumIsNeverForced() PASSED
+
+AlbumIdentifierTest > deezerAnswersAreRead() PASSED
+
+AlbumIdentifierTest > unknownAlbumIsFoundThroughItsSongs() PASSED
+
+AlbumIdentifierTest > barcodeLeadsToTheMusicBrainzRelease() PASSED
+
+ClassicalTest > titlesAreSplitIntoWorkAndMovement() PASSED
+
+ClassicalTest > classicalFixPutsPerformersWhereTheComposerWas() PASSED
+
+ClassicalTest > realWorldClassicalRips() PASSED
+
+ClassicalTest > forms() PASSED
+
+ClassicalTest > musicBrainzNamesComposerAndPerformers() PASSED
+
+ClassicalTest > composersAndPeriods() PASSED
+
+ClassicalTest > theSamePieceInAnotherLanguage() PASSED
+
+ClassicalTest > shufflingKeepsWorksTogether() PASSED
+
+ClassicalTest > albumsAreSortedIntoTheirWorld() PASSED
+
+ClassicalTest > popWithComposerNamesStaysPop() PASSED
+
+EditionTest > titleParsing() PASSED
+
+EditionTest > caseJ_differentEditionsAreNeverCollapsed() PASSED
+
+LanguageTest > deutschrapWithoutTwoPac() PASSED
+
+LanguageTest > swissTraditionalMusic() PASSED
+
+LanguageTest > moreLanguagesAndScripts() PASSED
+
+LibraryShapeTest > bigMessyLibrary() STANDARD_OUT
+    assign ms 559 albums 801
+    Album 12 ids: [alb-905e8a9ff3848ed8]
+    Album 24 ids: [alb-98d0e368978c593e]
+    Album 36 ids: [alb-de850d519b9bf4e6]
+    classify ms 341
+    classical 320 pop-as-classical 0
+
+LibraryShapeTest > bigMessyLibrary() PASSED
+
+LyricsMatcherTest > messyTagsStillMatch() PASSED
+
+LyricsMatcherTest > titleVariantsGetSimplerStepByStep() PASSED
+
+LyricsMatcherTest > instrumentalAndLyricsSelection() PASSED
+
+LyricsMatcherTest > prefersSyncedAndCloserDuration() PASSED
+
+LyricsMatcherTest > rejectsDifferentSongsAndWrongArtists() PASSED
+
+LyricsMatcherTest > accentsCaseAndUmlautsDontMatter() PASSED
+
+LyricsTest > enhancedWordTagsAreStrippedButKept() PASSED
+
+LyricsTest > plainLyricsAreNotPretendedSynced() PASSED
+
+LyricsTest > timelineFollowsSeekPauseAndOffsets() PASSED
+
+LyricsTest > lrcParsesVariantsSortsAndReportsSkips() PASSED
+
+LyricsTest > structuredLyricsAndSourcePriority() PASSED
+
+PodcastTest > opmlRoundTripAndOtherApps() PASSED
+
+PodcastTest > hostileFeedDoesNotReadLocalFiles() PASSED
+
+PodcastTest > parsesRealWorldFeed() PASSED
+
+PodcastTest > durationsAndDates() PASSED
+
+PortabilityTest > unicodeWordsStillMatchWithoutTheFlag() PASSED
+
+PortabilityTest > noJvmOnlyRegexFlags() PASSED
+
+ReleaseMatcherTest > searchQueriesGoFromPreciseToGenerous() PASSED
+
+ReleaseMatcherTest > unknownArtistNeedsMoreProof() PASSED
+
+ReleaseMatcherTest > generousWithBadTagsButNeverWrong() PASSED
+
+ReleaseMatcherTest > cleansMessyAlbumTitles() PASSED
+
+ReviewTest > countsTopsAndDiscoveries() PASSED
+
+ScaleTest > fiftyThousandTracks() STANDARD_OUT
+          [scale] resolve 50k tracks: 3124 ms (budget 30000 ms)
+          [scale] build catalogue: 615 ms (budget 10000 ms)
+          [scale] taste profile (20k events): 46 ms (budget 10000 ms)
+          [scale] generate 1-hour mix: 884 ms (budget 10000 ms)
+          [scale] track radio: 461 ms (budget 15000 ms)
+          [scale] build search index: 355 ms (budget 10000 ms)
+          [scale] search keystroke: 84 ms (budget 2000 ms)
+
+ScaleTest > fiftyThousandTracks() PASSED
+
+SourcePolicyTest > hostileNamesCannotEscapeTheImportFolder() PASSED
+
+SourcePolicyTest > onlyRealAudioPassesTheContentCheck() PASSED
+
+SourcePolicyTest > licences() PASSED
+
+SourceSafetyTest > radioPlaylists() PASSED
+
+SourceSafetyTest > onlyCleanWebAddresses() PASSED
+
+SubsonicProtocolTest > httpsByDefaultAndHttpOnlyAfterExplicitConsent() PASSED
+
+SubsonicProtocolTest > capabilitiesAndErrors() PASSED
+
+SubsonicProtocolTest > tokenAuthNeverSendsPasswordAndLogsAreRedacted() PASSED
+
+SyncTest > changesTravelFromPhoneToMac() PASSED
+
+SyncTest > deletingASongOnThePhoneReachesTheHub() PASSED
+
+SyncTest > largeLibrariesArriveInPages() PASSED
+
+SyncTest > newestChangeWinsEverywhere() PASSED
+
+SyncTest > deletionsAndAppendOnlyData() PASSED
+
+TidyTest > theBestCopyStaysAndLiveTakesAreNoDuplicates() PASSED
+
+TidyTest > weakFilesAndHealth() PASSED
+
+TidyTest > tidyPaths() PASSED
+
+TrackIdentifierTest > neverAcceptsTheWrongSong() PASSED
+
+TrackIdentifierTest > fileNamesAndSeparators() PASSED
+
+TrackIdentifierTest > findsTitleAndArtistWithoutSeparator() PASSED
+
+TracklistTest > messyButCompleteAlbumIsSureAndGetsCleanTitles() PASSED
+
+TracklistTest > missingSongsAreListed() PASSED
+
+TracklistTest > classicalMovementsMatchAndKeepThePerformers() PASSED
+
+TracklistTest > anotherAlbumWithTheSameNameIsNotSure() PASSED
+
+ArtistResolverTest > remixerFromTitle() PASSED
+
+ArtistResolverTest > mergeOverrideUsesChosenDisplayName() PASSED
+
+ArtistResolverTest > aviciiExampleLibrary() PASSED
+
+ArtistResolverTest > manualAddAndExcludeTrackArtist() PASSED
+
+ArtistResolverTest > caseA_featuringCreditLinksBothArtistsAndKeepsOriginal() PASSED
+
+ArtistResolverTest > corruptOverrideRowsAreSkipped() PASSED
+
+ArtistResolverTest > caseF_remixerIsRecognisedButNotAMainArtist() PASSED
+
+ArtistResolverTest > structuredOpenSubsonicArtistsAreTrustedFirst() PASSED
+
+ArtistResolverTest > caseE_earthWindAndFireStaysOneArtistWithServerEvidence() PASSED
+
+ArtistResolverTest > caseC_albumArtistAndTrackArtistDiffer() PASSED
+
+ArtistResolverTest > caseE_earthWindAndFireStaysOneArtistEvenWithoutEvidence() PASSED
+
+ArtistResolverTest > caseB_ampersandCollaborationIsSplit() PASSED
+
+ArtistResolverTest > compilationAlbumsDoNotCreateVariousArtists() PASSED
+
+ArtistResolverTest > caseH_similarNamesAreOnlySuggestedNeverMerged() PASSED
+
+ArtistResolverTest > missingTrackArtistFallsBackToAlbumArtistWithLowerConfidence() PASSED
+
+ArtistResolverTest > caseG_caseAndSpacingDuplicatesConsolidateButKeepServerIds() PASSED
+
+ArtistResolverTest > lowConfidenceSplitIsSuggestedNotApplied() PASSED
+
+ArtistResolverTest > caseH_sameNameDifferentMusicBrainzIdsAreNotMerged() PASSED
+
+ArtistResolverTest > caseI_userSplitOfFalselyConsolidatedServerArtists() PASSED
+
+ArtistResolverTest > caseI_userCorrectionsSurviveResyncAndRestart() PASSED
+
+ArtistResolverTest > accentsAndUnicodeMatchButDisplayIsPreserved() PASSED
+
+ArtistResolverTest > caseD_parentheticalFeaturing() PASSED
+
+ArtistResolverTest > caseB_ampersandKeptWhenWholeNameIsAKnownSingleArtist() PASSED
+
+ArtistResolverTest > featuringVariants() PASSED
+
+ArtistResolverTest > versionNotesAreNotRemixers() PASSED
+
+ArtistResolverTest > bandNameSuffixesAreNotSplit() PASSED
+
+AiAssistTest > withoutConsentNothingIsSentAndLocalResultIsUsed() PASSED
+
+AiAssistTest > providerFailureFallsBackGracefully() PASSED
+
+AiAssistTest > aiDraftIsValidatedAgainstTheLibrary() PASSED
+
+AiAssistTest > aiGetsAnAnonymousSummaryAndOnlyRealArtistsAreUsed() PASSED
+
+AiAssistTest > onDeviceModelsSeeArtistsCloudModelsDont() PASSED
+
+IntentParserTest > negationsAndBigVocabulary() PASSED
+
+IntentParserTest > germanCommandsMapToTheSameConstraints() PASSED
+
+IntentParserTest > theExampleCommandsMapToReusableConstraints() PASSED
+
+IntentParserTest > typosNegationClarificationAndFallback() PASSED
+
+IntentParserTest > smarterFreeTextAndComparisons() PASSED
+
+IntentParserTest > songsWithoutGenreGetTheirArtistsGenre() PASSED
+
+IntentParserTest > learnsWhenYouListenToWhat() PASSED
+
+IntentParserTest > learnsFromRatingsPerTheme() PASSED
+
+IntentParserTest > conceptsErasPeopleAndOccasions() PASSED
+
+IntentParserTest > everyExampleProducesAPlayableResultFromTheLibrary() PASSED
+
+IntentParserTest > focusIsCalmButVaried() PASSED
+
+IntentParserTest > weeklyPlaylistsAndLanguageAndFromThisSong() PASSED
+
+MoodTest > tooLittleCalmMusicIsSaidHonestly() PASSED
+
+MoodTest > relaxAndClassicalRequests() PASSED
+
+MoodTest > sleepMeansCalmNeverDancePop() PASSED
+
+MoodTest > classicalIsRecognisedWithoutGenreTags() PASSED
+
+PlaylistEngineTest > explanationsReflectOnlyCriteriaUsed() PASSED
+
+PlaylistEngineTest > albumJourneyKeepsOrderThenContinues() PASSED
+
+PlaylistEngineTest > artistFilterIncludesFeaturedAppearances() PASSED
+
+PlaylistEngineTest > genreRatiosAreApproximatelyHonoured() PASSED
+
+PlaylistEngineTest > favouritesAndSkipsChangeTheRanking() PASSED
+
+PlaylistEngineTest > flowOrderingUsesTempoOnlyWhenAvailable() PASSED
+
+PlaylistEngineTest > artistRadioStartsWithTheArtistAndWidens() PASSED
+
+PlaylistEngineTest > onlyTracksFromTheCatalogue() PASSED
+
+PlaylistEngineTest > durationLimitRespected() PASSED
+
+PlaylistEngineTest > rediscoverAndForgottenGemsUseRealSignals() PASSED
+
+PlaylistEngineTest > emptyOrInsufficientMatchesAreHandled() PASSED
+
+PlaylistEngineTest > exclusionsStayExcluded() PASSED
+
+PlaylistEngineTest > recentlyPlayedExclusionWorks() PASSED
+
+PlaylistEngineTest > moodsReallyFilterEvenWithoutBpm() PASSED
+
+PlaylistEngineTest > specAdjustmentsArePure() PASSED
+
+PlaylistEngineTest > collaborationExplorerAndRemixFinder() PASSED
+
+PlaylistEngineTest > missingGenreTagDoesNotHideATrack() PASSED
+
+PlaylistEngineTest > relatedArtistsExplainWhy() PASSED
+
+RobustnessTest > searchNeverCrashes() PASSED
+
+RobustnessTest > djNeverCrashes() PASSED
+
+RobustnessTest > singleGenreWordsBuildAMix() PASSED
+
+SearchTest > groupsPrefixesPlaylistsAndAccents() PASSED
+
+SearchTest > typoGetsSuggestionNotEmptyScreen() PASSED
+
+SearchTest > featuredOnlyArtistFindsTheirTracks() PASSED
+gradle/actions: Writing build results to /home/runner/work/_temp/.gradle-actions/build-results/__run_2-1798298765709.json
+
+[Incubating] Problems report is available at: file:///home/runner/work/Music4me/Music4me/build/reports/problems/problems-report.html
+
+Deprecated Gradle features were used in this build, making it incompatible with Gradle 10.
+
+You can use '--warning-mode all' to show the individual deprecation warnings and determine if they come from your own scripts or plugins.
+
+For more on this, please refer to https://docs.gradle.org/9.8.1/userguide/command_line_interface.html#sec:command_line_warnings in the Gradle documentation.
+
+BUILD SUCCESSFUL in 1m 1s
+4 actionable tasks: 4 executed
+Consider enabling configuration cache to speed up this build: https://docs.gradle.org/9.8.1/userguide/configuration_cache_enabling.html

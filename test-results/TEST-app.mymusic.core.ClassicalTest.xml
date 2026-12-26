@@ -1,0 +1,16 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<testsuite name="app.mymusic.core.ClassicalTest" tests="10" skipped="0" failures="0" errors="0" timestamp="2026-12-26T15:26:50.603Z" hostname="runnervmee2he" time="0.036">
+  <properties/>
+  <testcase name="titlesAreSplitIntoWorkAndMovement()" classname="app.mymusic.core.ClassicalTest" time="0.003"/>
+  <testcase name="classicalFixPutsPerformersWhereTheComposerWas()" classname="app.mymusic.core.ClassicalTest" time="0.006"/>
+  <testcase name="realWorldClassicalRips()" classname="app.mymusic.core.ClassicalTest" time="0.006"/>
+  <testcase name="forms()" classname="app.mymusic.core.ClassicalTest" time="0.001"/>
+  <testcase name="musicBrainzNamesComposerAndPerformers()" classname="app.mymusic.core.ClassicalTest" time="0.001"/>
+  <testcase name="composersAndPeriods()" classname="app.mymusic.core.ClassicalTest" time="0.003"/>
+  <testcase name="theSamePieceInAnotherLanguage()" classname="app.mymusic.core.ClassicalTest" time="0.004"/>
+  <testcase name="shufflingKeepsWorksTogether()" classname="app.mymusic.core.ClassicalTest" time="0.004"/>
+  <testcase name="albumsAreSortedIntoTheirWorld()" classname="app.mymusic.core.ClassicalTest" time="0.002"/>
+  <testcase name="popWithComposerNamesStaysPop()" classname="app.mymusic.core.ClassicalTest" time="0.002"/>
+  <system-out><![CDATA[]]></system-out>
+  <system-err><![CDATA[]]></system-err>
+</testsuite>

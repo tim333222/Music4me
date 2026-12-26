@@ -1,0 +1,37 @@
+To honour the JVM settings for this build a single-use Daemon process will be forked. For more on this, please refer to https://docs.gradle.org/9.8.1/userguide/gradle_daemon.html#sec:disabling_the_daemon in the Gradle documentation.
+Daemon will be stopped at the end of the build 
+> Task :core:checkKotlinGradlePluginConfigurationErrors SKIPPED
+> Task :core:compileKotlin UP-TO-DATE
+> Task :core:compileJava NO-SOURCE
+> Task :core:processResources NO-SOURCE
+> Task :core:classes UP-TO-DATE
+> Task :core:jar UP-TO-DATE
+> Task :hub:checkKotlinGradlePluginConfigurationErrors SKIPPED
+> Task :hub:processResources NO-SOURCE
+> Task :hub:processTestResources NO-SOURCE
+
+> Task :hub:compileKotlin
+w: file:///home/runner/work/Music4me/Music4me/hub/src/main/kotlin/app/mymusic/hub/Library.kt:41:51 Unnecessary non-null assertion (!!) on a non-null receiver of type 'JSONObject'.
+
+> Task :hub:compileJava NO-SOURCE
+> Task :hub:classes UP-TO-DATE
+> Task :hub:jar
+> Task :hub:startScripts
+> Task :hub:installDist
+> Task :hub:compileTestKotlin
+> Task :hub:compileTestJava NO-SOURCE
+> Task :hub:testClasses UP-TO-DATE
+> Task :hub:test
+gradle/actions: Writing build results to /home/runner/work/_temp/.gradle-actions/build-results/__run_3-1798298827192.json
+
+[Incubating] Problems report is available at: file:///home/runner/work/Music4me/Music4me/build/reports/problems/problems-report.html
+
+Deprecated Gradle features were used in this build, making it incompatible with Gradle 10.
+
+You can use '--warning-mode all' to show the individual deprecation warnings and determine if they come from your own scripts or plugins.
+
+For more on this, please refer to https://docs.gradle.org/9.8.1/userguide/command_line_interface.html#sec:command_line_warnings in the Gradle documentation.
+
+BUILD SUCCESSFUL in 26s
+8 actionable tasks: 6 executed, 2 up-to-date
+Consider enabling configuration cache to speed up this build: https://docs.gradle.org/9.8.1/userguide/configuration_cache_enabling.html

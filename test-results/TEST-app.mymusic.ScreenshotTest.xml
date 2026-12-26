@@ -1,0 +1,20 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<testsuite name="app.mymusic.ScreenshotTest" tests="14" skipped="0" failures="0" errors="0" timestamp="2026-12-26T15:32:46.634Z" hostname="runnervmee2he" time="3.476">
+  <properties/>
+  <testcase name="titanClassical" classname="app.mymusic.ScreenshotTest" time="0.257"/>
+  <testcase name="titanSearch" classname="app.mymusic.ScreenshotTest" time="0.246"/>
+  <testcase name="titanMix" classname="app.mymusic.ScreenshotTest" time="0.167"/>
+  <testcase name="phoneAlbum" classname="app.mymusic.ScreenshotTest" time="0.329"/>
+  <testcase name="phoneMix" classname="app.mymusic.ScreenshotTest" time="0.23"/>
+  <testcase name="phoneHome" classname="app.mymusic.ScreenshotTest" time="0.448"/>
+  <testcase name="phoneClassical" classname="app.mymusic.ScreenshotTest" time="0.371"/>
+  <testcase name="phoneLibrary" classname="app.mymusic.ScreenshotTest" time="0.418"/>
+  <testcase name="titanPodcasts" classname="app.mymusic.ScreenshotTest" time="0.144"/>
+  <testcase name="titanSettings" classname="app.mymusic.ScreenshotTest" time="0.187"/>
+  <testcase name="titanAlbum" classname="app.mymusic.ScreenshotTest" time="0.164"/>
+  <testcase name="titanSheet" classname="app.mymusic.ScreenshotTest" time="0.123"/>
+  <testcase name="titanHome" classname="app.mymusic.ScreenshotTest" time="0.215"/>
+  <testcase name="titanLibrary" classname="app.mymusic.ScreenshotTest" time="0.176"/>
+  <system-out><![CDATA[]]></system-out>
+  <system-err><![CDATA[]]></system-err>
+</testsuite>

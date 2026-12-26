@@ -1,0 +1,18 @@
+Songs speichern (9050)                     584 ms
+Alben bauen + zusammenführen              1506 ms
+Künstler auflösen                         1233 ms
+Klassik einordnen                          629 ms
+Alben: 801, Klassik-Alben: 80
+Prüfergebnisse schreiben (801)             669 ms
+Liste der Prüfergebnisse                    15 ms
+Vorschläge einzeln lesen                   332 ms
+Alle Prüfergebnisse komplett               359 ms
+Bildschirm: 801 Alben, 0 geprüft
+Bildschirm „Sammlung prüfen“              1079 ms
+Sync-Warteschlange (3000)                 1330 ms
+Erkennen + übernehmen (40 Alben)          4265 ms
+Rückgängig (1 Album)                      1777 ms
+gefunden: 40, übernommen: 37
+DJ-Gehirn Musik                            448 ms
+DJ-Gehirn Klassik                          135 ms
+Klassik-Bibliothek                          27 ms

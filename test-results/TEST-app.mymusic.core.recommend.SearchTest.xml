@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<testsuite name="app.mymusic.core.recommend.SearchTest" tests="3" skipped="0" failures="0" errors="0" timestamp="2026-12-26T15:27:02.563Z" hostname="runnervmee2he" time="0.005">
+  <properties/>
+  <testcase name="groupsPrefixesPlaylistsAndAccents()" classname="app.mymusic.core.recommend.SearchTest" time="0.001"/>
+  <testcase name="typoGetsSuggestionNotEmptyScreen()" classname="app.mymusic.core.recommend.SearchTest" time="0.001"/>
+  <testcase name="featuredOnlyArtistFindsTheirTracks()" classname="app.mymusic.core.recommend.SearchTest" time="0.001"/>
+  <system-out><![CDATA[]]></system-out>
+  <system-err><![CDATA[]]></system-err>
+</testsuite>

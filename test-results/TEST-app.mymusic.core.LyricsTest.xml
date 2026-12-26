@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<testsuite name="app.mymusic.core.LyricsTest" tests="5" skipped="0" failures="0" errors="0" timestamp="2026-12-26T15:26:51.871Z" hostname="runnervmee2he" time="0.009">
+  <properties/>
+  <testcase name="enhancedWordTagsAreStrippedButKept()" classname="app.mymusic.core.LyricsTest" time="0.001"/>
+  <testcase name="plainLyricsAreNotPretendedSynced()" classname="app.mymusic.core.LyricsTest" time="0.001"/>
+  <testcase name="timelineFollowsSeekPauseAndOffsets()" classname="app.mymusic.core.LyricsTest" time="0.001"/>
+  <testcase name="lrcParsesVariantsSortsAndReportsSkips()" classname="app.mymusic.core.LyricsTest" time="0.001"/>
+  <testcase name="structuredLyricsAndSourcePriority()" classname="app.mymusic.core.LyricsTest" time="0.004"/>
+  <system-out><![CDATA[]]></system-out>
+  <system-err><![CDATA[]]></system-err>
+</testsuite>

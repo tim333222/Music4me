@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<testsuite name="app.mymusic.core.TidyTest" tests="3" skipped="0" failures="0" errors="0" timestamp="2026-12-26T15:26:57.967Z" hostname="runnervmee2he" time="0.005">
+  <properties/>
+  <testcase name="theBestCopyStaysAndLiveTakesAreNoDuplicates()" classname="app.mymusic.core.TidyTest" time="0.002"/>
+  <testcase name="weakFilesAndHealth()" classname="app.mymusic.core.TidyTest" time="0.0"/>
+  <testcase name="tidyPaths()" classname="app.mymusic.core.TidyTest" time="0.001"/>
+  <system-out><![CDATA[]]></system-out>
+  <system-err><![CDATA[]]></system-err>
+</testsuite>

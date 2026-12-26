@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<testsuite name="app.mymusic.core.ScaleTest" tests="1" skipped="0" failures="0" errors="0" timestamp="2026-12-26T15:26:52.238Z" hostname="runnervmee2he" time="5.685">
+  <properties/>
+  <testcase name="fiftyThousandTracks()" classname="app.mymusic.core.ScaleTest" time="5.684"/>
+  <system-out><![CDATA[      [scale] resolve 50k tracks: 3124 ms (budget 30000 ms)
+      [scale] build catalogue: 615 ms (budget 10000 ms)
+      [scale] taste profile (20k events): 46 ms (budget 10000 ms)
+      [scale] generate 1-hour mix: 884 ms (budget 10000 ms)
+      [scale] track radio: 461 ms (budget 15000 ms)
+      [scale] build search index: 355 ms (budget 10000 ms)
+      [scale] search keystroke: 84 ms (budget 2000 ms)
+]]></system-out>
+  <system-err><![CDATA[]]></system-err>
+</testsuite>

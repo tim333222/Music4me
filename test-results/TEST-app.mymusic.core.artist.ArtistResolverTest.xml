@@ -1,0 +1,32 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<testsuite name="app.mymusic.core.artist.ArtistResolverTest" tests="26" skipped="0" failures="0" errors="0" timestamp="2026-12-26T15:26:57.991Z" hostname="runnervmee2he" time="0.043">
+  <properties/>
+  <testcase name="remixerFromTitle()" classname="app.mymusic.core.artist.ArtistResolverTest" time="0.001"/>
+  <testcase name="mergeOverrideUsesChosenDisplayName()" classname="app.mymusic.core.artist.ArtistResolverTest" time="0.002"/>
+  <testcase name="aviciiExampleLibrary()" classname="app.mymusic.core.artist.ArtistResolverTest" time="0.001"/>
+  <testcase name="manualAddAndExcludeTrackArtist()" classname="app.mymusic.core.artist.ArtistResolverTest" time="0.001"/>
+  <testcase name="caseA_featuringCreditLinksBothArtistsAndKeepsOriginal()" classname="app.mymusic.core.artist.ArtistResolverTest" time="0.001"/>
+  <testcase name="corruptOverrideRowsAreSkipped()" classname="app.mymusic.core.artist.ArtistResolverTest" time="0.001"/>
+  <testcase name="caseF_remixerIsRecognisedButNotAMainArtist()" classname="app.mymusic.core.artist.ArtistResolverTest" time="0.0"/>
+  <testcase name="structuredOpenSubsonicArtistsAreTrustedFirst()" classname="app.mymusic.core.artist.ArtistResolverTest" time="0.001"/>
+  <testcase name="caseE_earthWindAndFireStaysOneArtistWithServerEvidence()" classname="app.mymusic.core.artist.ArtistResolverTest" time="0.001"/>
+  <testcase name="caseC_albumArtistAndTrackArtistDiffer()" classname="app.mymusic.core.artist.ArtistResolverTest" time="0.001"/>
+  <testcase name="caseE_earthWindAndFireStaysOneArtistEvenWithoutEvidence()" classname="app.mymusic.core.artist.ArtistResolverTest" time="0.001"/>
+  <testcase name="caseB_ampersandCollaborationIsSplit()" classname="app.mymusic.core.artist.ArtistResolverTest" time="0.001"/>
+  <testcase name="compilationAlbumsDoNotCreateVariousArtists()" classname="app.mymusic.core.artist.ArtistResolverTest" time="0.001"/>
+  <testcase name="caseH_similarNamesAreOnlySuggestedNeverMerged()" classname="app.mymusic.core.artist.ArtistResolverTest" time="0.001"/>
+  <testcase name="missingTrackArtistFallsBackToAlbumArtistWithLowerConfidence()" classname="app.mymusic.core.artist.ArtistResolverTest" time="0.001"/>
+  <testcase name="caseG_caseAndSpacingDuplicatesConsolidateButKeepServerIds()" classname="app.mymusic.core.artist.ArtistResolverTest" time="0.001"/>
+  <testcase name="lowConfidenceSplitIsSuggestedNotApplied()" classname="app.mymusic.core.artist.ArtistResolverTest" time="0.002"/>
+  <testcase name="caseH_sameNameDifferentMusicBrainzIdsAreNotMerged()" classname="app.mymusic.core.artist.ArtistResolverTest" time="0.001"/>
+  <testcase name="caseI_userSplitOfFalselyConsolidatedServerArtists()" classname="app.mymusic.core.artist.ArtistResolverTest" time="0.001"/>
+  <testcase name="caseI_userCorrectionsSurviveResyncAndRestart()" classname="app.mymusic.core.artist.ArtistResolverTest" time="0.002"/>
+  <testcase name="accentsAndUnicodeMatchButDisplayIsPreserved()" classname="app.mymusic.core.artist.ArtistResolverTest" time="0.005"/>
+  <testcase name="caseD_parentheticalFeaturing()" classname="app.mymusic.core.artist.ArtistResolverTest" time="0.001"/>
+  <testcase name="caseB_ampersandKeptWhenWholeNameIsAKnownSingleArtist()" classname="app.mymusic.core.artist.ArtistResolverTest" time="0.001"/>
+  <testcase name="featuringVariants()" classname="app.mymusic.core.artist.ArtistResolverTest" time="0.003"/>
+  <testcase name="versionNotesAreNotRemixers()" classname="app.mymusic.core.artist.ArtistResolverTest" time="0.001"/>
+  <testcase name="bandNameSuffixesAreNotSplit()" classname="app.mymusic.core.artist.ArtistResolverTest" time="0.002"/>
+  <system-out><![CDATA[]]></system-out>
+  <system-err><![CDATA[]]></system-err>
+</testsuite>

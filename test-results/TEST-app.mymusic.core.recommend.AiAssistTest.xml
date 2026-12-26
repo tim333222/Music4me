@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<testsuite name="app.mymusic.core.recommend.AiAssistTest" tests="5" skipped="0" failures="0" errors="0" timestamp="2026-12-26T15:26:58.035Z" hostname="runnervmee2he" time="0.096">
+  <properties/>
+  <testcase name="withoutConsentNothingIsSentAndLocalResultIsUsed()" classname="app.mymusic.core.recommend.AiAssistTest" time="0.022"/>
+  <testcase name="providerFailureFallsBackGracefully()" classname="app.mymusic.core.recommend.AiAssistTest" time="0.029"/>
+  <testcase name="aiDraftIsValidatedAgainstTheLibrary()" classname="app.mymusic.core.recommend.AiAssistTest" time="0.013"/>
+  <testcase name="aiGetsAnAnonymousSummaryAndOnlyRealArtistsAreUsed()" classname="app.mymusic.core.recommend.AiAssistTest" time="0.016"/>
+  <testcase name="onDeviceModelsSeeArtistsCloudModelsDont()" classname="app.mymusic.core.recommend.AiAssistTest" time="0.012"/>
+  <system-out><![CDATA[]]></system-out>
+  <system-err><![CDATA[]]></system-err>
+</testsuite>

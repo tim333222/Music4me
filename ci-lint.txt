@@ -1,0 +1,81 @@
+lint: {'Warning': 77, 'Hint': 6}
+Warn InlinedApi: Field requires API level 28 (current min is 26): `android.net.NetworkCapabilities#NET_CAPABILITY_NOT_ROAMING`  @ kotlin/app/mymusic/sync/NetPolicy.kt:52
+Warn OldTargetApi: Not targeting the latest versions of Android; compatibility modes apply. Consider testing and updating this version. Consult the `android.os.Build.VERSION_CODES  @ /home/runner/work/Music4me/Music4me/app/build.gradle.kts:21
+Warn UnusedAttribute: Attribute `targetCellHeight` is only used in API level 31 and higher (current min is 26)  @ res/xml/widget_player_info.xml:5
+Warn UnusedAttribute: Attribute `targetCellWidth` is only used in API level 31 and higher (current min is 26)  @ res/xml/widget_player_info.xml:5
+Warn BatteryLife: Use of `REQUEST_IGNORE_BATTERY_OPTIMIZATIONS` violates the Play Store Content Policy regarding acceptable use cases, as described in https://developer.android.c  @ kotlin/app/mymusic/ui/check/CheckScreen.kt:639
+Warn NewerVersionAvailable: A newer version of org.robolectric:robolectric than 4.14.1 is available: 4.18.1  @ /home/runner/work/Music4me/Music4me/app/build.gradle.kts:79
+Warn ComposableNaming: Composable functions that return Unit should start with an uppercase letter  @ /home/runner/work/Music4me/Music4me/app/src/test/kotlin/app/mymusic/PlayerScreenshotTest.kt:53
+Warn ComposableNaming: Composable functions that return Unit should start with an uppercase letter  @ /home/runner/work/Music4me/Music4me/app/src/test/kotlin/app/mymusic/PlayerScreenshotTest.kt:55
+Warn ComposableNaming: Composable functions that return Unit should start with an uppercase letter  @ /home/runner/work/Music4me/Music4me/app/src/test/kotlin/app/mymusic/ScreenshotTest.kt:84
+Warn ComposableNaming: Composable functions that return Unit should start with an uppercase letter  @ /home/runner/work/Music4me/Music4me/app/src/test/kotlin/app/mymusic/ScreenshotTest.kt:92
+Warn ComposableNaming: Composable functions that return Unit should start with an uppercase letter  @ /home/runner/work/Music4me/Music4me/app/src/test/kotlin/app/mymusic/ScreenshotTest.kt:98
+Warn ComposableNaming: Composable functions that return Unit should start with an uppercase letter  @ /home/runner/work/Music4me/Music4me/app/src/test/kotlin/app/mymusic/ScreenshotTest.kt:108
+Warn ComposableNaming: Composable functions that return Unit should start with an uppercase letter  @ /home/runner/work/Music4me/Music4me/app/src/test/kotlin/app/mymusic/ScreenshotTest.kt:132
+Warn ComposableNaming: Composable functions that return Unit should start with an uppercase letter  @ /home/runner/work/Music4me/Music4me/app/src/test/kotlin/app/mymusic/ScreenshotTest.kt:148
+Warn ComposableNaming: Composable functions that return Unit should start with an uppercase letter  @ /home/runner/work/Music4me/Music4me/app/src/test/kotlin/app/mymusic/ScreenshotTest.kt:153
+Warn ComposableNaming: Composable functions that return Unit should start with an uppercase letter  @ /home/runner/work/Music4me/Music4me/app/src/test/kotlin/app/mymusic/ScreenshotTest.kt:165
+Warn ConfigurationScreenWidthHeight: Using Configuration.screenHeightDp instead of LocalWindowInfo.current.containerSize  @ kotlin/app/mymusic/ui/design/Design.kt:55
+Warn ConfigurationScreenWidthHeight: Using Configuration.screenWidthDp instead of LocalWindowInfo.current.containerSize  @ kotlin/app/mymusic/ui/library/LibraryScreens.kt:176
+Warn ConfigurationScreenWidthHeight: Using Configuration.screenHeightDp instead of LocalWindowInfo.current.containerSize  @ kotlin/app/mymusic/ui/library/LibraryScreens.kt:645
+Warn ConfigurationScreenWidthHeight: Using Configuration.screenWidthDp instead of LocalWindowInfo.current.containerSize  @ kotlin/app/mymusic/ui/podcast/PodcastScreens.kt:108
+Warn SwitchIntDef: Switch statement on an `int` with known associated constant missing case `Player.STATE_BUFFERING`, `Player.STATE_READY`  @ kotlin/app/mymusic/playback/PlaybackService.kt:130
+Warn AcceptsUserCertificates: The Network Security Configuration allows the use of user certificates in the release version of your app  @ res/xml/network_security_config.xml:13
+Warn ExportedContentProvider: Exported content providers can provide access to potentially sensitive data  @ AndroidManifest.xml:37
+Warn ExportedService: Exported service does not require permission  @ AndroidManifest.xml:57
+Warn InsecureBaseConfiguration: Insecure Base Configuration  @ res/xml/network_security_config.xml:10
+Warn DataExtractionRules: The attribute `android:dataExtractionRules` only applies for Android 12 and higher; since `minSdkVersion` is API 26 you should also set `android:fullBackupConte  @ AndroidManifest.xml:21
+Warn ObsoleteSdkInt: Unnecessary; `SDK_INT` is always >= 26  @ kotlin/app/mymusic/musicbrainz/AlbumCheckWorker.kt:90
+Warn ObsoleteSdkInt: Unnecessary; `SDK_INT` is always >= 26  @ kotlin/app/mymusic/discover/Discovery.kt:155
+Warn UseKtx: Use the KTX extension function `SharedPreferences.edit` instead?  @ kotlin/app/mymusic/musicbrainz/AlbumCheckWorker.kt:132
+Warn UseKtx: Use the KTX extension function `String.toUri` instead?  @ kotlin/app/mymusic/backup/AutoBackupWorker.kt:21
+Warn UseKtx: Use the KTX extension function `String.toUri` instead?  @ kotlin/app/mymusic/ui/check/CheckScreen.kt:639
+Warn UseKtx: Use the KTX extension function `Bitmap.get` instead?  @ kotlin/app/mymusic/ui/components/CoverColors.kt:28
+Warn UseKtx: Use the KTX extension function `Bitmap.scale` instead?  @ kotlin/app/mymusic/playback/CoverStore.kt:128
+Warn UseKtx: Use the KTX extension function `String.toUri` instead?  @ kotlin/app/mymusic/download/Downloads.kt:65
+Warn UseKtx: Use the KTX extension function `String.toUri` instead?  @ kotlin/app/mymusic/download/Downloads.kt:72
+Warn UseKtx: Use the KTX function `createBitmap` instead?  @ kotlin/app/mymusic/playback/GeneratedArt.kt:23
+Warn UseKtx: Use the KTX extension function `SharedPreferences.edit` instead?  @ kotlin/app/mymusic/sync/HubSync.kt:55
+Warn UseKtx: Use the KTX extension function `SharedPreferences.edit` instead?  @ kotlin/app/mymusic/sync/HubSync.kt:57
+Warn UseKtx: Use the KTX extension function `SharedPreferences.edit` instead?  @ kotlin/app/mymusic/sync/HubSync.kt:61
+Warn UseKtx: Use the KTX extension function `SharedPreferences.edit` instead?  @ kotlin/app/mymusic/sync/HubSync.kt:126
+Warn UseKtx: Use the KTX extension function `SharedPreferences.edit` instead?  @ kotlin/app/mymusic/sync/HubSync.kt:143
+Warn UseKtx: Use the KTX extension function `SharedPreferences.edit` instead?  @ kotlin/app/mymusic/sync/HubSync.kt:152
+Warn UseKtx: Use the KTX extension function `SharedPreferences.edit` instead?  @ kotlin/app/mymusic/sync/HubSync.kt:273
+Warn UseKtx: Use the KTX extension function `SharedPreferences.edit` instead?  @ kotlin/app/mymusic/sync/HubSync.kt:276
+Warn UseKtx: Use the KTX extension function `SharedPreferences.edit` instead?  @ kotlin/app/mymusic/sync/HubSync.kt:286
+Warn UseKtx: Use the KTX extension function `SharedPreferences.edit` instead?  @ kotlin/app/mymusic/sync/HubSync.kt:294
+Warn UseKtx: Use the KTX extension function `String.toUri` instead?  @ kotlin/app/mymusic/ai/LocalModel.kt:45
+Warn UseKtx: Use the KTX extension function `SharedPreferences.edit` instead?  @ kotlin/app/mymusic/ai/LocalModel.kt:52
+Warn UseKtx: Use the KTX extension function `SharedPreferences.edit` instead?  @ kotlin/app/mymusic/ai/LocalModel.kt:58
+Warn UseKtx: Use the KTX extension function `SharedPreferences.edit` instead?  @ kotlin/app/mymusic/ai/LocalModel.kt:72
+Warn UseKtx: Use the KTX extension function `SharedPreferences.edit` instead?  @ kotlin/app/mymusic/ai/LocalModel.kt:85
+Warn UseKtx: Use the KTX extension function `SharedPreferences.edit` instead?  @ kotlin/app/mymusic/MyMusicApp.kt:66
+Warn UseKtx: Use the KTX extension function `SharedPreferences.edit` instead?  @ kotlin/app/mymusic/MyMusicApp.kt:73
+Warn UseKtx: Use the KTX extension function `String.toUri` instead?  @ kotlin/app/mymusic/MyMusicApp.kt:251
+Warn UseKtx: Use the KTX extension function `String.toUri` instead?  @ kotlin/app/mymusic/MyMusicApp.kt:252
+Warn UseKtx: Use the KTX extension function `String.toUri` instead?  @ kotlin/app/mymusic/MyMusicApp.kt:253
+Warn UseKtx: Use the KTX extension function `String.toUri` instead?  @ kotlin/app/mymusic/MyMusicApp.kt:256
+Warn UseKtx: Use the KTX extension function `String.toUri` instead?  @ kotlin/app/mymusic/MyMusicApp.kt:259
+Warn UseKtx: Use the KTX extension function `String.toUri` instead?  @ kotlin/app/mymusic/sources/NasImport.kt:37
+Warn UseKtx: Use the KTX extension function `String.toUri` instead?  @ kotlin/app/mymusic/sources/NasImport.kt:37
+Warn UseKtx: Use the KTX extension function `SharedPreferences.edit` instead?  @ kotlin/app/mymusic/ai/OnDeviceLlm.kt:35
+Warn UseKtx: Use the KTX extension function `SharedPreferences.edit` instead?  @ kotlin/app/mymusic/ai/OnDeviceLlm.kt:88
+Warn UseKtx: Use the KTX extension function `String.toUri` instead?  @ kotlin/app/mymusic/podcast/PodcastRepository.kt:141
+Warn UseKtx: Use the KTX extension function `String.toUri` instead?  @ kotlin/app/mymusic/podcast/PodcastRepository.kt:181
+Warn UseKtx: Use the KTX extension function `String.toUri` instead?  @ kotlin/app/mymusic/ui/settings/SettingsViewModel.kt:270
+Warn UseKtx: Use the KTX extension function `String.toUri` instead?  @ kotlin/app/mymusic/sources/Sources.kt:340
+Warn UseKtx: Use the KTX extension function `SharedPreferences.edit` instead?  @ kotlin/app/mymusic/update/Updater.kt:50
+Warn UseKtx: Use the KTX extension function `String.toUri` instead?  @ kotlin/app/mymusic/update/Updater.kt:85
+Warn UseTomlInstead: Use version catalog instead  @ /home/runner/work/Music4me/Music4me/app/build.gradle.kts:77
+Warn UseTomlInstead: Use version catalog instead  @ /home/runner/work/Music4me/Music4me/app/build.gradle.kts:78
+Warn UseTomlInstead: Use version catalog instead  @ /home/runner/work/Music4me/Music4me/app/build.gradle.kts:79
+Warn UseTomlInstead: Use version catalog instead  @ /home/runner/work/Music4me/Music4me/app/build.gradle.kts:81
+Warn HardcodedText: Hardcoded string "Player öffnen", should use `@string` resource  @ res/layout/widget_player.xml:9
+Warn HardcodedText: Hardcoded string "Vorheriger Titel", should use `@string` resource  @ res/layout/widget_player.xml:19
+Warn HardcodedText: Hardcoded string "Abspielen oder Pause", should use `@string` resource  @ res/layout/widget_player.xml:21
+Warn HardcodedText: Hardcoded string "Nächster Titel", should use `@string` resource  @ res/layout/widget_player.xml:23
+Warn HardcodedText: Hardcoded string "DJ", should use `@string` resource  @ res/layout/widget_player.xml:28
+Hint AutoboxingStateCreation: Prefer `mutableIntStateOf` instead of `mutableStateOf`  @ kotlin/app/mymusic/ui/classical/ComposersScreen.kt:560
+Hint AutoboxingStateCreation: Prefer `mutableFloatStateOf` instead of `mutableStateOf`  @ kotlin/app/mymusic/ui/player/PlayerUi.kt:118
+Hint AutoboxingStateCreation: Prefer `mutableFloatStateOf` instead of `mutableStateOf`  @ kotlin/app/mymusic/ui/player/PlayerUi.kt:119

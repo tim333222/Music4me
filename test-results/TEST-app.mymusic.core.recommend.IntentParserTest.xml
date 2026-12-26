@@ -1,0 +1,18 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<testsuite name="app.mymusic.core.recommend.IntentParserTest" tests="12" skipped="0" failures="0" errors="0" timestamp="2026-12-26T15:26:58.132Z" hostname="runnervmee2he" time="0.512">
+  <properties/>
+  <testcase name="negationsAndBigVocabulary()" classname="app.mymusic.core.recommend.IntentParserTest" time="0.037"/>
+  <testcase name="germanCommandsMapToTheSameConstraints()" classname="app.mymusic.core.recommend.IntentParserTest" time="0.135"/>
+  <testcase name="theExampleCommandsMapToReusableConstraints()" classname="app.mymusic.core.recommend.IntentParserTest" time="0.122"/>
+  <testcase name="typosNegationClarificationAndFallback()" classname="app.mymusic.core.recommend.IntentParserTest" time="0.013"/>
+  <testcase name="smarterFreeTextAndComparisons()" classname="app.mymusic.core.recommend.IntentParserTest" time="0.016"/>
+  <testcase name="songsWithoutGenreGetTheirArtistsGenre()" classname="app.mymusic.core.recommend.IntentParserTest" time="0.002"/>
+  <testcase name="learnsWhenYouListenToWhat()" classname="app.mymusic.core.recommend.IntentParserTest" time="0.008"/>
+  <testcase name="learnsFromRatingsPerTheme()" classname="app.mymusic.core.recommend.IntentParserTest" time="0.006"/>
+  <testcase name="conceptsErasPeopleAndOccasions()" classname="app.mymusic.core.recommend.IntentParserTest" time="0.024"/>
+  <testcase name="everyExampleProducesAPlayableResultFromTheLibrary()" classname="app.mymusic.core.recommend.IntentParserTest" time="0.097"/>
+  <testcase name="focusIsCalmButVaried()" classname="app.mymusic.core.recommend.IntentParserTest" time="0.005"/>
+  <testcase name="weeklyPlaylistsAndLanguageAndFromThisSong()" classname="app.mymusic.core.recommend.IntentParserTest" time="0.04"/>
+  <system-out><![CDATA[]]></system-out>
+  <system-err><![CDATA[]]></system-err>
+</testsuite>

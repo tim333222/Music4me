@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<testsuite name="app.mymusic.core.LyricsMatcherTest" tests="6" skipped="0" failures="0" errors="0" timestamp="2026-12-26T15:26:51.857Z" hostname="runnervmee2he" time="0.014">
+  <properties/>
+  <testcase name="messyTagsStillMatch()" classname="app.mymusic.core.LyricsMatcherTest" time="0.002"/>
+  <testcase name="titleVariantsGetSimplerStepByStep()" classname="app.mymusic.core.LyricsMatcherTest" time="0.002"/>
+  <testcase name="instrumentalAndLyricsSelection()" classname="app.mymusic.core.LyricsMatcherTest" time="0.002"/>
+  <testcase name="prefersSyncedAndCloserDuration()" classname="app.mymusic.core.LyricsMatcherTest" time="0.001"/>
+  <testcase name="rejectsDifferentSongsAndWrongArtists()" classname="app.mymusic.core.LyricsMatcherTest" time="0.003"/>
+  <testcase name="accentsCaseAndUmlautsDontMatter()" classname="app.mymusic.core.LyricsMatcherTest" time="0.001"/>
+  <system-out><![CDATA[]]></system-out>
+  <system-err><![CDATA[]]></system-err>
+</testsuite>

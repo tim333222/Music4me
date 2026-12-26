@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<testsuite name="app.mymusic.core.LibraryShapeTest" tests="1" skipped="0" failures="0" errors="0" timestamp="2026-12-26T15:26:50.688Z" hostname="runnervmee2he" time="1.168">
+  <properties/>
+  <testcase name="bigMessyLibrary()" classname="app.mymusic.core.LibraryShapeTest" time="1.167"/>
+  <system-out><![CDATA[assign ms 559 albums 801
+Album 12 ids: [alb-905e8a9ff3848ed8]
+Album 24 ids: [alb-98d0e368978c593e]
+Album 36 ids: [alb-de850d519b9bf4e6]
+classify ms 341
+classical 320 pop-as-classical 0
+]]></system-out>
+  <system-err><![CDATA[]]></system-err>
+</testsuite>

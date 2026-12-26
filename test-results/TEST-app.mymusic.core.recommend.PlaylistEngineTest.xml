@@ -1,0 +1,24 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<testsuite name="app.mymusic.core.recommend.PlaylistEngineTest" tests="18" skipped="0" failures="0" errors="0" timestamp="2026-12-26T15:26:58.666Z" hostname="runnervmee2he" time="0.064">
+  <properties/>
+  <testcase name="explanationsReflectOnlyCriteriaUsed()" classname="app.mymusic.core.recommend.PlaylistEngineTest" time="0.005"/>
+  <testcase name="albumJourneyKeepsOrderThenContinues()" classname="app.mymusic.core.recommend.PlaylistEngineTest" time="0.004"/>
+  <testcase name="artistFilterIncludesFeaturedAppearances()" classname="app.mymusic.core.recommend.PlaylistEngineTest" time="0.001"/>
+  <testcase name="genreRatiosAreApproximatelyHonoured()" classname="app.mymusic.core.recommend.PlaylistEngineTest" time="0.002"/>
+  <testcase name="favouritesAndSkipsChangeTheRanking()" classname="app.mymusic.core.recommend.PlaylistEngineTest" time="0.002"/>
+  <testcase name="flowOrderingUsesTempoOnlyWhenAvailable()" classname="app.mymusic.core.recommend.PlaylistEngineTest" time="0.003"/>
+  <testcase name="artistRadioStartsWithTheArtistAndWidens()" classname="app.mymusic.core.recommend.PlaylistEngineTest" time="0.003"/>
+  <testcase name="onlyTracksFromTheCatalogue()" classname="app.mymusic.core.recommend.PlaylistEngineTest" time="0.008"/>
+  <testcase name="durationLimitRespected()" classname="app.mymusic.core.recommend.PlaylistEngineTest" time="0.004"/>
+  <testcase name="rediscoverAndForgottenGemsUseRealSignals()" classname="app.mymusic.core.recommend.PlaylistEngineTest" time="0.002"/>
+  <testcase name="emptyOrInsufficientMatchesAreHandled()" classname="app.mymusic.core.recommend.PlaylistEngineTest" time="0.001"/>
+  <testcase name="exclusionsStayExcluded()" classname="app.mymusic.core.recommend.PlaylistEngineTest" time="0.01"/>
+  <testcase name="recentlyPlayedExclusionWorks()" classname="app.mymusic.core.recommend.PlaylistEngineTest" time="0.002"/>
+  <testcase name="moodsReallyFilterEvenWithoutBpm()" classname="app.mymusic.core.recommend.PlaylistEngineTest" time="0.003"/>
+  <testcase name="specAdjustmentsArePure()" classname="app.mymusic.core.recommend.PlaylistEngineTest" time="0.003"/>
+  <testcase name="collaborationExplorerAndRemixFinder()" classname="app.mymusic.core.recommend.PlaylistEngineTest" time="0.001"/>
+  <testcase name="missingGenreTagDoesNotHideATrack()" classname="app.mymusic.core.recommend.PlaylistEngineTest" time="0.002"/>
+  <testcase name="relatedArtistsExplainWhy()" classname="app.mymusic.core.recommend.PlaylistEngineTest" time="0.002"/>
+  <system-out><![CDATA[]]></system-out>
+  <system-err><![CDATA[]]></system-err>
+</testsuite>

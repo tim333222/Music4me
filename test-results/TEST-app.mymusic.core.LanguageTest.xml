@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<testsuite name="app.mymusic.core.LanguageTest" tests="3" skipped="0" failures="0" errors="0" timestamp="2026-12-26T15:26:50.662Z" hostname="runnervmee2he" time="0.026">
+  <properties/>
+  <testcase name="deutschrapWithoutTwoPac()" classname="app.mymusic.core.LanguageTest" time="0.014"/>
+  <testcase name="swissTraditionalMusic()" classname="app.mymusic.core.LanguageTest" time="0.005"/>
+  <testcase name="moreLanguagesAndScripts()" classname="app.mymusic.core.LanguageTest" time="0.001"/>
+  <system-out><![CDATA[]]></system-out>
+  <system-err><![CDATA[]]></system-err>
+</testsuite>
