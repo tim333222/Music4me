@@ -371,7 +371,7 @@ class AlbumCheckWorker(context: Context, params: WorkerParameters) : CoroutineWo
         private const val NOTIFICATION_ID = 4711
         private const val DAY = 86_400_000L
         private const val BUDGET = 8 * 60_000L // Android stops background work after 10 minutes
-        const val MATCHER_VERSION = 7
+        const val MATCHER_VERSION = 8
 
         /** Started by you: runs now (any connection), replacing a paused attempt. Turns on the weekly check. */
         suspend fun startNow(context: Context) {

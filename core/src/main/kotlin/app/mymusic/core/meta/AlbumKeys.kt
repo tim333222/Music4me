@@ -81,8 +81,8 @@ object AlbumKeys {
         for (y in b) {
             val n = y.no
             if (n != null) byPos[(y.disc ?: 1) to n]?.let { xs -> if (xs.none { same(it, y) }) return true }
-            // Same song title in both parts but clearly another recording (length differs): another edition.
-            a.firstOrNull { TracklistMatcher.titleSimilarity(it.title, y.title) >= 0.95 }?.let { x ->
+            // Without track numbers: the same song title in both parts but clearly another recording (length differs) — another edition.
+            a.firstOrNull { (it.no == null || y.no == null) && TracklistMatcher.titleSimilarity(it.title, y.title) >= 0.95 }?.let { x ->
                 if (x.durationSec != null && y.durationSec != null && kotlin.math.abs(x.durationSec - y.durationSec) > 8) return true
             }
         }

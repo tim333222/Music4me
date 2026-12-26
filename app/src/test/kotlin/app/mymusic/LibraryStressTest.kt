@@ -107,7 +107,12 @@ class LibraryStressTest {
         override fun searchSongs(title: String, artist: String?) = albums.flatMap { a -> a.tracks.filter { it.title == title }.map { SongHit(it.title, it.artistCredit, it.lengthSec, a.id, a.title) } }
     }
 
-    @Test fun bigMessyLibraryRunsThrough() = runBlocking {
+    @Test fun bigMessyLibraryRunsThrough() {
+        try { runBlocking { scenario() } } catch (e: Throwable) { report.appendLine("FEHLER: " + e.stackTraceToString().take(4000)); throw e }
+        finally { File("build/screenshots").apply { mkdirs() }.resolve("stress-report.txt").writeText(report.toString()) }
+    }
+
+    private suspend fun scenario() {
         val db = c.db
         val tracks = library()
         timed("Songs speichern (${tracks.size})") { tracks.chunked(500).forEach { db.library().upsertTracks(it) } }
@@ -119,7 +124,7 @@ class LibraryStressTest {
         // Split albums are one album again.
         for (i in listOf(12, 24, 36)) {
             val split = present.filter { it.albumTitle == "Album $i" }
-            assertEquals(12, split.size)
+            assertEquals("Album $i has 12 songs", 12, split.size)
             assertEquals("Album $i in two folders is one album", 1, split.mapNotNull { it.albumId }.toSet().size)
         }
         // Classical in its world, pop never.
@@ -139,7 +144,7 @@ class LibraryStressTest {
             }
         }
         val lite = timed("Liste der Prüfergebnisse") { db.checks().all().first() }
-        assertEquals(albums.size, lite.size)
+        assertEquals("check list complete", albums.size, lite.size)
         timed("Vorschläge einzeln lesen") { db.checks().withProposals(lite) }
         timed("Alle Prüfergebnisse komplett") { db.checks().allFull() }
         // The screen itself.
@@ -151,7 +156,7 @@ class LibraryStressTest {
             (0 until 3000).forEach { i -> db.sync().put(SyncChangeEntity("albumcheck", "a$i", "y".repeat(if (i % 15 == 0) 250_000 else 50), i.toLong())) }
             var read = 0
             for (k in db.sync().pendingKeys(500)) { read += db.sync().dataOf(k.collection, k.id, k.updatedAt)?.length ?: 0 }
-            assertTrue(read > 0)
+            assertTrue("sync data read", read > 0)
         }
 
         // The check engine on real data with a fixed catalogue: finds, stores, applies and undoes without errors.
@@ -179,7 +184,6 @@ class LibraryStressTest {
         timed("DJ-Gehirn Klassik") { c.brain.get(WorldKind.CLASSICAL) }
         timed("Klassik-Bibliothek") { ClassicalLibrary.build(classical, db.library().presentAlbums().filter { c.world.isClassical(it.id) }) }
 
-        File("build/screenshots").apply { mkdirs() }.resolve("stress-report.txt").writeText(report.toString())
         println(report)
     }
 }
